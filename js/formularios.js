@@ -119,7 +119,22 @@ function expenseSheetHTML(){
   return h;
 }
 function rerenderSheet(){ if (!F) return; const a = document.activeElement?.id; $("#sheet").className = "sheet k-" + F.kind; $("#sheet").innerHTML = expenseSheetHTML(); if (a && $("#" + a)) { const el = $("#" + a); el.focus(); if (el.setSelectionRange && el.type !== "date") try { el.setSelectionRange(el.value.length, el.value.length); } catch(e) {} } }
-function updatePreview(){ if (F && F.kind === "expense") rerenderSheet(); }
+/* (V07) Atualiza só as prévias (parcelas, divisão) sem redesenhar a janela: redesenhar a cada tecla
+   fechava o teclado no celular e podia perder o que foi digitado. */
+function updatePreview(){
+  if (!F || F.kind !== "expense") return;
+  const tmp = document.createElement("div"); tmp.innerHTML = expenseSheetHTML();
+  const sel = ["#f-instprev", "#f-preview", "#f-sum", "[data-prev]"];
+  for (const q of sel){
+    const olds = $("#sheet").querySelectorAll(q), news = tmp.querySelectorAll(q);
+    if (olds.length === news.length) olds.forEach((o, i) => { if (o.innerHTML !== news[i].innerHTML) o.innerHTML = news[i].innerHTML; });
+  }
+}
+/* (V07) Mostra o lançamento na hora, sem esperar a volta do banco; o snapshot seguinte confirma ou corrige */
+function upsertLocal(id, doc){
+  const i = S.expenses.findIndex(e => e.id === id), item = {...doc, id};
+  S.expenses = i >= 0 ? S.expenses.map((e, k) => k === i ? item : e) : [...S.expenses, item];
+}
 
 async function saveForm(){
   const w = W(), base = wpath(w), amt = parseMoney(F.amount);
@@ -157,11 +172,14 @@ async function saveForm(){
   else if (nInst > 1){
     const total = F.instMode === "total" ? amt : r2(amt * nInst), parts = installmentAmounts(total, nInst), gid = uid(), d0 = doc.desc || catById(w, doc.cat).name;
     ok = true;
-    for (let i = 0; i < nInst && ok; i++)
-      ok = await Store.set(`${base}/expenses/${gid}-${i + 1}`, {...doc, amount: parts[i], date: addMonthsClamp(F.date, i), desc: `${d0} (${i + 1}/${nInst})`, installment: {group: gid, n: i + 1, of: nInst}, createdAt: now + i});
+    for (let i = 0; i < nInst && ok; i++){
+      const pdoc = {...doc, amount: parts[i], date: addMonthsClamp(F.date, i), desc: `${d0} (${i + 1}/${nInst})`, installment: {group: gid, n: i + 1, of: nInst}, createdAt: now + i};
+      ok = await Store.set(`${base}/expenses/${gid}-${i + 1}`, pdoc); if (ok) upsertLocal(`${gid}-${i + 1}`, pdoc);
+    }
   }
-  else ok = await Store.set(`${base}/expenses/${F.id || uid()}`, doc);
-  if (!ok) return;
+  else { const id = F.id || uid(); ok = await Store.set(`${base}/expenses/${id}`, doc); if (ok) upsertLocal(id, doc); }
+  if (!ok){ F.error = "Não foi possível salvar agora. Confira a conexão e toque em Salvar de novo; nada do que você digitou foi perdido."; return rerenderSheet(); }
+  S.loadedExp = true; render();
   const freqUsed = F.freq; closeSheet();
   if (doc.kind === "settle") return toast("Acerto registrado.");
   if (doc.kind === "aporte") return toast(isNewRec ? `Aporte recorrente criado (${FREQ_LABEL[freqUsed].toLowerCase()}).` : "Aporte registrado.");
@@ -363,6 +381,9 @@ async function createWallet(){
     members: names.map((n, i) => ({id: uid(), name: n, color: MEMBER_COLORS[i % MEMBER_COLORS.length], weight: 1})),
     categories: flattenTree(DEFAULT_TREE), catVersion: 6, groups: {nec: 50, des: 30, inv: 20}, createdAt: Date.now()};
   if (!(await Store.set(`${base}/${id}`, w))) return;
+  // (V07) coloca a carteira nova na tela na hora, sem esperar a volta do banco
+  const entry = {...w, id, _base: base, ...(base === "wallets" ? {} : {private: true})};
+  if (base === "wallets"){ if (!S.shared.some(x => x.id === id)) S.shared = [...S.shared, entry]; } else if (!S.priv.some(x => x.id === id)) S.priv = [...S.priv, entry];
   S.wid = id; lsSet("mam-wallet", id); lsSet(`mam-me-${id}`, w.members[0].id);
   closeSheet(); S.tab = "inicio"; location.hash = "inicio"; afterWallets(); toast("Carteira criada.");
 }

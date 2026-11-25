@@ -182,7 +182,9 @@ function afterWallets(){
 }
 function subscribeWallet(){
   S.unsubE.forEach(u => u()); S.unsubE = []; S.expenses = []; S.recurring = []; S.loadedExp = false;
-  subscribedWid = S.wid; const w = W(); if (!w) return;
+  const w = W();
+  if (!w){ subscribedWid = null; return; }   // (V07) carteira ainda não chegou do banco: tenta de novo no próximo snapshot
+  subscribedWid = S.wid;
   lsSet("mam-wallet", w.id);
   const base = wpath(w);
   S.unsubE.push(Store.sub(`${base}/expenses`, docs => { S.expenses = docs; S.loadedExp = true; materialize(); render(); },
