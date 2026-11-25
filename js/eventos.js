@@ -26,9 +26,28 @@ document.addEventListener("click", async ev => {
       const e = S.expenses.find(x => x.id === el.dataset.id); if (!e) break;
       if (!Store.canWrite) break;
       const custom = {}; Object.entries(e.shares || {}).forEach(([k, p]) => custom[k] = String(r2(p)).replace(".", ","));
-      F = newForm(e.kind === "settle" ? "settle" : "expense", {id: e.id, amount: fmtInput(e.amount), desc: e.desc || "", cat: e.cat, date: e.date, paidBy: e.paidBy, from: e.from, to: e.to,
+      const k = kindOf(e);
+      F = newForm(k, {id: e.id, amount: fmtInput(e.amount), desc: e.desc || "", cat: k === "expense" ? e.cat : cats(w)[0].id, incCat: k === "income" ? e.cat : "salario", date: e.date,
+        paidBy: k === "income" ? e.receivedBy : e.paidBy, from: e.from, to: e.to, pay: e.pay || "", project: e.project || "", bill: !!e.bill, paid: !!e.paid, due: e.due, installment: e.installment,
         splitMode: e.splitMode === "solo" ? "equal" : (e.splitMode || "equal"), custom, createdAt: e.createdAt, recurringId: e.recurringId});
       openSheet(expenseSheetHTML()); break; }
+    case "fincat": F.incCat = v; rerenderSheet(); break;
+    case "fpay": F.pay = F.pay === v ? "" : v; rerenderSheet(); break;
+    case "fproj": F.project = v; rerenderSheet(); break;
+    case "fprojnew": F.newProj = ""; rerenderSheet(); setTimeout(() => $("#f-newproj")?.focus(), 20); break;
+    case "fprojadd": await addProjectFromForm(); rerenderSheet(); break;
+    case "finstmode": F.instMode = v; rerenderSheet(); break;
+    case "phrase": await fillFromPhrase(); break;
+    case "fdelall": arm(el, "fdelall", async () => {
+      const g = F.installment?.group; if (!g) return; const list = S.expenses.filter(x => x.installment?.group === g);
+      for (const x of list) await Store.del(`${wpath(w)}/expenses/${x.id}`);
+      closeSheet(); toast(`${list.length} parcelas excluídas.`); }); break;
+    case "billpaid": el.disabled = true; await markBillPaid(el.dataset.id, !!el.dataset.virtual); break;
+    case "project": openSheet(projectSheetHTML(el.dataset.id)); break;
+    case "addproj": { const i = $("#newProj"); const n = i.value.trim(); if (!n) break; i.blur(); await saveWallet({projects: [...projects(w).map(p => ({...p})), {id: uid(), name: n, color: MEMBER_COLORS[(projects(w).length + 3) % MEMBER_COLORS.length]}]}); break; }
+    case "projarch": await saveWallet({projects: projects(w).map(p => p.id === el.dataset.id ? {...p, archived: !p.archived} : {...p})}); break;
+    case "unit": S.unit = v; S.off = 0; S.selDay = null; lsSet("mam-unit", v); render(); break;
+    case "gomonth": { const [y, m] = el.dataset.m.split("-").map(Number), b = pd(period(w, 0, "mes").start); S.unit = "mes"; lsSet("mam-unit", "mes"); S.off = (y - b.getFullYear()) * 12 + (m - 1 - b.getMonth()); S.listMode = "calendario"; render(); break; }
     case "editrec": toast("Lançamento previsto de uma recorrente. Para parar de repetir, vá em Ajustes."); break;
     case "fkind": F.kind = v; F.error = ""; rerenderSheet(); break;
     case "fcat": F.cat = v; rerenderSheet(); break;
@@ -67,12 +86,18 @@ document.addEventListener("input", ev => {
     else if (t.id === "f-desc") F.desc = t.value;
     else if (t.id === "f-date") F.date = t.value;
     else if (t.dataset.fcustom){ F.custom[t.dataset.fcustom] = t.value; updatePreview(); }
+    else if (t.id === "f-phrase") F.phrase = t.value;
+    else if (t.id === "f-newproj") F.newProj = t.value;
   }
   if (NW){ if (t.id === "nw-name") NW.name = t.value; else if (t.dataset.nwname != null) NW.names[+t.dataset.nwname] = t.value; }
 });
 document.addEventListener("change", async ev => {
   const t = ev.target, w = W();
-  if (F && t.id === "f-freq"){ F.freq = t.value; return; }
+  if (F && t.id === "f-freq"){ F.freq = t.value; return rerenderSheet(); }
+  if (F && t.id === "f-inst"){ F.inst = +t.value; if (F.inst > 1){ F.freq = "none"; F.bill = false; } return rerenderSheet(); }
+  if (F && t.id === "f-bill"){ F.bill = t.checked; return rerenderSheet(); }
+  if (F && t.id === "f-paidchk"){ F.paid = t.checked; return rerenderSheet(); }
+  if (t.id === "filter"){ S.filter = t.value; return render(); }
   if (NW && t.id === "nw-priv"){ NW.priv = t.checked; return; }
   if (!w || !$("#view").contains(t)) return;
   if (t.id === "s-me"){ lsSet(meKey(), t.value); return render(); }
@@ -86,12 +111,16 @@ document.addEventListener("change", async ev => {
   if (t.dataset.mweight){ const n = parseFloat(String(t.value).replace(",", ".")); return membersPatch(ms => { const m = ms.find(x => x.id === t.dataset.mweight); if (m) m.weight = n > 0 ? n : 1; }); }
   if (t.dataset.cname && t.value.trim()) return catsPatch(cs => { const c = cs.find(x => x.id === t.dataset.cname); if (c) c.name = t.value.trim(); });
   if (t.dataset.ccolor) return catsPatch(cs => { const c = cs.find(x => x.id === t.dataset.ccolor); if (c) c.color = t.value; });
+  if (t.dataset.pname && t.value.trim()) return saveWallet({projects: projects(w).map(p => p.id === t.dataset.pname ? {...p, name: t.value.trim()} : {...p})});
+  if (t.dataset.pcolor) return saveWallet({projects: projects(w).map(p => p.id === t.dataset.pcolor ? {...p, color: t.value} : {...p})});
   if (t.dataset.cbud){ const n = parseMoney(t.value); const budgets = {...(w.budgets || {})}; if (n > 0) budgets[t.dataset.cbud] = n; else delete budgets[t.dataset.cbud]; return saveWallet({budgets}); }
 });
 document.addEventListener("focusout", () => setTimeout(() => { if (S.pendingRender && !$("#view").contains(document.activeElement)) render(); }, 50));
 document.addEventListener("keydown", ev => {
   if (ev.key === "Escape" && !$("#scrim").hidden) closeSheet();
-  if (ev.key === "Enter" && F && ev.target.matches("#sheet input:not([type=date])")){ ev.preventDefault(); $("#sheet [data-act=fsave]")?.click(); }
+  if (ev.key === "Enter" && F && ev.target.id === "f-phrase"){ ev.preventDefault(); fillFromPhrase(); return; }
+  if (ev.key === "Enter" && F && ev.target.id === "f-newproj"){ ev.preventDefault(); addProjectFromForm().then(rerenderSheet); return; }
+  if (ev.key === "Enter" && F && ev.target.matches("#sheet input:not([type=date]):not([type=checkbox])")){ ev.preventDefault(); $("#sheet [data-act=fsave]")?.click(); }
 });
 function routeHash(){ const h = location.hash.replace("#", ""); S.tab = ["inicio", "lancamentos", "graficos", "ajustes"].includes(h) ? h : "inicio"; render(); }
 window.addEventListener("hashchange", routeHash);

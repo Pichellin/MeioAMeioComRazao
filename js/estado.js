@@ -1,12 +1,13 @@
 /* Meio a Meio com Razão — js/estado.js
-   Estado do app (S), cálculos (período, divisão, saldos, recorrências) e assinaturas em tempo real. */
+   Estado do app (S), cálculos (período, divisão, saldos, recorrências, contas a pagar) e assinaturas em tempo real. */
 "use strict";
 
 /* ================= estado ================= */
 const S = {
   shared: [], priv: [], loadedShared: false, loadedPriv: false,
   wid: lsGet("mam-wallet"), expenses: [], recurring: [], loadedExp: false,
-  tab: "inicio", listMode: "lista", off: 0, selDay: null, search: "",
+  tab: "inicio", listMode: "lista", off: 0, selDay: null, search: "", filter: "",
+  unit: ["dia", "semana", "mes", "ano"].includes(lsGet("mam-unit")) ? lsGet("mam-unit") : "mes",
   unsubW: [], unsubE: [], charts: [], pendingRender: false, slowTimer: null
 };
 const wallets = () => [...S.shared, ...S.priv].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
@@ -17,21 +18,46 @@ const memberById = (w, id) => (w?.members || []).find(m => m.id === id);
 const mName = (w, id) => memberById(w, id)?.name || "Alguém";
 const cats = w => (w?.categories && w.categories.length) ? w.categories : DEFAULT_CATS;
 const catById = (w, id) => cats(w).find(c => c.id === id) || {id, name:"Outros", color:"#5d6b7a"};
+const projects = w => w?.projects || [];
+const activeProjects = w => projects(w).filter(p => !p.archived);
+const projById = (w, id) => projects(w).find(p => p.id === id);
 const meKey = () => `mam-me-${S.wid}`;
 const meId = w => { const m = lsGet(meKey()); return activeMembers(w).some(x => x.id === m) ? m : activeMembers(w)[0]?.id; };
 const isMulti = w => activeMembers(w).length > 1 && w.type !== "individual";
+const kindOf = e => e.kind || "expense";
 
-function period(w, off){
+/* Período conforme a visão escolhida: dia, semana (seg–dom), mês (respeita o dia de início) ou ano */
+function period(w, off, unit){
+  unit = unit || S.unit;
+  const t = new Date();
+  if (unit === "dia"){
+    const s = new Date(t.getFullYear(), t.getMonth(), t.getDate() + off);
+    const label = off === 0 ? "Hoje" : off === -1 ? "Ontem" : off === 1 ? "Amanhã" : cap(s.toLocaleDateString("pt-BR", {weekday:"short", day:"2-digit", month:"short"}));
+    return {start: ds(s), end: ds(s), label, unit, short: `${pad(s.getDate())}/${pad(s.getMonth() + 1)}`};
+  }
+  if (unit === "semana"){
+    const dow = (t.getDay() + 6) % 7;
+    const s = new Date(t.getFullYear(), t.getMonth(), t.getDate() - dow + off * 7), e = new Date(s.getFullYear(), s.getMonth(), s.getDate() + 6);
+    const f = d => d.toLocaleDateString("pt-BR", {day:"2-digit", month:"short"}).replace(".", "");
+    return {start: ds(s), end: ds(e), label: `${f(s)} – ${f(e)}`, unit, short: `${pad(s.getDate())}/${pad(s.getMonth() + 1)}`};
+  }
+  if (unit === "ano"){
+    const y = t.getFullYear() + off;
+    return {start: `${y}-01-01`, end: `${y}-12-31`, label: String(y), unit, short: String(y)};
+  }
   const d = Math.min(28, Math.max(1, +(w?.monthStart) || 1));
-  const t = new Date(); let y = t.getFullYear(), m = t.getMonth();
+  let y = t.getFullYear(), m = t.getMonth();
   if (t.getDate() < d) m--;
   m += off;
   const s = new Date(y, m, d), e = new Date(y, m + 1, d - 1);
   const mon = s.toLocaleDateString("pt-BR", {month:"long"});
-  const label = d === 1 ? `${mon.charAt(0).toUpperCase() + mon.slice(1)} ${s.getFullYear()}`
+  const label = d === 1 ? `${cap(mon)} ${s.getFullYear()}`
     : `${s.toLocaleDateString("pt-BR", {day:"2-digit", month:"short"})} – ${e.toLocaleDateString("pt-BR", {day:"2-digit", month:"short"})}`;
-  return {start: ds(s), end: ds(e), label};
+  return {start: ds(s), end: ds(e), label, unit: "mes", short: s.toLocaleDateString("pt-BR", {month:"short"}).replace(".", "")};
 }
+/* Orçamento proporcional à visão: mensal no mês, 12× no ano; dia e semana não têm limite */
+const budgetFactor = p => p.unit === "mes" ? 1 : p.unit === "ano" ? 12 : 0;
+
 function ratioShares(w){ const act = activeMembers(w); const tot = act.reduce((s, m) => s + (+m.weight || 1), 0); return Object.fromEntries(act.map(m => [m.id, (+m.weight || 1) / tot * 100])); }
 function equalShares(w){ const act = activeMembers(w); return Object.fromEntries(act.map(m => [m.id, 100 / act.length])); }
 const ratioLabel = w => activeMembers(w).map(m => Math.round(ratioShares(w)[m.id])).join(":");
@@ -46,22 +72,38 @@ function occurrences(r, from, to){
   }
   return out;
 }
-const expenseFromRec = r => ({kind:"expense", desc:r.desc, amount:r.amount, cat:r.cat, paidBy:r.paidBy, splitMode:r.splitMode, shares:r.shares, recurringId:r.id, createdAt:Date.now()});
+/* Copia todos os campos da recorrente (despesa, receita, conta, projeto, pagamento) para um lançamento */
+function expenseFromRec(r){
+  const o = {...r};
+  ["id", "freq", "start", "generatedUntil", "end"].forEach(k => delete o[k]);
+  o.kind = r.kind || "expense"; o.recurringId = r.id; o.createdAt = Date.now();
+  if (o.bill) o.paid = false;
+  return o;
+}
+const recDoc = (r, dt) => ({...expenseFromRec(r), date: dt, ...(r.bill ? {due: dt} : {})});
 
-/* Despesas consolidadas, ignorando acertos */
-const spends = () => S.expenses.filter(e => e.kind !== "settle");
-function inPeriod(p, list){ const t = today(); return list.filter(e => e.date >= p.start && e.date <= p.end); }
+/* Pendente = ainda não aconteceu: previsto, data futura ou conta não paga. Não entra em totais nem saldos. */
+const isPendingItem = e => !!(e.virtual || e.date > today() || (e.bill && !e.paid));
+const spends = () => S.expenses.filter(e => kindOf(e) === "expense");
+const incomes = () => S.expenses.filter(e => kindOf(e) === "income");
+const counted = list => list.filter(e => !isPendingItem(e));
+function inPeriod(p, list){ return list.filter(e => e.date >= p.start && e.date <= p.end); }
 function sumConsumption(list, mid){ return list.reduce((s, e) => s + (mid ? (+e.amount || 0) * ((e.shares || {})[mid] || 0) / 100 : (+e.amount || 0)), 0); }
+const sumAmount = list => list.reduce((s, e) => s + (+e.amount || 0), 0);
 function pendingVirtual(w, p){
   const t = today(), from = addDays(t, 1) > p.start ? addDays(t, 1) : p.start, out = [];
   if (from > p.end) return out;
-  for (const r of S.recurring) for (const dt of occurrences(r, from, p.end)) out.push({...expenseFromRec(r), id:`v-${r.id}-${dt}`, date:dt, virtual:true});
+  const ids = new Set(S.expenses.map(e => e.id));
+  for (const r of S.recurring) for (const dt of occurrences(r, from, p.end)){
+    const id = `r-${r.id}-${dt}`; if (ids.has(id)) continue;
+    out.push({...recDoc(r, dt), id: `v-${r.id}-${dt}`, realId: id, virtual: true});
+  }
   return out;
 }
 function balances(w){
-  const net = {}; (w.members || []).forEach(m => net[m.id] = 0); const t = today();
+  const net = {}; (w.members || []).forEach(m => net[m.id] = 0);
   for (const e of S.expenses){
-    if (e.date > t) continue; const a = +e.amount || 0;
+    if (isPendingItem(e) || kindOf(e) === "income") continue; const a = +e.amount || 0;
     if (e.kind === "settle"){ if (e.from in net) net[e.from] += a; if (e.to in net) net[e.to] -= a; continue; }
     if (e.paidBy in net) net[e.paidBy] += a;
     for (const [mid, p] of Object.entries(e.shares || {})) if (mid in net) net[mid] -= a * p / 100;
@@ -82,6 +124,24 @@ function simplify(net){
   return out;
 }
 function budgetState(spent, limit){ if (!limit) return ""; const p = spent / limit; return p >= 1 ? "bad" : p >= .8 ? "warn" : ""; }
+
+/* Contas a pagar: não pagas (qualquer data) + próximas de recorrentes marcadas como conta, até 10 dias à frente */
+function billsDue(){
+  const t = today(), lim = addDays(t, 10), ids = new Set(S.expenses.map(e => e.id));
+  const real = S.expenses.filter(e => e.bill && !e.paid && (e.due || e.date) <= lim);
+  const virt = [];
+  for (const r of S.recurring) if (r.bill) for (const dt of occurrences(r, addDays(t, 1), lim)){
+    const id = `r-${r.id}-${dt}`; if (!ids.has(id)) virt.push({...recDoc(r, dt), id, virtualBill: true});
+  }
+  return [...real, ...virt].sort((a, b) => (a.due || a.date).localeCompare(b.due || b.date));
+}
+function billStatus(e){
+  const d = daysBetween(today(), e.due || e.date);
+  if (d < 0) return {cls: "bad", txt: `atrasada ${-d} dia${d === -1 ? "" : "s"}`};
+  if (d === 0) return {cls: "warn", txt: "vence hoje"};
+  if (d <= 3) return {cls: "warn", txt: `vence em ${d} dia${d === 1 ? "" : "s"}`};
+  return {cls: "muted", txt: `vence ${shortDate(e.due || e.date)}`};
+}
 
 /* ================= assinaturas ================= */
 function subscribeWallets(){
@@ -109,19 +169,20 @@ function subscribeWallet(){
   subscribedWid = S.wid; const w = W(); if (!w) return;
   lsSet("mam-wallet", w.id);
   const base = wpath(w);
-  S.unsubE.push(Store.sub(`${base}/expenses`, docs => { S.expenses = docs; S.loadedExp = true; render(); },
+  S.unsubE.push(Store.sub(`${base}/expenses`, docs => { S.expenses = docs; S.loadedExp = true; materialize(); render(); },
     () => { S.loadedExp = true; setBanner("Não foi possível ler os lançamentos desta carteira."); render(); }));
   S.unsubE.push(Store.sub(`${base}/recurring`, docs => { S.recurring = docs; materialize(); render(); }));
 }
+/* Gera os lançamentos das recorrentes até hoje. Nunca sobrescreve um que já exista (ex.: conta paga antes do vencimento). */
 let materializing = false;
 async function materialize(){
-  const w = W(); if (materializing || !Store.canWrite || !w) return; materializing = true;
+  const w = W(); if (materializing || !Store.canWrite || !w || !S.loadedExp) return; materializing = true;
   try {
-    const t = today(), base = wpath(w);
+    const t = today(), base = wpath(w), ids = new Set(S.expenses.map(e => e.id));
     for (const r of S.recurring){
       const from = r.generatedUntil ? addDays(r.generatedUntil, 1) : r.start;
       if (!from || from > t) continue;
-      for (const dt of occurrences(r, from, t)) await Store.set(`${base}/expenses/r-${r.id}-${dt}`, {...expenseFromRec(r), date: dt});
+      for (const dt of occurrences(r, from, t)){ const id = `r-${r.id}-${dt}`; if (!ids.has(id)) await Store.set(`${base}/expenses/${id}`, recDoc(r, dt)); }
       await Store.upd(`${base}/recurring/${r.id}`, {generatedUntil: t});
     }
   } finally { materializing = false; }

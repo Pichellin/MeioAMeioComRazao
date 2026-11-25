@@ -65,7 +65,7 @@ main{padding:14px 16px;display:flex;flex-direction:column;gap:14px}
 .bar.warn>i{background:var(--warn)} .bar.bad>i{background:var(--bad)}
 .row{display:flex;align-items:center;gap:10px;min-width:0}
 .row .grow,.item .grow{flex:1;min-width:0}
-html,body{overflow-x:hidden}
+#app{overflow-x:clip}
 .dot{width:10px;height:10px;border-radius:50%;flex:none}
 .avatar{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;color:#fff;flex:none}
 .ellipsis{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -137,3 +137,22 @@ input[type=color]{width:30px;height:30px;border:0;padding:0;background:none;curs
 @media (max-width:440px){ #walletType{display:none} .wallet-btn h1{font-size:18px} }
 @media (max-width:400px){ .big{font-size:27px} .month-label{min-width:104px;font-size:13px} .grid2{grid-template-columns:1fr} }
 @media (prefers-reduced-motion:no-preference){ .sheet{animation:up .18s ease-out} @keyframes up{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}} }
+
+/* ===== V03 ===== */
+.unit-seg{padding:2px}
+.unit-seg button{padding:5px 6px;font-size:12px}
+.unit-seg[hidden]{display:none}
+.pos{color:var(--good)} .neg{color:var(--bad)}
+.tag{display:inline-block;padding:0 6px;border-radius:6px;font-size:11px;font-weight:600;color:var(--ink);background:color-mix(in srgb,var(--tag) 18%,transparent);border:1px solid color-mix(in srgb,var(--tag) 45%,transparent)}
+.phrase{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:12px;background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 30%,transparent)}
+.phrase .inp{flex:1;min-width:0}
+.phrase .btn{white-space:nowrap}
+.check{font-size:14px;cursor:pointer}
+.check input{width:18px;height:18px;accent-color:var(--accent)}
+.cal-year{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.cal-year button{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px;cursor:pointer;display:flex;flex-direction:column;gap:4px;align-items:flex-start;min-width:0}
+.cal-year button .v{font-size:12px;font-weight:600;color:var(--accent)}
+.cal-year button.heat1{background:color-mix(in srgb,var(--accent) 8%,var(--surface))}
+.cal-year button.heat2{background:color-mix(in srgb,var(--accent) 18%,var(--surface))}
+.cal-year button.heat3{background:color-mix(in srgb,var(--accent) 30%,var(--surface))}
+.sheet .card{background:var(--surface)}

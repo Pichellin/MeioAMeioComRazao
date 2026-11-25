@@ -10,5 +10,6 @@
   if (Store.mode === "local") setBanner("Modo local: os dados ficam só neste navegador. Abra pelo link do claude.ai para sincronizar entre pessoas.");
   else if (!Store.canWrite) setBanner("Você pode ver, mas não lançar. Peça ao dono acesso de Colaborador.");
   subscribeWallets();
+  getSample().then(sm => { SAMPLE_READY = !!sm; if (F) rerenderSheet(); });
   render();
 })();
