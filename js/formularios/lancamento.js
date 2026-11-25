@@ -52,7 +52,7 @@ class FormLancamento {
   }
   htmlFrase(){
     const k = this.kind, multi = this.c.multi;
-    const ex = k === "income" ? "Ex.: salário 5.000 Pessoa 01 dia 5" : k === "aporte" ? "Ex.: guardei 500 na reserva de emergência" : k === "settle" ? "Ex.: acerto 150 Pessoa 02 pagou Pessoa 01" : multi ? "Ex.: mercado 230 pix Pessoa 02 pagou 60:40" : "Ex.: tv 2.500 em 10x no crédito";
+    const ex = k === "income" ? "Ex.: salário 5.000 pessoa001 dia 5" : k === "aporte" ? "Ex.: guardei 500 na reserva de emergência" : k === "settle" ? "Ex.: acerto 150 pessoa002 pagou pessoa001" : multi ? "Ex.: mercado 230 pix pessoa002 pagou 60:40" : "Ex.: tv 2.500 em 10x no crédito";
     const oque = {income: "a receita", settle: "o acerto", aporte: "o aporte"}[k] || "a despesa";
     return `<div class="phrase"><label class="f" for="f-phrase">Descreva ${oque} do seu jeito e toque em Preencher</label>
       <div class="row">${Campo.texto({id: "f-phrase", valor: this.phrase, placeholder: ex, max: 200})}
@@ -84,7 +84,7 @@ class FormLancamento {
   }
   htmlDespesa(){
     const c = this.c, amt = U.parseMoney(this.amount), podeParcelar = !this.editando && this.freq === "none" && !this.bill;
-    let h = this.campoItem("Ex.: Arroz 5 kg, Conta de luz") + this.campoNota("Ex.: Compra do mês no atacado, dividida com Pessoa 02")
+    let h = this.campoItem("Ex.: Arroz 5 kg, Conta de luz") + this.campoNota("Ex.: Compra do mês no atacado, dividida com pessoa002")
       + `<div class="f"><span>Categoria</span>${new SeletorCategoria(c, this.cat).html(["nec", "des"])}</div>`
       + `<div class="grid2">${this.campoData(this.bill && !this.paid ? "Vencimento" : podeParcelar && this.inst > 1 ? "1ª parcela em" : "Data")}${this.campoRepetir(this.inst > 1)}</div>`
       + Campo.rotulo("Forma de pagamento", Chips.html({acao: "fpay", itens: Config.PAGAMENTOS.map(p => ({...p, color: Config.CORES_PAGAMENTO[p.id]})), selecionado: this.pay}));

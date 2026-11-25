@@ -1,5 +1,5 @@
 /* Meio a Meio com Razão — js/formularios/leitor-frase.js
-   LeitorFrase: transforma uma frase ("mercado 230 pix Pessoa 02 pagou 60:40") em campos do lançamento.
+   LeitorFrase: transforma uma frase ("mercado 230 pix pessoa002 pagou 60:40") em campos do lançamento.
    Pelo link do claude.ai usa a IA (claude.use("sample")); sem ela, usa o leitor local por palavras-chave. */
 "use strict";
 
@@ -53,8 +53,8 @@ Exemplo: {"kind":"expense","amount":230,"desc":"Mercado","note":null,"cat":"merc
   lerLocal(texto, tipoAtual){
     const c = this.c, r = {}, ms = c.ativos(); let s = " " + U.norm(texto) + " ", m;
     const tira = re => { const x = s.match(re); if (x) s = s.replace(x[0], " "); return x; };
-    if ((m = tira(/\b(\d{1,2})\s*(x|vezes)\b/))) r.installments = +m[1];
-    if ((m = tira(/\b(\d{1,3})\s*[:/]\s*(\d{1,3})(?:\s*[:/]\s*(\d{1,3}))?\b(?!\s*\/\d)/))){
+    if ((m = tira(/(?<![a-z0-9])(\d{1,2})\s*(x|vezes)\b/))) r.installments = +m[1];
+    if ((m = tira(/(?<![a-z0-9])(\d{1,3})\s*[:/]\s*(\d{1,3})(?:\s*[:/]\s*(\d{1,3}))?\b(?!\s*\/\d)/))){
       const partes = [m[1], m[2], m[3]].filter(Boolean).map(Number);
       if (partes.length === ms.length){ const tot = partes.reduce((a, b) => a + b, 0); r.split = partes.map(x => Math.round(x)).join(":") === c.rotuloRazao ? "ratio" : "custom"; r.custom = Object.fromEntries(ms.map((x, i) => [x.id, partes[i] / tot * 100])); }
     }
@@ -64,7 +64,7 @@ Exemplo: {"kind":"expense","amount":230,"desc":"Mercado","note":null,"cat":"merc
     else if ((m = tira(/\b(?:dia\s+)?(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/))){ const y = m[3] ? (m[3].length === 2 ? "20" + m[3] : m[3]) : U.today().slice(0, 4); r.date = `${y}-${U.pad(m[2])}-${U.pad(m[1])}`; }
     else if ((m = tira(/\b(?:vence|vencimento|venc)\s*(?:dia|em|no dia)?\s*(\d{1,2})\b/))){ const t = U.pd(U.today()); let d = new Date(t.getFullYear(), t.getMonth(), +m[1]); if (U.ds(d) < U.today()) d = new Date(t.getFullYear(), t.getMonth() + 1, +m[1]); r.date = U.ds(d); r.bill = true; }
     if (/\b(vence|vencimento|a pagar|boleto para pagar)\b/.test(s)) r.bill = true;
-    if ((m = tira(/(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*(reais|conto|pila))?/))) r.amount = U.parseMoney(m[1]);
+    if ((m = tira(/(?<![a-z0-9])(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*(reais|conto|pila))?/))) r.amount = U.parseMoney(m[1]);   // (V11) ignora números grudados em nomes como pessoa002
     if (r.installments && /\b(cada|parcela de|de cada)\b/.test(s)) r.amountIsInstallment = true;
     const palavrasPg = {pix: ["pix"], debito: ["debito"], credito: ["credito", "cartao"], dinheiro: ["dinheiro", "especie"], boleto: ["boleto"], outro: []};
     for (const p of Config.PAGAMENTOS){ const hit = palavrasPg[p.id].find(x => s.includes(" " + x)); if (hit){ r.pay = p.id; s = s.replace(hit, " "); break; } }
@@ -81,7 +81,7 @@ Exemplo: {"kind":"expense","amount":230,"desc":"Mercado","note":null,"cat":"merc
     if (tipo !== "income"){ const cat = this.melhorCategoria(texto, tipo === "aporte" ? ["inv"] : ["nec", "des"]); if (cat) r.cat = cat; }
     const pj = c.projetosAtivos().find(p => U.norm(texto).includes(U.norm(p.name))); if (pj) r.project = pj.id;
     const ruido = ["pix", "débito", "debito", "crédito", "credito", "cartão", "cartao", "dinheiro", "boleto", "pagou", "paguei", "recebeu", "recebi", "no", "na", "em", "de", "por", "pelo", "pela", "hoje", "ontem", "anteontem", "amanhã", "amanha", "meio a meio", "com razão", "com razao", "proporcional", "vence", "dia", "cada", "parcela", "eu", "x", "vezes", "o", "a", ...ms.map(x => x.name)];
-    r.desc = U.cap(String(texto).replace(/(r\$\s*)?\d[\d.,]*\s*(x|vezes|reais)?/gi, " ").replace(new RegExp(`(?<![\\p{L}\\d])(${ruido.join("|")})(?![\\p{L}\\d])`, "giu"), " ").replace(/[:/]+/g, " ").replace(/\s+/g, " ").trim()).slice(0, 40);
+    r.desc = U.cap(String(texto).replace(new RegExp(`(?<![\\p{L}\\d])(${ruido.join("|")})(?![\\p{L}\\d])`, "giu"), " ").replace(/(r\$\s*)?\d[\d.,]*\s*(x|vezes|reais)?/gi, " ").replace(/[:/]+/g, " ").replace(/\s+/g, " ").trim()).slice(0, 40);
     return r;
   }
   /** Categoria mais específica: pontua o nome e as palavras-chave da categoria e dos "pais" que aparecem no texto */

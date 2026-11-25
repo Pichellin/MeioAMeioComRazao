@@ -39,7 +39,8 @@ class U {
   }
   static fmtInput(n){ return (n == null || n === "") ? "" : String(U.r2(n)).replace(".", ","); }
   static compact(v){ return v >= 1000 ? `R$ ${(v / 1000).toFixed(1).replace(".", ",").replace(",0", "")}mil` : `R$ ${Math.round(v)}`; }
-  static pnum(i){ return `Pessoa ${U.pad(i)}`; }
+  /** Nome de exemplo: pessoa001, pessoa002, … (nunca nomes reais) */
+  static pnum(i){ return `pessoa${String(i).padStart(3, "0")}`; }
 
   /* ---------- localStorage (só conveniências deste aparelho) ---------- */
   static lsGet(k){ try { return localStorage.getItem(k); } catch(e) { return null; } }

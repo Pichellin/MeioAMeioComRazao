@@ -94,11 +94,11 @@ class FormNovaCarteira extends JanelaBase {
   html(){
     const n = this.tipo === "individual" ? 1 : this.tipo === "casal" ? 2 : Math.max(3, this.nomes.length);
     while (this.nomes.length < n) this.nomes.push(""); this.nomes.length = n;
-    const ex = this.tipo === "grupo" ? "Ex.: Pessoa 01, Pessoa 02 & Pessoa 03" : this.tipo === "casal" ? "Ex.: Pessoa 01 & Pessoa 02" : "Ex.: Minhas contas";
+    const ex = this.tipo === "grupo" ? "Ex.: pessoa001, pessoa002 & pessoa003" : this.tipo === "casal" ? "Ex.: pessoa001 & pessoa002" : "Ex.: Minhas contas";
     return Janela.cabecalho("Nova carteira")
       + Seg.html({acao: "nwtype", opcoes: Object.entries(Config.TIPOS), valor: this.tipo})
       + Campo.texto({rotulo: "Nome da carteira", id: "nw-name", valor: this.nome, placeholder: ex, max: 40, attrs: "autofocus"})
-      + Campo.rotulo(this.tipo === "individual" ? "Seu nome" : "Pessoas", this.nomes.map((x, i) => Campo.texto({valor: x, placeholder: i === 0 ? "Ex.: Pessoa 01 (você)" : "Ex.: " + U.pnum(i + 1), max: 24, attrs: `data-nwname="${i}"`})).join(""))
+      + Campo.rotulo(this.tipo === "individual" ? "Seu nome" : "Pessoas", this.nomes.map((x, i) => Campo.texto({valor: x, placeholder: i === 0 ? "Ex.: pessoa001 (você)" : "Ex.: " + U.pnum(i + 1), max: 24, attrs: `data-nwname="${i}"`})).join(""))
       + (this.tipo === "grupo" && n < 12 ? Botao.html({texto: "+ mais uma pessoa", acao: "nwmore", tam: "sm"}) : "")
       + (this.app.repo.nuvem && this.app.repo.uid ? Campo.check({id: "nw-priv", marcado: this.privada, texto: "Privada: só eu vejo esta carteira"}) : "")
       + (this.erro ? `<div class="err">${U.esc(this.erro)}</div>` : "")
