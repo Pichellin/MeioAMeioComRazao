@@ -85,9 +85,10 @@ function expenseSheetHTML(){
     if (canInst){
       h += `<div class="grid2"><label class="f">Parcelas<select class="inp" id="f-inst">${Array.from({length: 48}, (_, i) => `<option value="${i + 1}" ${F.inst === i + 1 ? "selected" : ""}>${i === 0 ? "À vista" : (i + 1) + "×"}</option>`).join("")}</select></label>
         ${F.inst > 1 ? `<label class="f">O valor digitado é<div class="seg"><button class="${F.instMode === "total" ? "on" : ""}" data-act="finstmode" data-v="total">Total</button><button class="${F.instMode === "parcela" ? "on" : ""}" data-act="finstmode" data-v="parcela">Parcela</button></div></label>` : "<span></span>"}</div>`;
-      if (F.inst > 1 && amt > 0){
-        const total = F.instMode === "total" ? amt : r2(amt * F.inst), parts = installmentAmounts(total, F.inst);
-        h += `<div class="sub num" id="f-instprev">${F.inst}× de ${money(parts[F.inst - 1])}${parts[0] !== parts[F.inst - 1] ? ` (1ª ${money(parts[0])})` : ""} · total ${money(total)} · última em ${shortDate(addMonthsClamp(F.date, F.inst - 1))}</div>`;
+      if (F.inst > 1){
+        // (V08) a prévia sempre existe (vazia sem valor) para ser atualizada no lugar, sem redesenhar a janela
+        const total = F.instMode === "total" ? amt : r2(amt * F.inst), parts = amt > 0 ? installmentAmounts(total, F.inst) : [];
+        h += `<div class="sub num" id="f-instprev">${amt > 0 ? `${F.inst}× de ${money(parts[F.inst - 1])}${parts[0] !== parts[F.inst - 1] ? ` (1ª ${money(parts[0])})` : ""} · total ${money(total)} · última em ${shortDate(addMonthsClamp(F.date, F.inst - 1))}` : ""}</div>`;
       }
     }
     if (!F.installment && F.inst <= 1){
@@ -109,8 +110,8 @@ function expenseSheetHTML(){
           <input class="inp num" style="width:84px;padding:6px 8px" inputmode="decimal" data-fcustom="${esc(m.id)}" value="${esc(F.custom[m.id] ?? "")}" placeholder="0" aria-label="% de ${esc(m.name)}"><span class="sub">%</span>
           <span class="sub num" style="width:86px;text-align:right" data-prev="${esc(m.id)}">${base > 0 ? money(base * (sh[m.id] || 0) / 100) : ""}</span></div>`).join("")}</div>
           <div class="sub" id="f-sum">Soma: <b class="${Math.abs(sum - 100) < .01 ? "" : "err"}">${r2(sum).toString().replace(".", ",")}%</b> (precisa dar 100%)</div>`;
-      } else if (base > 0){
-        h += `<div class="sub num" id="f-preview">${F.inst > 1 ? "Por parcela: " : ""}${ms.map(m => `${esc(m.name)} ${money(base * (sh[m.id] || 0) / 100)}`).join(" · ")}</div>`;
+      } else {
+        h += `<div class="sub num" id="f-preview">${base > 0 ? `${F.inst > 1 ? "Por parcela: " : ""}${ms.map(m => `${esc(m.name)} ${money(base * (sh[m.id] || 0) / 100)}`).join(" · ")}` : ""}</div>`;
       }
     }
   }

@@ -117,7 +117,6 @@ document.addEventListener("input", ev => {
 });
 document.addEventListener("change", async ev => {
   const t = ev.target, w = W();
-  if (F && t.id === "f-amount"){ F.amount = t.value; return rerenderSheet(); }
   if (F && t.id === "f-freq"){ F.freq = t.value; return rerenderSheet(); }
   if (F && t.id === "f-inst"){ F.inst = +t.value; if (F.inst > 1){ F.freq = "none"; F.bill = false; } return rerenderSheet(); }
   if (F && t.id === "f-bill"){ F.bill = t.checked; return rerenderSheet(); }

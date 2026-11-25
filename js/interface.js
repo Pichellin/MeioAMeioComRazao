@@ -102,44 +102,6 @@ function billsCardHTML(w){
         ${Store.canWrite ? `<button class="btn sm" data-act="billpaid" data-id="${esc(b.id)}" data-virtual="${b.virtualBill ? 1 : ""}">Paguei</button>` : ""}</div>`; }).join("")}</div></section>`;
 }
 
-/* Calendário do Início: receita no canto superior direito, despesa no inferior direito, número do dia à esquerda */
-function dayCalHTML(w, p){
-  const t = today();
-  const exp = counted(inPeriod(p, spends())), inc = counted(inPeriod(p, incomes()));
-  if (p.unit === "ano"){
-    const y = p.start.slice(0, 4), E = {}, I = {};
-    exp.forEach(e => { const k = e.date.slice(0, 7); E[k] = (E[k] || 0) + (+e.amount || 0); });
-    inc.forEach(e => { const k = e.date.slice(0, 7); I[k] = (I[k] || 0) + (+e.amount || 0); });
-    const max = Math.max(1, ...Object.values(E));
-    return `<div class="dcal year">${Array.from({length: 12}, (_, i) => { const k = `${y}-${pad(i + 1)}`, e = E[k] || 0, r = I[k] || 0, h = e ? (e / max > .66 ? 3 : e / max > .33 ? 2 : 1) : 0;
-      return `<button class="dc ${h ? "h" + h : ""}" data-act="gomonth" data-m="${k}" aria-label="${k}"><span class="dn">${cap(new Date(+y, i, 1).toLocaleDateString("pt-BR", {month: "short"}).replace(".", ""))}</span>${r ? `<span class="ri">${cellVal(r)}</span>` : ""}${e ? `<span class="re">${cellVal(e)}</span>` : `<span class="none">–</span>`}</button>`; }).join("")}</div>`;
-  }
-  const E = {}, I = {};
-  exp.forEach(e => E[e.date] = (E[e.date] || 0) + (+e.amount || 0));
-  inc.forEach(e => I[e.date] = (I[e.date] || 0) + (+e.amount || 0));
-  const max = Math.max(1, ...Object.values(E));
-  let h = `<div class="dcal">${["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"].map(d => `<div class="wd">${d}</div>`).join("")}`;
-  h += "<div></div>".repeat(pd(p.start).getDay());
-  for (let d = p.start; d <= p.end; d = addDays(d, 1)){
-    const e = E[d] || 0, r = I[d] || 0, lvl = e ? (e / max > .66 ? 3 : e / max > .33 ? 2 : 1) : 0;
-    h += `<button class="dc ${lvl ? "h" + lvl : ""}${d === t ? " today" : ""}${d > t ? " future" : ""}" data-act="daysheet" data-day="${d}" aria-label="${dayLabel(d)}${r ? ", receitas " + money(r) : ""}${e ? ", despesas " + money(e) : ""}">
-      <span class="dn">${pd(d).getDate()}</span>${r ? `<span class="ri">${cellVal(r)}</span>` : ""}${e ? `<span class="re">${cellVal(e)}</span>` : (d <= t ? `<span class="none">–</span>` : "")}</button>`;
-  }
-  return h + "</div>";
-}
-function dayStatsHTML(w, p){
-  const t = today(), exp = counted(inPeriod(p, spends())), E = {};
-  exp.forEach(e => E[e.date] = (E[e.date] || 0) + (+e.amount || 0));
-  const last = p.end < t ? p.end : t;
-  if (p.start > t) return "";
-  const days = daysBetween(p.start, last) + 1, total = sumAmount(exp);
-  let semSaida = 0; for (let d = p.start; d <= last; d = addDays(d, 1)) if (!E[d]) semSaida++;
-  const top = Object.entries(E).sort((a, b) => b[1] - a[1])[0];
-  return `<div class="dstats">
-    <div><span class="k">MÉDIA POR DIA</span><span class="v num">${money(total / Math.max(1, days))}</span></div>
-    <div><span class="k">MAIOR DIA</span><span class="v num">${top ? `${pad(pd(top[0]).getDate())}/${pad(pd(top[0]).getMonth() + 1)} · ${compact(top[1])}` : "–"}</span></div>
-    <div><span class="k">DIAS SEM SAÍDA</span><span class="v num">${semSaida}</span></div></div>`;
-}
 const infoBtn = txt => `<button class="info" data-act="info" data-txt="${esc(txt)}" aria-label="Sobre este número" title="${esc(txt)}">i</button>`;
 
 function homeHTML(w, p){
@@ -164,13 +126,13 @@ function homeHTML(w, p){
     <div class="tile"><div class="tile-head">Saldo em conta${infoBtn("Tudo que entrou menos tudo que saiu (despesas e aportes), desde o primeiro lançamento até hoje.")}</div><div class="tile-val num ${saldo < 0 ? "c-bad" : ""}">${money(saldo)}</div></div>
   </div>`;
   if (p.unit !== "dia"){
-    const dias = exp.length ? new Set(exp.map(e => e.date)).size : 0;
-    h += `<section class="card"><div class="card-head"><h2>Saídas por ${p.unit === "ano" ? "mês" : "dia"}</h2></div>
-      <div class="sub">${esc(p.label)} · quanto entrou (canto de cima) e saiu (canto de baixo) em cada ${p.unit === "ano" ? "mês" : "dia"}</div>
-      <div class="row" style="align-items:baseline"><span class="big num">${money(despesas)}</span><span class="sub">${p.unit === "ano" ? "" : `em ${dias} dia${dias === 1 ? "" : "s"} com saída`}</span></div>
-      ${dayCalHTML(w, p)}
-      ${p.unit !== "ano" ? dayStatsHTML(w, p) : ""}
-      <div class="hint" style="text-align:right">${p.unit === "ano" ? "Toque num mês para abrir a visão mensal" : "Toque num dia para ver as transações"}</div></section>`;
+    const cal = new Calendario({periodo: p, lancamentos: inPeriod(p, S.expenses), acao: "daysheet"});
+    h += `<section class="card"><div class="card-head"><h2>Saídas por ${cal.anual ? "mês" : "dia"}</h2></div>
+      <div class="sub">${esc(p.label)} · quanto entrou (canto de cima) e saiu (canto de baixo) em cada ${cal.anual ? "mês" : "dia"}</div>
+      <div class="row" style="align-items:baseline"><span class="big num">${money(cal.totalDespesas)}</span><span class="sub">${cal.anual ? "" : `em ${cal.diasComSaida} dia${cal.diasComSaida === 1 ? "" : "s"} com saída`}</span></div>
+      ${cal.html()}
+      ${cal.estatisticasHTML()}
+      <div class="hint" style="text-align:right">${cal.dica()}</div></section>`;
   } else {
     const l = [...inPeriod(p, S.expenses), ...pendingVirtual(w, p)].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     h += `<section class="card"><div class="card-head"><h2>Transações do dia</h2></div><div class="list">${l.length ? l.map(e => itemHTML(w, e)).join("") : `<div class="empty">Nada lançado neste dia.</div>`}</div></section>`;
@@ -290,26 +252,13 @@ function listHTML(w, p){
   let h = calOk ? `<div class="seg" role="tablist"><button class="${mode === "lista" ? "on" : ""}" data-act="mode" data-mode="lista">Lista</button><button class="${mode === "calendario" ? "on" : ""}" data-act="mode" data-mode="calendario">Calendário</button></div>` : "";
   h += `<div class="grid2"><input class="inp" id="search" type="search" placeholder="Buscar" value="${esc(S.search)}" aria-label="Buscar">
     <select class="inp" id="filter" aria-label="Filtrar">${filterOptions(w).map(([k, v]) => `<option value="${esc(k)}" ${S.filter === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></div>`;
-  const exp = list.filter(e => kindOf(e) === "expense");
-  if (mode === "calendario" && p.unit === "mes"){
-    const byDay = {}; exp.forEach(e => byDay[e.date] = (byDay[e.date] || 0) + (+e.amount || 0));
-    const max = Math.max(1, ...Object.values(byDay));
-    const lead = pd(p.start).getDay(); const t = today();
-    let cells = ["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"].map(d => `<div class="wd">${d}</div>`).join("") + "<div></div>".repeat(lead);
-    for (let d = p.start; d <= p.end; d = addDays(d, 1)){
-      const v = byDay[d] || 0, heat = v ? (v / max > .66 ? 3 : v / max > .33 ? 2 : 1) : 0;
-      cells += `<button class="${d === t ? "today " : ""}${d === S.selDay ? "sel " : ""}${heat ? "heat" + heat : ""}" data-act="day" data-day="${d}" aria-label="${dayLabel(d)}${v ? ", " + money(v) : ""}"><span>${pd(d).getDate()}</span>${v ? `<span class="v num">${v >= 1000 ? (v / 1000).toFixed(1).replace(".", ",") + "k" : Math.round(v)}</span>` : ""}</button>`;
-    }
-    h += `<section class="card"><div class="cal">${cells}</div></section>`;
+  if (mode === "calendario"){
+    // (V08) mesmo componente do Início; aqui o clique no dia filtra a lista
+    const cal = new Calendario({periodo: p, lancamentos: list, acao: "day", selecionado: S.selDay});
+    h += `<section class="card"><div class="row" style="align-items:baseline"><span class="big num" style="font-size:24px">${money(cal.totalDespesas)}</span><span class="sub">${cal.anual ? "de saídas no ano" : `em ${cal.diasComSaida} dia${cal.diasComSaida === 1 ? "" : "s"} com saída`}</span></div>
+      ${cal.html()}${cal.estatisticasHTML()}<div class="hint" style="text-align:right">${cal.dica()}</div></section>`;
+    if (cal.anual) return h;
     if (S.selDay) list = list.filter(e => e.date === S.selDay);
-  } else if (mode === "calendario" && p.unit === "ano"){
-    const y = p.start.slice(0, 4), byM = {};
-    exp.forEach(e => { const m = e.date.slice(0, 7); byM[m] = (byM[m] || 0) + (+e.amount || 0); });
-    const max = Math.max(1, ...Object.values(byM));
-    h += `<section class="card"><div class="cal-year">${Array.from({length: 12}, (_, i) => { const k = `${y}-${pad(i + 1)}`, v = byM[k] || 0, heat = v ? (v / max > .66 ? 3 : v / max > .33 ? 2 : 1) : 0;
-      return `<button class="${heat ? "heat" + heat : ""}" data-act="gomonth" data-m="${k}"><span>${cap(new Date(+y, i, 1).toLocaleDateString("pt-BR", {month: "short"}).replace(".", ""))}</span><span class="v num">${v ? money(v) : "–"}</span></button>`; }).join("")}</div>
-      <div class="hint">Toque num mês para abrir a visão mensal.</div></section>`;
-    return h;
   }
   list.sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0));
   const groups = {}; list.forEach(e => (groups[e.date] = groups[e.date] || []).push(e));
