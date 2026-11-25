@@ -1,0 +1,184 @@
+/* Meio a Meio com Razão — js/telas/ajustes.js
+   TelaAjustes: carteira, pessoas e razão, renda e mês financeiro, regra 50/30/20, categorias em árvore,
+   projetos, recorrentes, exportação, tema e carteiras. Os campos gravam ao sair deles (evento change). */
+"use strict";
+
+class TelaAjustes extends Tela {
+  get ro(){ return this.pode ? "" : "disabled"; }
+
+  html(){
+    const c = this.c;
+    return this.secCarteira(c) + this.secPessoas(c) + this.secProjetos(c) + this.secRenda(c) + this.secRegra(c) + this.secCategorias(c) + this.secRecorrentes(c) + this.secAparencia() + this.secCarteiras();
+  }
+  secCarteira(c){
+    return Card.html({titulo: "Carteira", corpo:
+      Campo.texto({rotulo: "Nome", id: "s-name", valor: c.d.name, max: 40, desativado: !this.pode})
+      + Campo.select({rotulo: "Tipo", id: "s-type", opcoes: Object.entries(Config.TIPOS), valor: c.tipo, desativado: !this.pode})
+      + `<div class="sub">${c.privada ? "Carteira privada: só você vê." : "Carteira compartilhada: todos com acesso a esta página veem e lançam."}</div>`});
+  }
+  secPessoas(c){
+    const ms = c.ativos(), rs = c.partesRazao(), multi = ms.length > 1, ro = this.ro;
+    let corpo = multi ? `<div class="sub">O peso define a divisão "por razão". Ex.: pesos 60 e 40, ou o salário de cada um.</div>` : "";
+    corpo += ms.map(m => `<div class="member-row">
+      <input type="color" value="${U.esc(m.color)}" data-mcolor="${U.esc(m.id)}" ${ro} aria-label="Cor de ${U.esc(m.name)}">
+      ${Campo.texto({valor: m.name, max: 24, attrs: `data-mname="${U.esc(m.id)}" aria-label="Nome"`, desativado: !this.pode})}
+      ${multi ? `<input class="inp num" type="number" min="0" step="any" value="${U.esc(m.weight ?? 1)}" data-mweight="${U.esc(m.id)}" ${ro} aria-label="Peso de ${U.esc(m.name)}" title="${Math.round(rs[m.id])}%">` : "<span></span>"}
+      ${multi && this.pode ? Botao.html({texto: "✕", acao: "rmmember", tom: "danger", tam: "sm", dados: {id: m.id}, aria: `Remover ${m.name}`}) : "<span></span>"}</div>`).join("");
+    if (c.tipo !== "individual" && this.pode && ms.length < 12) corpo += `<div class="row">${Campo.texto({id: "newMember", placeholder: `Ex.: ${U.pnum(ms.length + 1)}`, max: 24})}${Botao.html({texto: "Adicionar", acao: "addmember"})}</div>`;
+    if (multi){
+      corpo += Campo.rotulo("Divisão padrão de novos gastos", Seg.html({acao: "defsplit", opcoes: [["equal", "Igual"], ["ratio", `Por razão (${U.esc(c.rotuloRazao)})`]], valor: c.d.defaultSplit === "ratio" ? "ratio" : "equal", desativado: !this.pode}));
+      corpo += Campo.select({rotulo: "Neste aparelho, eu sou", id: "s-me", opcoes: ms.map(m => [m.id, m.name]), valor: c.meuId()});
+    }
+    return Card.html({titulo: c.tipo === "individual" ? "Titular" : "Pessoas e razão de divisão", direita: multi ? Pill.html(`razão ${U.esc(c.rotuloRazao)}`) : "", corpo});
+  }
+  secProjetos(c){
+    const desp = Financas.efetivos(this.fin.despesas()), ro = this.ro;
+    let corpo = `<div class="sub">Agrupe gastos de uma viagem, reforma ou evento e veja o total separado.</div>`;
+    corpo += c.projetos().map(pr => `<div class="cat-row" style="grid-template-columns:auto 1fr auto auto"><input type="color" value="${U.esc(pr.color)}" data-pcolor="${U.esc(pr.id)}" ${ro} aria-label="Cor de ${U.esc(pr.name)}">
+      ${Campo.texto({valor: pr.name, max: 30, attrs: `data-pname="${U.esc(pr.id)}" aria-label="Nome do projeto"`, desativado: !this.pode})}
+      <span class="sub num">${U.money(Financas.soma(desp.filter(e => e.project === pr.id)))}</span>
+      ${this.pode ? Botao.html({texto: pr.archived ? "Reabrir" : "Concluir", acao: "projarch", tam: "sm", dados: {id: pr.id}}) : "<span></span>"}</div>`).join("");
+    if (this.pode) corpo += `<div class="row">${Campo.texto({id: "newProj", placeholder: "Ex.: Viagem Bonito, Reforma cozinha", max: 30})}${Botao.html({texto: "Adicionar", acao: "addproj"})}</div>`;
+    if (c.projetos().some(p => p.archived)) corpo += `<div class="hint">Projetos concluídos somem do formulário, mas os lançamentos continuam com a etiqueta.</div>`;
+    return Card.html({titulo: "Projetos e etiquetas", corpo});
+  }
+  secRenda(c){
+    const ms = c.ativos();
+    let corpo = `<div class="sub">As metas são percentuais da renda, então sem esse número elas não têm base. Se o salário cai no dia 5, ajuste o dia de início do mês para 5.</div>`;
+    corpo += ms.map(m => Campo.texto({rotulo: `Renda mensal${ms.length > 1 ? " de " + U.esc(m.name) : ""} (R$)`, valor: U.fmtInput(m.income || ""), placeholder: "Ex.: 5.000,00", modo: "decimal", classe: "num", attrs: `data-minc="${U.esc(m.id)}"`, desativado: !this.pode})).join("");
+    if (ms.length > 1) corpo += Linha.html("Renda total da carteira", `<b>${U.money(c.renda())}</b>`, "sub");
+    corpo += Campo.select({rotulo: "O mês financeiro começa no dia", id: "s-start", opcoes: Campo.DIAS_DO_MES, valor: c.diaInicio, desativado: !this.pode});
+    return Card.html({titulo: "Renda e mês financeiro", id: "renda", corpo});
+  }
+  secRegra(c){
+    const gp = c.percentuais(), soma = Config.GRUPOS.reduce((a, g) => a + (+gp[g.id] || 0), 0), renda = c.renda(), ok = Math.abs(soma - 100) <= .01;
+    let corpo = `<div class="sub">Divide a renda em três partes. O padrão é 50% para Necessidades, 30% para Desejos e 20% para Reserva e investimento; ajuste se quiser.</div>`;
+    corpo += Config.GRUPOS.map(g => `<div class="cat-row" style="grid-template-columns:auto 1fr 80px 110px">${Ponto.html(g.color)}<b>${g.name}</b>
+      ${Campo.texto({valor: U.fmtInput(gp[g.id]), modo: "decimal", classe: "num", attrs: `data-gpct="${g.id}" aria-label="% de ${g.name}"`, desativado: !this.pode})}
+      <span class="sub num" style="text-align:right">${renda ? U.money(renda * (+gp[g.id] || 0) / 100) : "–"}</span></div>`).join("");
+    if (!renda) corpo += `<div class="err">Informe a renda mensal acima para a regra ter base.</div>`;
+    if (!ok) corpo += `<div class="err">Os três percentuais precisam somar 100%.</div>`;
+    return Card.html({titulo: "Regra 50/30/20", id: "regra", direita: ok ? Pill.html("soma 100%") : Pill.html(`soma ${U.r2(soma)}%`, "bad"), corpo});
+  }
+  /** Árvore de categorias: cada raiz pode abrir (▸) e mostrar as filhas; + Sub cria subcategoria; ✕ remove ou arquiva */
+  linhaCat(c, cat, nivel){
+    const filhas = c.filhas(cat.id), raiz = nivel === 0, pct = c.modoMeta() === "percent", aberta = this.S.catsAbertas.has(cat.id), ro = this.ro;
+    const botoes = [];
+    if (filhas.length) botoes.push(`<button class="btn sm" data-act="cattoggle" data-id="${U.esc(cat.id)}" aria-expanded="${aberta}" title="Mostrar subcategorias">${aberta ? "▾" : "▸"} ${c.descendentes(cat.id).size - 1}</button>`);
+    if (this.pode){
+      if (nivel < Config.MAX_NIVEL_CAT - 1 && !cat.archived) botoes.push(Botao.html({texto: "+ Sub", acao: "addsub", tam: "sm", dados: {id: cat.id}, titulo: "Adicionar subcategoria"}));
+      botoes.push(Botao.html({texto: cat.archived ? "↺" : "✕", acao: "rmcat", tam: "sm", tom: "danger", dados: {id: cat.id}, titulo: cat.archived ? "Reativar" : "Remover ou arquivar"}));
+    }
+    return `<div class="tree-row${cat.archived ? " archived" : ""}" style="--lvl:${nivel}">
+      ${raiz ? `<input type="color" value="${U.esc(cat.color || "#5d6b7a")}" data-ccolor="${U.esc(cat.id)}" ${ro} aria-label="Cor de ${U.esc(cat.name)}">` : `<span class="tree-tick" aria-hidden="true">└</span>`}
+      ${Campo.texto({valor: cat.name, max: 30, attrs: `data-cname="${U.esc(cat.id)}" aria-label="Nome da categoria"`, desativado: !this.pode})}
+      ${Campo.texto({valor: U.fmtInput(c.metaCat(cat.id) || ""), placeholder: pct ? "%" : "R$", modo: "decimal", classe: "num", attrs: `data-${pct ? "cpct" : "cbud"}="${U.esc(cat.id)}" aria-label="Meta opcional de ${U.esc(cat.name)}" title="Meta opcional"`, desativado: !this.pode})}
+      ${botoes.length ? `<span class="row" style="gap:4px">${botoes.join("")}</span>` : "<span></span>"}
+      ${raiz && this.pode ? Campo.select({opcoes: Config.GRUPOS.map(g => [g.id, g.name]), valor: Carteira.grupoDaRaiz(cat), attrs: `class="inp tree-grp" data-cgroup="${U.esc(cat.id)}" aria-label="Grupo de ${U.esc(cat.name)}"`}) : ""}
+    </div>${aberta ? filhas.map(f => this.linhaCat(c, f, nivel + 1)).join("") : ""}`;
+  }
+  secCategorias(c){
+    const pct = c.modoMeta() === "percent";
+    let corpo = `<div class="sub">Organize em até ${Config.MAX_NIVEL_CAT} níveis, por exemplo Transporte › Carro › Combustível. Toque em <b>▸</b> para abrir as subcategorias e em <b>+ Sub</b> para criar uma nova. Uma categoria com lançamentos é arquivada em vez de apagada.</div>`;
+    corpo += Campo.rotulo("Metas opcionais por categoria em", Seg.html({acao: "bmode", opcoes: [["percent", "% da renda"], ["valor", "Valor (R$)"]], valor: c.modoMeta(), desativado: !this.pode}));
+    if (!pct) corpo += Campo.texto({rotulo: "Limite mensal total (R$)", id: "s-budget", valor: U.fmtInput(c.d.budgetTotal || ""), placeholder: "Sem limite", modo: "decimal", classe: "num", desativado: !this.pode});
+    corpo += Config.GRUPOS.map(g => `<div class="tree-group"><div class="row">${Ponto.html(g.color)}<b>${g.name}</b><span class="sub">${c.percentuais()[g.id]}%${g.id === "inv" ? " · usadas no tipo Aporte" : ""}</span></div>
+      ${c.raizes().filter(r => Carteira.grupoDaRaiz(r) === g.id).map(r => this.linhaCat(c, r, 0)).join("") || `<div class="sub">Nenhuma categoria.</div>`}
+      ${this.pode ? `<div class="row">${Campo.texto({id: `newCat-${g.id}`, placeholder: `Nova categoria em ${g.name}`, max: 30})}${Botao.html({texto: "Adicionar", acao: "addcat", dados: {g: g.id}})}</div>` : ""}</div>`).join("");
+    return Card.html({titulo: "Categorias e subcategorias", id: "categorias", corpo});
+  }
+  secRecorrentes(c){
+    const rec = this.S.recorrentes;
+    const corpo = rec.length ? `<div class="list">${rec.map(r => { const t = r.kind || "expense", k = t === "income" ? Config.catReceita(r.cat) : c.cat(r.cat);
+      return `<div class="item" style="cursor:default">${Ponto.html(k.color)}
+        <span class="grow"><div class="item-title ellipsis">${U.esc(r.desc || k.name)}</div><div class="sub">${t === "income" ? "Receita · " : t === "aporte" ? "Aporte · " : r.bill ? "Conta a pagar · " : ""}${Config.FREQ[r.freq] || ""} desde ${U.shortDate(r.start)}${c.multi ? ` · ${U.esc(c.nomeDe(t === "income" ? r.receivedBy : r.paidBy))}` : ""}</div></span>
+        <span class="item-amt num ${t === "income" ? "pos" : t === "aporte" ? "c-inv" : ""}">${U.money(r.amount)}</span>${this.pode ? Botao.html({texto: "Parar", acao: "rmrec", tam: "sm", tom: "danger", dados: {id: r.id}}) : ""}</div>`; }).join("")}</div>
+      <div class="hint">Parar não apaga os lançamentos que já foram gerados.</div>`
+      : `<div class="sub">Nenhuma. Ao lançar, escolha "Repetir" para aluguel, contas, streaming ou salário.</div>`;
+    return Card.html({titulo: "Recorrentes", corpo});
+  }
+  secAparencia(){
+    return Card.html({titulo: "Exportar e aparência", corpo: Botao.html({texto: "Baixar planilha Excel (.xlsx)", acao: "export"})
+      + Campo.rotulo("Tema", Seg.html({acao: "theme", opcoes: [["auto", "Automático"], ["light", "Claro"], ["dark", "Escuro"]], valor: U.lsGet("mam-theme") || "auto"}))});
+  }
+  secCarteiras(){
+    if (!this.pode) return "";
+    return Card.html({titulo: "Carteiras", corpo: `<div class="row" style="flex-wrap:wrap">${Botao.html({texto: "Nova carteira", acao: "newwallet"})}${Botao.html({texto: "Excluir esta carteira", acao: "delwallet", tom: "danger"})}</div>
+      <div class="hint">Excluir apaga a carteira e todos os lançamentos dela.</div>`});
+  }
+
+  acoes(){
+    const app = this.app;
+    return {
+      defsplit: el => app.salvarCarteira({defaultSplit: el.dataset.v}),
+      bmode: el => app.salvarCarteira({budgetMode: el.dataset.v}),
+      addmember: async () => {
+        const i = U.$("#newMember"), n = i.value.trim(); if (!n) return; i.blur();
+        const c = this.c, usadas = new Set(c.membros().map(m => m.color));
+        await app.patchMembros(ms => ms.push({id: U.uid(), name: n, color: Config.CORES.find(x => !usadas.has(x)) || Config.CORES[ms.length % 12], weight: 1}));
+        if (c.tipo === "casal" && c.ativos().length >= 2) await app.salvarCarteira({type: "grupo"});
+      },
+      rmmember: el => app.confirmar(el, "rm" + el.dataset.id, async () => {
+        const net = this.fin.saldos()[el.dataset.id] || 0;
+        if (Math.abs(net) >= .01) return app.aviso.mostrar(`Antes de remover, acerte o saldo de ${this.c.nomeDe(el.dataset.id)} (${U.money(net)}).`, "warn");
+        await app.patchMembros(ms => { const m = ms.find(x => x.id === el.dataset.id); if (m) m.archived = true; });
+      }),
+      addcat: async el => {
+        const g = el.dataset.g || "des", i = U.$("#newCat-" + g), n = i.value.trim(); if (!n) return; i.blur();
+        await app.patchCats(cs => cs.push({id: U.uid(), name: n, color: Config.CORES[cs.filter(x => !x.parent).length % 12], group: g, parent: null}));
+      },
+      addsub: async el => {
+        const id = U.uid(); this.S.catsAbertas.add(el.dataset.id);
+        await app.patchCats(cs => cs.push({id, name: "Nova subcategoria", parent: el.dataset.id}));
+        setTimeout(() => { const i = document.querySelector(`[data-cname="${CSS.escape(id)}"]`); if (i){ i.focus(); i.select(); } }, 60);
+      },
+      rmcat: async el => {
+        const c = this.c, id = el.dataset.id, cat = c.catBruta(id); if (!cat) return;
+        if (cat.archived){ await app.patchCats(cs => { const x = cs.find(y => y.id === id); if (x) delete x.archived; }); return app.aviso.mostrar("Categoria reativada."); }
+        const ids = c.descendentes(id), usada = this.S.lancamentos.some(e => ids.has(e.cat)) || this.S.recorrentes.some(r => ids.has(r.cat));
+        app.confirmar(el, "rmcat" + id, async () => {
+          if (usada){ await app.patchCats(cs => { const x = cs.find(y => y.id === id); if (x) x.archived = true; }); app.aviso.mostrar("Categoria arquivada: ela tem lançamentos, então continua nos relatórios."); }
+          else { await app.patchCats(cs => { for (let i = cs.length - 1; i >= 0; i--) if (ids.has(cs[i].id)) cs.splice(i, 1); }); app.aviso.mostrar(ids.size > 1 ? `Categoria e ${ids.size - 1} subcategoria(s) removidas.` : "Categoria removida."); }
+        });
+      },
+      cattoggle: el => { const id = el.dataset.id, a = this.S.catsAbertas; a.has(id) ? a.delete(id) : a.add(id); app.render(); },
+      addproj: async () => { const i = U.$("#newProj"), n = i.value.trim(); if (!n) return; i.blur(); await app.novoProjeto(n); },
+      projarch: el => app.salvarCarteira({projects: this.c.projetos().map(p => p.id === el.dataset.id ? {...p, archived: !p.archived} : {...p})}),
+      rmrec: el => app.confirmar(el, "rec" + el.dataset.id, async () => { if (await app.repo.del(`${this.c.caminho}/recurring/${el.dataset.id}`)) app.aviso.mostrar("Recorrência encerrada."); }),
+      export: () => new ExportadorExcel(app).baixar(),
+      theme: el => { U.lsSet("mam-theme", el.dataset.v); app.aplicarTema(); app.render(); },
+      delwallet: el => app.confirmar(el, "delw", async () => {
+        const c = this.c;
+        for (const e of this.S.lancamentos) await app.repo.del(`${c.caminho}/expenses/${e.id}`);
+        for (const r of this.S.recorrentes) await app.repo.del(`${c.caminho}/recurring/${r.id}`);
+        await app.repo.del(c.caminho); this.S.wid = null; app.aviso.mostrar("Carteira excluída.");
+      }),
+    };
+  }
+
+  /** Campos de Ajustes gravam quando a pessoa sai deles. Retorna true se tratou o campo. */
+  mudou(t){
+    const app = this.app, c = this.c, v = t.value, d = t.dataset;
+    if (t.id === "s-me"){ U.lsSet(`mam-me-${c.id}`, v); app.render(); return true; }
+    if (!this.pode) return false;
+    const num = () => { const n = U.parseMoney(v); return n > 0 ? n : 0; };
+    const editaLista = (chave, id, fn) => app.salvarCarteira({[chave]: (c.d[chave] || []).map(x => x.id === id ? fn({...x}) : {...x})});
+    if (t.id === "s-name" && v.trim()) return app.salvarCarteira({name: v.trim()});
+    if (t.id === "s-type") return app.salvarCarteira({type: v});
+    if (t.id === "s-start") return app.salvarCarteira({monthStart: +v});
+    if (t.id === "s-budget") return app.salvarCarteira({budgetTotal: num()});
+    if (d.minc){ const n = v.trim() ? U.parseMoney(v) : 0; if (isNaN(n) || n < 0){ app.aviso.mostrar("Renda inválida. Use números, como 5.000,00.", "bad"); return true; } return app.patchMembros(ms => { const m = ms.find(x => x.id === d.minc); if (m) m.income = n; }); }
+    if (d.mname && v.trim()) return app.patchMembros(ms => { const m = ms.find(x => x.id === d.mname); if (m) m.name = v.trim(); });
+    if (d.mcolor) return app.patchMembros(ms => { const m = ms.find(x => x.id === d.mcolor); if (m) m.color = v; });
+    if (d.mweight){ const n = parseFloat(String(v).replace(",", ".")); return app.patchMembros(ms => { const m = ms.find(x => x.id === d.mweight); if (m) m.weight = n > 0 ? n : 1; }); }
+    if (d.cname && v.trim()) return app.patchCats(cs => { const x = cs.find(y => y.id === d.cname); if (x) x.name = v.trim(); });
+    if (d.ccolor) return app.patchCats(cs => { const x = cs.find(y => y.id === d.ccolor); if (x) x.color = v; });
+    if (d.cgroup) return app.patchCats(cs => { const x = cs.find(y => y.id === d.cgroup); if (x) x.group = v; });
+    if (d.gpct){ const n = U.parseMoney(v); return app.salvarCarteira({groups: {...c.percentuais(), [d.gpct]: n >= 0 ? n : 0}}); }
+    if (d.cpct){ const b = {...(c.d.budgetsPct || {})}, n = num(); if (n) b[d.cpct] = n; else delete b[d.cpct]; return app.salvarCarteira({budgetsPct: b}); }
+    if (d.cbud){ const b = {...(c.d.budgets || {})}, n = num(); if (n) b[d.cbud] = n; else delete b[d.cbud]; return app.salvarCarteira({budgets: b}); }
+    if (d.pname && v.trim()) return editaLista("projects", d.pname, p => ({...p, name: v.trim()}));
+    if (d.pcolor) return editaLista("projects", d.pcolor, p => ({...p, color: v}));
+    return false;
+  }
+}

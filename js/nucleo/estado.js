@@ -1,0 +1,91 @@
+/* Meio a Meio com Razão — js/nucleo/estado.js
+   Estado: o que está na tela agora (carteira escolhida, aba, visão, filtros, seleção do calendário).
+   Sincronizador: ouve o banco em tempo real, gera os lançamentos das recorrentes e aplica a migração. */
+"use strict";
+
+class Estado {
+  constructor(){
+    this.compartilhadas = []; this.privadas = [];           // Carteira[]
+    this.okCompartilhadas = false; this.okPrivadas = false;
+    this.wid = U.lsGet("mam-wallet");
+    this.lancamentos = []; this.recorrentes = []; this.okLancamentos = false;
+    this.aba = "inicio"; this.modoLista = "lista"; this.off = 0;
+    this.unidade = ["dia", "semana", "mes", "ano"].includes(U.lsGet("mam-unit")) ? U.lsGet("mam-unit") : "mes";
+    this.busca = ""; this.filtro = "";
+    this.diasSel = new Set(); this.ancora = null; this.inicioIntervalo = null; this.modoSel = "avulso";   // seleção no calendário de Lançamentos
+    this.catsAbertas = new Set();                                            // árvore de categorias em Ajustes
+  }
+  get carregado(){ return this.okCompartilhadas && this.okPrivadas; }
+  carteiras(){ return [...this.compartilhadas, ...this.privadas].sort((a, b) => a.criadaEm - b.criadaEm); }
+  /** @returns {Carteira|null} */
+  get carteira(){ return this.carteiras().find(w => w.id === this.wid) || null; }
+  /** @returns {Financas|null} */
+  get fin(){ const c = this.carteira; return c ? new Financas(c, this.lancamentos, this.recorrentes) : null; }
+  periodo(off = this.off, unidade = this.unidade){ return this.carteira.periodo(off, unidade); }
+  limparSelecao(){ this.diasSel.clear(); this.ancora = null; this.inicioIntervalo = null; }
+}
+
+class Sincronizador {
+  /** @param {App} app */
+  constructor(app){ this.app = app; this.cancelarCarteiras = []; this.cancelarLanc = []; this.widOuvida = null; this.gerando = false; this.migradas = new Set(); this.timer = null; }
+  get S(){ return this.app.S; }
+  get repo(){ return this.app.repo; }
+
+  ouvirCarteiras(){
+    this.cancelarCarteiras.forEach(u => u()); this.cancelarCarteiras = [];
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => { if (!this.S.okCompartilhadas) this.app.banner("Ainda não foi possível carregar os dados. Verifique a conexão; a página continua tentando."); }, 10000);
+    this.cancelarCarteiras.push(this.repo.ouvir("wallets", docs => {
+      this.S.compartilhadas = docs.map(d => new Carteira(d, "wallets")); this.S.okCompartilhadas = true; clearTimeout(this.timer); this.aposCarteiras();
+    }, () => { this.S.okCompartilhadas = true; this.app.banner("Não foi possível ler as carteiras compartilhadas."); this.aposCarteiras(); }));
+    if (this.repo.uid){
+      const base = `data/users/${this.repo.uid}`;
+      this.cancelarCarteiras.push(this.repo.ouvir(base, docs => {
+        this.S.privadas = docs.filter(d => d.members).map(d => new Carteira(d, base)); this.S.okPrivadas = true; this.aposCarteiras();
+      }, () => { this.S.okPrivadas = true; this.aposCarteiras(); }));
+    } else this.S.okPrivadas = true;
+  }
+  aposCarteiras(){
+    const ws = this.S.carteiras();
+    if (ws.length && !ws.some(w => w.id === this.S.wid)) this.S.wid = ws[0].id;
+    if (this.S.wid !== this.widOuvida) this.ouvirCarteira();
+    this.migrar(this.S.carteira);
+    this.app.render();
+  }
+  /** Ouve lançamentos e recorrentes da carteira escolhida. Se a carteira ainda não chegou do banco, tenta de novo no próximo aviso. */
+  ouvirCarteira(){
+    this.cancelarLanc.forEach(u => u()); this.cancelarLanc = [];
+    this.S.lancamentos = []; this.S.recorrentes = []; this.S.okLancamentos = false; this.S.limparSelecao();
+    const w = this.S.carteira;
+    if (!w){ this.widOuvida = null; return; }
+    this.widOuvida = w.id; U.lsSet("mam-wallet", w.id);
+    this.cancelarLanc.push(this.repo.ouvir(`${w.caminho}/expenses`, docs => { this.S.lancamentos = docs; this.S.okLancamentos = true; this.gerarRecorrentes(); this.app.render(); },
+      () => { this.S.okLancamentos = true; this.app.banner("Não foi possível ler os lançamentos desta carteira."); this.app.render(); }));
+    this.cancelarLanc.push(this.repo.ouvir(`${w.caminho}/recurring`, docs => { this.S.recorrentes = docs; this.gerarRecorrentes(); this.app.render(); }));
+  }
+  /** Grava as ocorrências das recorrentes até hoje. Nunca sobrescreve um lançamento que já existe. */
+  async gerarRecorrentes(){
+    const w = this.S.carteira; if (this.gerando || !this.repo.podeGravar || !w || !this.S.okLancamentos) return;
+    this.gerando = true;
+    try {
+      const {escritas, marcas} = this.S.fin.pendenciasRecorrentes();
+      for (const x of escritas) await this.repo.set(`${w.caminho}/expenses/${x.id}`, x.doc);
+      for (const rid of marcas) await this.repo.upd(`${w.caminho}/recurring/${rid}`, {generatedUntil: U.today()});
+    } finally { this.gerando = false; }
+  }
+  async migrar(w){
+    if (!w || !this.repo.podeGravar || this.migradas.has(w.id)) return; this.migradas.add(w.id);
+    const p = w.patchMigracao(); if (p) await this.repo.upd(w.caminho, p);
+  }
+  /** Mostra um lançamento na hora, sem esperar a volta do banco; o próximo aviso do banco confirma ou corrige */
+  aplicarLocal(id, doc){
+    const i = this.S.lancamentos.findIndex(e => e.id === id), item = {...doc, id};
+    this.S.lancamentos = i >= 0 ? this.S.lancamentos.map((e, k) => k === i ? item : e) : [...this.S.lancamentos, item];
+    this.S.okLancamentos = true;
+  }
+  /** Coloca uma carteira recém-criada na tela antes da volta do banco */
+  incluirCarteira(doc, base){
+    const w = new Carteira(doc, base), lista = base === "wallets" ? "compartilhadas" : "privadas";
+    if (!this.S[lista].some(x => x.id === w.id)) this.S[lista] = [...this.S[lista], w];
+  }
+}

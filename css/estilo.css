@@ -225,3 +225,13 @@ textarea.inp{resize:vertical;min-height:64px;font:inherit;line-height:1.4}
 
 /* ===== V08: componente Calendario (mesmo visual no Início e em Lançamentos) ===== */
 .dcal .dc.sel{outline:2px solid var(--accent);outline-offset:-2px;background:var(--accent-soft)}
+
+/* ===== V09: POO + seleção de vários dias ===== */
+.self-start{align-self:flex-start}
+.selbar{display:flex;flex-direction:column;gap:6px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.seg.seg-sm{flex:0 0 auto}
+.seg.seg-sm button{padding:5px 10px;font-size:12px;white-space:nowrap;flex:0 0 auto}
+.sel-tot{font-size:14px}
+.dcal.selecionavel .dc{user-select:none;-webkit-user-select:none}
+.dcal .dc.arrastando{outline:2px dashed var(--accent);outline-offset:-2px;background:var(--accent-soft)}
+.dcal .dc.sel .dn{color:var(--accent)}
