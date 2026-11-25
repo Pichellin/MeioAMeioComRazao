@@ -10,7 +10,7 @@ function closeSheet(){ $("#scrim").hidden = true; $("#sheet").innerHTML = ""; $(
 let F = null; // formulário em edição
 function newForm(kind, extra){
   const w = W(), me = meId(w);
-  return Object.assign({kind, id: null, amount: "", desc: "", note: "", cat: cats(w)[0].id, incCat: "salario", date: today(), paidBy: me,
+  return Object.assign({kind, id: null, amount: "", desc: "", note: "", cat: defaultCatFor(w, kind), incCat: "salario", date: today(), paidBy: me,
     splitMode: isMulti(w) ? (w.defaultSplit === "ratio" ? "ratio" : "equal") : "solo", custom: {}, freq: "none",
     pay: lsGet("mam-pay") || "", project: "", inst: 1, instMode: "total", bill: false, paid: false, newProj: null,
     phrase: "", phraseStatus: "", phraseBusy: false,
@@ -30,14 +30,26 @@ function installmentAmounts(total, n){
 }
 const chipsHTML = (act, items, sel) => `<div class="chips">${items.map(x => `<button class="chip ${sel === x.id ? "on" : ""}" data-act="${act}" data-v="${esc(x.id)}">${x.color ? `<span class="dot" style="background:${esc(x.color)}"></span>` : ""}${esc(x.name)}</button>`).join("")}</div>`;
 
+/* Seletor em árvore: linha das categorias raiz (por grupo) e, abaixo, as subcategorias do item escolhido, nível a nível */
+function catPickerHTML(w, groups){
+  const chain = catChain(w, F.cat).map(c => c.id);
+  const chip = (c, on) => `<button class="chip ${on ? "on" : ""}" data-act="fcat" data-v="${esc(c.id)}">${c.parent ? "" : `<span class="dot" style="background:${esc(c.color || "#5d6b7a")}"></span>`}${esc(c.name)}</button>`;
+  let h = groups.map(g => { const roots = rootsOfGroup(w, g); if (!roots.length) return "";
+    return `${groups.length > 1 ? `<div class="pick-grp">${groupById(g).name} · ${groupPcts(w)[g]}%</div>` : ""}<div class="chips">${roots.map(c => chip(c, chain[0] === c.id)).join("")}</div>`; }).join("");
+  for (let i = 0; i < chain.length; i++){
+    const kids = catChildren(w, chain[i]).filter(c => !c.archived); if (!kids.length) break;
+    h += `<div class="subpick" style="--lvl:${i + 1}"><span class="sub">${esc(catRaw(w, chain[i]).name)} ›</span><div class="chips">${kids.map(c => chip(c, chain[i + 1] === c.id)).join("")}</div></div>`;
+  }
+  return `<div class="picker">${h}</div>`;
+}
 function expenseSheetHTML(){
   const w = W(), ms = activeMembers(w), multi = isMulti(w);
   const amt = parseMoney(F.amount), editing = !!F.id, k = F.kind;
   let h = `<div class="sheet-head"><h2>${editing ? "Editar lançamento" : "Novo lançamento"}</h2><button class="icon-btn" data-act="close" aria-label="Fechar">✕</button></div>`;
   if (!editing){
-    h += `<div class="seg"><button class="${k === "expense" ? "on" : ""}" data-act="fkind" data-v="expense">Despesa</button><button class="${k === "income" ? "on" : ""}" data-act="fkind" data-v="income">Receita</button>${multi ? `<button class="${k === "settle" ? "on" : ""}" data-act="fkind" data-v="settle">Acerto</button>` : ""}</div>`;
-    const ph = k === "income" ? "Ex.: salário 5.000 Pessoa 01 dia 5" : k === "settle" ? "Ex.: acerto 150 Pessoa 02 pagou Pessoa 01" : multi ? "Ex.: mercado 230 pix Pessoa 02 pagou 60:40" : "Ex.: tv 2.500 em 10x no crédito";
-    h += `<div class="phrase"><label class="f" for="f-phrase">Descreva ${k === "income" ? "a receita" : k === "settle" ? "o acerto" : "a despesa"} do seu jeito e toque em Preencher</label>
+    h += `<div class="seg"><button class="${k === "expense" ? "on" : ""}" data-act="fkind" data-v="expense">Despesa</button><button class="${k === "income" ? "on" : ""}" data-act="fkind" data-v="income">Receita</button><button class="${k === "aporte" ? "on" : ""}" data-act="fkind" data-v="aporte">Aporte</button>${multi ? `<button class="${k === "settle" ? "on" : ""}" data-act="fkind" data-v="settle">Acerto</button>` : ""}</div>`;
+    const ph = k === "income" ? "Ex.: salário 5.000 Pessoa 01 dia 5" : k === "aporte" ? "Ex.: guardei 500 na reserva de emergência" : k === "settle" ? "Ex.: acerto 150 Pessoa 02 pagou Pessoa 01" : multi ? "Ex.: mercado 230 pix Pessoa 02 pagou 60:40" : "Ex.: tv 2.500 em 10x no crédito";
+    h += `<div class="phrase"><label class="f" for="f-phrase">Descreva ${k === "income" ? "a receita" : k === "settle" ? "o acerto" : k === "aporte" ? "o aporte" : "a despesa"} do seu jeito e toque em Preencher</label>
       <div class="row"><input class="inp" id="f-phrase" value="${esc(F.phrase)}" placeholder="${ph}" maxlength="200">
       <button class="btn" data-act="phrase" ${F.phraseBusy ? "disabled" : ""}>${F.phraseBusy ? "Lendo…" : SAMPLE_READY ? "Preencher com IA" : "Preencher"}</button></div>
       ${F.phraseStatus ? `<div class="hint">${esc(F.phraseStatus)}</div>` : ""}</div>`;
@@ -47,6 +59,14 @@ function expenseSheetHTML(){
   if (k === "settle"){
     h += `<label class="f">Quem pagou${chipsHTML("ffrom", ms, F.from)}</label><label class="f">Para quem${chipsHTML("fto", ms, F.to)}</label>
       <div class="grid2"><label class="f">Data<input class="inp" type="date" id="f-date" value="${esc(F.date)}"></label><label class="f">Observação<input class="inp" id="f-desc" value="${esc(F.desc)}" placeholder="Pix, dinheiro…" maxlength="60"></label></div>`;
+  } else if (k === "aporte"){
+    h += `<label class="f">Item - Produto<input class="inp" id="f-desc" value="${esc(F.desc)}" placeholder="Ex.: Reserva do mês, CDB 110%" maxlength="60"></label>
+      <label class="f">Descritivo<textarea class="inp" id="f-note" rows="2" maxlength="300" placeholder="Ex.: Aplicado no banco X, resgate em 2027">${esc(F.note)}</textarea></label>
+      <div class="f"><span>Destino (20% Reserva e investimento)</span>${catPickerHTML(w, ["inv"])}</div>
+      <div class="grid2"><label class="f">Data<input class="inp" type="date" id="f-date" value="${esc(F.date)}"></label>
+      ${!editing ? `<label class="f">Repetir<select class="inp" id="f-freq">${Object.entries(FREQ_LABEL).map(([kk, v]) => `<option value="${kk}" ${F.freq === kk ? "selected" : ""}>${v}</option>`).join("")}</select></label>` : "<span></span>"}</div>
+      ${multi ? `<label class="f">Quem aportou${chipsHTML("fpaid", ms, F.paidBy)}</label>` : ""}
+      <div class="hint">Aporte é dinheiro guardado ou investido: conta para a meta de 20%, sai do saldo em conta e não entra como despesa.</div>`;
   } else if (k === "income"){
     h += `<label class="f">Item - Produto<input class="inp" id="f-desc" value="${esc(F.desc)}" placeholder="Ex.: Salário, Freela, Reembolso" maxlength="60"></label>
       <label class="f">Descritivo<textarea class="inp" id="f-note" rows="2" maxlength="300" placeholder="${k === "income" ? "Ex.: Salário de novembro, já com descontos" : "Ex.: Compra do mês no atacado, dividida com Pessoa 02"}">${esc(F.note)}</textarea></label>
@@ -58,7 +78,7 @@ function expenseSheetHTML(){
     const canInst = !editing && F.freq === "none" && !F.bill;
     h += `<label class="f">Item - Produto<input class="inp" id="f-desc" value="${esc(F.desc)}" placeholder="Ex.: Arroz 5 kg, Conta de luz" maxlength="60"></label>
       <label class="f">Descritivo<textarea class="inp" id="f-note" rows="2" maxlength="300" placeholder="${k === "income" ? "Ex.: Salário de novembro, já com descontos" : "Ex.: Compra do mês no atacado, dividida com Pessoa 02"}">${esc(F.note)}</textarea></label>
-      <label class="f">Categoria${chipsHTML("fcat", cats(w), F.cat)}</label>
+      <div class="f"><span>Categoria</span>${catPickerHTML(w, ["nec", "des"])}</div>
       <div class="grid2"><label class="f">${F.bill && !F.paid ? "Vencimento" : canInst && F.inst > 1 ? "1ª parcela em" : "Data"}<input class="inp" type="date" id="f-date" value="${esc(F.date)}"></label>
       ${!editing ? `<label class="f">Repetir<select class="inp" id="f-freq" ${F.inst > 1 ? "disabled" : ""}>${Object.entries(FREQ_LABEL).map(([kk, v]) => `<option value="${kk}" ${F.freq === kk ? "selected" : ""}>${v}</option>`).join("")}</select></label>` : "<span></span>"}</div>
       <label class="f">Forma de pagamento${chipsHTML("fpay", PAY.map(p => ({...p, color: PAY_COLORS[p.id]})), F.pay)}</label>`;
@@ -111,6 +131,9 @@ async function saveForm(){
   if (F.kind === "settle"){
     if (!F.from || !F.to || F.from === F.to){ F.error = "Escolha duas pessoas diferentes."; return rerenderSheet(); }
     doc = {kind: "settle", from: F.from, to: F.to, amount: amt, date: F.date, desc: F.desc.trim(), createdAt: F.createdAt || now};
+  } else if (F.kind === "aporte"){
+    doc = {kind: "aporte", desc: F.desc.trim(), amount: amt, cat: F.cat, date: F.date, paidBy: isMulti(w) ? F.paidBy : activeMembers(w)[0].id, createdAt: F.createdAt || now};
+    if (F.recurringId) doc.recurringId = F.recurringId;
   } else if (F.kind === "income"){
     doc = {kind: "income", desc: F.desc.trim(), amount: amt, cat: F.incCat, date: F.date, receivedBy: isMulti(w) ? F.paidBy : activeMembers(w)[0].id, createdAt: F.createdAt || now};
     if (F.recurringId) doc.recurringId = F.recurringId;
@@ -141,6 +164,7 @@ async function saveForm(){
   if (!ok) return;
   const freqUsed = F.freq; closeSheet();
   if (doc.kind === "settle") return toast("Acerto registrado.");
+  if (doc.kind === "aporte") return toast(isNewRec ? `Aporte recorrente criado (${FREQ_LABEL[freqUsed].toLowerCase()}).` : "Aporte registrado.");
   if (doc.kind === "income") return toast(isNewRec ? `Receita recorrente criada (${FREQ_LABEL[freqUsed].toLowerCase()}).` : "Receita registrada.");
   if (nInst > 1) return toast(`${nInst} parcelas lançadas.`);
   if (doc.bill && !doc.paid) return toast(isNewRec ? `Conta recorrente criada (${FREQ_LABEL[freqUsed].toLowerCase()}). Aparece em Contas a pagar.` : "Conta a pagar registrada.");
@@ -148,11 +172,14 @@ async function saveForm(){
   setTimeout(() => {
     const p = period(w, 0, "mes"); if (doc.date < p.start || doc.date > p.end || doc.date > today()) return toast(isNewRec ? `Recorrente criada (${(FREQ_LABEL[freqUsed] || "repete").toLowerCase()}).` : "Lançamento salvo.");
     const done = counted(inPeriod(p, spends()));
-    const lim = limCat(w, cat), sp = sumConsumption(done.filter(e => e.cat === cat));
+    const g = catGroup(w, cat), gl = limGroup(w, g), gs = sumAmount(inGroup(w, done, g));
+    if (gl && gs >= gl) return toast(`Atenção: ${groupById(g).name} passou da meta (${money(gs)} de ${money(gl)}).`, "bad");
+    const rootId = catById(w, cat).rootId, lim = limCat(w, rootId), sp = sumAmount(inCat(w, done, rootId));
     const tl = limTotal(w), tot = sumConsumption(done);
-    if (lim && sp >= lim) toast(`Atenção: ${catById(w, cat).name} estourou o limite (${money(sp)} de ${money(lim)}).`, "bad");
+    if (lim && sp >= lim) toast(`Atenção: ${catById(w, rootId).name} estourou o limite (${money(sp)} de ${money(lim)}).`, "bad");
     else if (tl && tot >= tl) toast(`Atenção: o orçamento do mês estourou (${money(tot)} de ${money(tl)}).`, "bad");
-    else if (lim && sp >= lim * .8) toast(`${catById(w, cat).name} já usou ${Math.round(sp / lim * 100)}% do limite.`, "warn");
+    else if (gl && gs >= gl * .8) toast(`${groupById(g).name} já usou ${Math.round(gs / gl * 100)}% da meta do mês.`, "warn");
+    else if (lim && sp >= lim * .8) toast(`${catById(w, rootId).name} já usou ${Math.round(sp / lim * 100)}% do limite.`, "warn");
     else if (tl && tot >= tl * .8) toast(`Já foram ${Math.round(tot / tl * 100)}% do orçamento do mês.`, "warn");
     else toast(isNewRec ? `Recorrente criada (${(FREQ_LABEL[freqUsed] || "repete").toLowerCase()}).` : "Lançamento salvo.");
   }, 350);
@@ -178,7 +205,7 @@ async function markBillPaid(id, isVirtual){
 function projectSheetHTML(id){
   const w = W(), pr = projById(w, id); if (!pr) return "";
   const l = counted(spends()).filter(e => e.project === id).sort((a, b) => b.date.localeCompare(a.date));
-  const byCat = cats(w).map(c => ({c, v: sumAmount(l.filter(e => e.cat === c.id))})).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
+  const byCat = catRoots(w).map(c => ({c, v: sumAmount(inCat(w, l, c.id))})).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
   const tot = sumAmount(l);
   return `<div class="sheet-head"><h2>${esc(pr.name)}</h2><button class="icon-btn" data-act="close" aria-label="Fechar">✕</button></div>
     <div class="card"><div class="sub">Total do projeto${pr.archived ? " (concluído)" : ""}</div><div class="big num">${money(tot)}</div>
@@ -201,7 +228,8 @@ function phrasePrompt(text){
     hoje: `${t} (${pd(t).toLocaleDateString("pt-BR", {weekday: "long"})})`,
     eu: mName(w, meId(w)),
     pessoas: activeMembers(w).map(m => ({id: m.id, nome: m.name})),
-    categorias_despesa: cats(w).map(c => ({id: c.id, nome: c.name})),
+    categorias_despesa: cats(w).filter(c => !c.archived && catGroup(w, c.id) !== "inv").map(c => ({id: c.id, caminho: catById(w, c.id).path})),
+    categorias_aporte: cats(w).filter(c => !c.archived && catGroup(w, c.id) === "inv").map(c => ({id: c.id, caminho: catById(w, c.id).path})),
     categorias_receita: INCOME_CATS.map(c => ({id: c.id, nome: c.name})),
     formas_pagamento: PAY.map(p => ({id: p.id, nome: p.name})),
     projetos: activeProjects(w).map(p => ({id: p.id, nome: p.name})),
@@ -214,15 +242,11 @@ Tipo escolhido na tela (use se a frase não disser outro): ${F.kind}
 Frase do usuário: """${text.slice(0, 200)}"""
 
 Responda só com um objeto JSON com estas chaves (use null quando a frase não disser):
-{"kind":"expense"|"income"|"settle","amount":número (valor em reais; se for parcelado, o valor como dito),"desc":nome curto do item/produto em português sem valor nem nomes,"note":descritivo opcional com detalhes que a frase trouxer (loja, motivo) ou null,"cat":id de categoria (despesa ou receita conforme kind),"date":"AAAA-MM-DD","paidBy":id da pessoa que pagou (ou recebeu, se receita; "eu"/"paguei" = ${JSON.stringify(mName(w, meId(w)))}),"split":"equal"|"ratio"|"custom"|null,"custom":{id_pessoa: percentual}|null,"pay":id|null,"installments":inteiro|null,"amountIsInstallment":true se o valor dito é o de cada parcela,"project":id|null,"bill":true se for conta a pagar ainda não paga (ex.: "vence dia 10"),"from":id (acerto: quem pagou),"to":id (acerto: quem recebeu)}
+{"kind":"expense"|"income"|"aporte"|"settle" (aporte = dinheiro guardado/investido),"amount":número (valor em reais; se for parcelado, o valor como dito),"desc":nome curto do item/produto em português sem valor nem nomes,"note":descritivo opcional com detalhes que a frase trouxer (loja, motivo) ou null,"cat":id da categoria MAIS ESPECÍFICA que couber (despesa, aporte ou receita conforme kind),"date":"AAAA-MM-DD","paidBy":id da pessoa que pagou (ou recebeu, se receita; "eu"/"paguei" = ${JSON.stringify(mName(w, meId(w)))}),"split":"equal"|"ratio"|"custom"|null,"custom":{id_pessoa: percentual}|null,"pay":id|null,"installments":inteiro|null,"amountIsInstallment":true se o valor dito é o de cada parcela,"project":id|null,"bill":true se for conta a pagar ainda não paga (ex.: "vence dia 10"),"from":id (acerto: quem pagou),"to":id (acerto: quem recebeu)}
 Exemplo: {"kind":"expense","amount":230,"desc":"Mercado","note":null,"cat":"mercado","date":"${t}","paidBy":"...","split":"ratio","custom":null,"pay":"pix","installments":null,"amountIsInstallment":false,"project":null,"bill":false,"from":null,"to":null}`;
 }
 /* Leitor local (sem IA): números, "10x", "60:40", datas simples, nomes, formas de pagamento e palavras-chave de categoria */
-const CAT_WORDS = {mercado: ["mercado", "supermercado", "feira", "atacad", "hortifruti", "padaria", "acougue", "sacolao"], moradia: ["aluguel", "condominio", "iptu", "reforma"],
-  contas: ["luz", "energia", "agua", "internet", "gas", "telefone", "celular", "enel", "sabesp", "cemig", "copel"], transporte: ["uber", "99", "gasolina", "combustivel", "onibus", "metro", "estacionamento", "pedagio", "posto"],
-  restaurantes: ["restaurante", "pizza", "lanche", "ifood", "almoco", "jantar", "bar", "hamburguer", "cafe"], lazer: ["cinema", "show", "viagem", "passeio", "ingresso", "jogo"],
-  saude: ["farmacia", "remedio", "medico", "consulta", "dentista", "exame", "academia"], educacao: ["escola", "curso", "faculdade", "livro", "material"],
-  assinaturas: ["netflix", "spotify", "assinatura", "prime", "disney", "youtube", "hbo", "max", "globoplay"], compras: ["roupa", "loja", "amazon", "shopee", "mercado livre", "magalu", "tv", "televisao", "geladeira", "fogao", "maquina", "notebook", "movel", "moveis", "sofa", "eletro"], pets: ["pet", "racao", "veterinario", "banho e tosa"]};
+/* (V06) palavras-chave das categorias agora ficam em DEFAULT_TREE (js/utils.js) */
 function localParse(text){
   const w = W(), r = {}; let s = " " + norm(text) + " ";
   const take = re => { const m = s.match(re); if (m) s = s.replace(m[0], " "); return m; };
@@ -249,24 +273,36 @@ function localParse(text){
     if (r.kind === "settle"){ if (new RegExp(`\\b${n}\\b.*(pagou|deu|devolveu)`).test(s)) r.from = x.id; else if (s.includes(" " + n)) r.to = x.id; }
     s = s.replace(new RegExp(`\\b${n}\\b`, "g"), " "); }
   if (!r.paidBy && /\b(eu paguei|paguei|eu recebi|recebi)\b/.test(s)) r.paidBy = meId(w);
-  if ((r.kind || F.kind) !== "income"){
-    const custom = cats(w).find(c => s.includes(" " + norm(c.name)));
-    if (custom) r.cat = custom.id;
-    else for (const [cid, words] of Object.entries(CAT_WORDS)) if (cats(w).some(c => c.id === cid) && words.some(x => s.includes(" " + x))){ r.cat = cid; break; }
+  if (/\b(guardei|aporte|aportei|investi|apliquei|reserva|poupanca)\b/.test(s) && F.kind !== "settle") r.kind = "aporte";
+  const kindNow = r.kind || F.kind;
+  if (kindNow !== "income"){
+    const want = kindNow === "aporte" ? ["inv"] : ["nec", "des"], full = " " + norm(text) + " ";
+    let best = null, bestScore = 0;
+    for (const c of cats(w)){
+      if (c.archived || !want.includes(catGroup(w, c.id))) continue;
+      let score = 0;
+      for (const anc of catChain(w, c.id)){
+        const words = [norm(anc.name), ...(DEFAULT_KW[anc.id] || [])].filter(x => x.length > 1);
+        const hit = words.filter(x => full.includes(" " + x)).sort((a, b) => b.length - a.length)[0];
+        if (hit) score += hit.length + (anc.id === c.id ? 3 : 0);
+      }
+      if (score > bestScore || (score === bestScore && score && catChain(w, c.id).length < catChain(w, best.id).length)){ best = c; bestScore = score; }
+    }
+    if (best) r.cat = best.id;
   }
   const pj = activeProjects(w).find(p => norm(text).includes(norm(p.name))); if (pj) r.project = pj.id;
-  r.desc = cap(String(text).replace(/(r\$\s*)?\d[\d.,]*\s*(x|vezes|reais)?/gi, " ").replace(new RegExp(`\\b(${["pix", "débito", "debito", "crédito", "credito", "cartão", "cartao", "dinheiro", "boleto", "pagou", "paguei", "recebeu", "recebi", "no", "na", "em", "de", "por", "pelo", "pela", "hoje", "ontem", "anteontem", "amanhã", "amanha", "meio a meio", "vence", "dia", "cada", "parcela", "eu", "x", "vezes", "cartão", "o", "a", ...ms.map(x => x.name)].join("|")})\\b`, "gi"), " ").replace(/[:/]+/g, " ").replace(/\s+/g, " ").trim()).slice(0, 40);
+  r.desc = cap(String(text).replace(/(r\$\s*)?\d[\d.,]*\s*(x|vezes|reais)?/gi, " ").replace(new RegExp(`(?<![\\p{L}\\d])(${["pix", "débito", "debito", "crédito", "credito", "cartão", "cartao", "dinheiro", "boleto", "pagou", "paguei", "recebeu", "recebi", "no", "na", "em", "de", "por", "pelo", "pela", "hoje", "ontem", "anteontem", "amanhã", "amanha", "meio a meio", "vence", "dia", "cada", "parcela", "eu", "x", "vezes", "cartão", "o", "a", ...ms.map(x => x.name)].join("|")})(?![\\p{L}\\d])`, "giu"), " ").replace(/[:/]+/g, " ").replace(/\s+/g, " ").trim()).slice(0, 40);
   return r;
 }
 function applyParsed(r){
   const w = W(), ms = activeMembers(w), isM = id => ms.some(m => m.id === id);
   if (!r || typeof r !== "object") return false;
-  if (["expense", "income", "settle"].includes(r.kind) && (r.kind !== "settle" || isMulti(w))) F.kind = r.kind;
+  if (["expense", "income", "settle", "aporte"].includes(r.kind) && (r.kind !== "settle" || isMulti(w))){ if (r.kind !== F.kind) F.cat = defaultCatFor(w, r.kind); F.kind = r.kind; }
   if (+r.amount > 0) F.amount = fmtInput(+r.amount);
   if (typeof r.desc === "string" && r.desc.trim()) F.desc = r.desc.trim().slice(0, 60);
   if (typeof r.note === "string" && r.note.trim() && !F.note) F.note = r.note.trim().slice(0, 300);
   if (F.kind === "income"){ if (INCOME_CATS.some(c => c.id === r.cat)) F.incCat = r.cat; }
-  else if (cats(w).some(c => c.id === r.cat)) F.cat = r.cat;
+  else if (catRaw(w, r.cat) && (catGroup(w, r.cat) === "inv") === (F.kind === "aporte")) F.cat = r.cat;
   if (/^\d{4}-\d{2}-\d{2}$/.test(r.date || "") && !isNaN(pd(r.date))) F.date = r.date;
   if (isM(r.paidBy)) F.paidBy = r.paidBy;
   if (["equal", "ratio"].includes(r.split)) F.splitMode = r.split;
@@ -325,7 +361,7 @@ async function createWallet(){
   const id = uid(), base = NW.priv && Store.uid ? `data/users/${Store.uid}` : "wallets";
   const w = {name: NW.name.trim(), type: NW.type, monthStart: 1, defaultSplit: "equal", budgetMode: "percent", budgetTotal: 0, budgets: {}, budgetTotalPct: 0, budgetsPct: {},
     members: names.map((n, i) => ({id: uid(), name: n, color: MEMBER_COLORS[i % MEMBER_COLORS.length], weight: 1})),
-    categories: DEFAULT_CATS, createdAt: Date.now()};
+    categories: flattenTree(DEFAULT_TREE), catVersion: 6, groups: {nec: 50, des: 30, inv: 20}, createdAt: Date.now()};
   if (!(await Store.set(`${base}/${id}`, w))) return;
   S.wid = id; lsSet("mam-wallet", id); lsSet(`mam-me-${id}`, w.members[0].id);
   closeSheet(); S.tab = "inicio"; location.hash = "inicio"; afterWallets(); toast("Carteira criada.");
@@ -341,11 +377,12 @@ async function exportXlsx(){
   const ms = w.members || [];
   const rows = [...S.expenses].sort((a, b) => a.date.localeCompare(b.date)).map(e => {
     const k = kindOf(e);
-    const base = {"Data": e.date, "Tipo": "", "Item - Produto": "", "Descritivo": e.note || "", "Categoria": "", "Valor": +e.amount, "Pago/recebido por": "", "Para": "", "Forma de pagamento": payName(e.pay), "Projeto": projById(w, e.project)?.name || "",
+    const base = {"Data": e.date, "Tipo": "", "Item - Produto": "", "Descritivo": e.note || "", "Categoria": "", "Subcategoria": "", "Grupo": "", "Valor": +e.amount, "Pago/recebido por": "", "Para": "", "Forma de pagamento": payName(e.pay), "Projeto": projById(w, e.project)?.name || "",
       "Parcela": e.installment ? `${e.installment.n}/${e.installment.of}` : "", "Conta": e.bill ? (e.paid ? "Paga" : "Pendente") : "", "Vencimento": e.bill ? (e.due || e.date) : "", "Divisão": ""};
     if (k === "settle") return {...base, "Tipo": "Acerto", "Item - Produto": e.desc || `${mName(w, e.from)} pagou ${mName(w, e.to)}`, "Pago/recebido por": mName(w, e.from), "Para": mName(w, e.to)};
+    if (k === "aporte") return {...base, "Tipo": "Aporte", "Item - Produto": e.desc || catById(w, e.cat).name, "Categoria": catById(w, e.cat).rootName, "Subcategoria": catById(w, e.cat).path.split(" › ").slice(1).join(" › "), "Grupo": groupById("inv").name, "Pago/recebido por": mName(w, e.paidBy)};
     if (k === "income") return {...base, "Tipo": "Receita", "Item - Produto": e.desc || incCatById(e.cat).name, "Categoria": incCatById(e.cat).name, "Pago/recebido por": mName(w, e.receivedBy)};
-    const r = {...base, "Tipo": isPendingItem(e) ? "Despesa (pendente)" : "Despesa", "Item - Produto": e.desc || catById(w, e.cat).name, "Categoria": catById(w, e.cat).name, "Pago/recebido por": mName(w, e.paidBy),
+    const r = {...base, "Tipo": isPendingItem(e) ? "Despesa (pendente)" : "Despesa", "Item - Produto": e.desc || catById(w, e.cat).name, "Categoria": catById(w, e.cat).rootName, "Subcategoria": catById(w, e.cat).path.split(" › ").slice(1).join(" › "), "Grupo": groupById(catById(w, e.cat).group).name, "Pago/recebido por": mName(w, e.paidBy),
       "Divisão": {equal: "Igual", ratio: "Por razão", custom: "Personalizada", solo: "Individual"}[e.splitMode] || ""};
     ms.forEach(m => r[`Parte ${m.name}`] = r2((+e.amount || 0) * ((e.shares || {})[m.id] || 0) / 100));
     return r;
@@ -359,7 +396,7 @@ async function exportXlsx(){
   const ps = []; for (let k = 11; k >= 0; k--) ps.push(period(w, -k, "mes"));
   const sp = counted(spends()), inc = counted(incomes());
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ps.map(p => { const l = inPeriod(p, sp), ri = sumAmount(inPeriod(p, inc)), g = sumConsumption(l);
-    const o = {"Período": p.label, "Início": p.start, "Fim": p.end, "Receitas": r2(ri), "Gastos": r2(g), "Sobra": r2(ri - g)}; ms.forEach(m => o[m.name] = r2(sumConsumption(l, m.id))); return o; })), "Resumo mensal");
+    const ap = sumAmount(inPeriod(p, counted(aportes()))); const o = {"Período": p.label, "Início": p.start, "Fim": p.end, "Receitas": r2(ri), "Gastos": r2(g), "Aportes": r2(ap), "Sobra": r2(ri - g - ap)}; ms.forEach(m => o[m.name] = r2(sumConsumption(l, m.id))); return o; })), "Resumo mensal");
   if (projects(w).length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(projects(w).map(p => { const l = sp.filter(e => e.project === p.id); return {"Projeto": p.name, "Situação": p.archived ? "Concluído" : "Ativo", "Lançamentos": l.length, "Total": r2(sumAmount(l))}; })), "Projetos");
   const buf = XLSX.write(wb, {type: "array", bookType: "xlsx"});
   const filename = `meio-a-meio-${(w.name || "carteira").normalize("NFD").replace(/[^\w]+/g, "-").toLowerCase()}-${today()}.xlsx`;

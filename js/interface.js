@@ -57,6 +57,14 @@ function itemHTML(w, e){
       <span class="grow"><div class="item-title ellipsis">${esc(mName(w, e.from))} pagou ${esc(mName(w, e.to))}</div><div class="sub ellipsis">Acerto · ${shortDate(e.date)}${e.desc ? " · " + esc(e.desc) : ""}</div></span>
       <span class="item-amt num">${money(e.amount)}</span></button>`;
   }
+  if (k === "aporte"){
+    const c = catById(w, e.cat);
+    return `<button class="item${pend ? " pending" : ""}" data-act="${e.virtual ? "editrec" : "edit"}" data-id="${esc(e.virtual ? e.recurringId : e.id)}">
+      <span class="dot" style="background:var(--inv);width:12px;height:12px"></span>
+      <span class="grow"><div class="item-title ellipsis">${esc(e.desc || c.name)}</div>
+        <div class="sub ellipsis">Aporte · ${esc(c.path)}${isMulti(w) ? ` · por ${esc(mName(w, e.paidBy))}` : ""}${e.recurringId ? " · repete" : ""}${pend ? ` · <b>previsto ${shortDate(e.date)}</b>` : ""}</div>${e.note ? `<div class="sub ellipsis note">${esc(e.note)}</div>` : ""}</span>
+      <span class="item-amt num c-inv">${money(e.amount)}</span></button>`;
+  }
   if (k === "income"){
     const c = incCatById(e.cat);
     return `<button class="item${pend ? " pending" : ""}" data-act="${e.virtual ? "editrec" : "edit"}" data-id="${esc(e.virtual ? e.recurringId : e.id)}">
@@ -67,7 +75,7 @@ function itemHTML(w, e){
   }
   const c = catById(w, e.cat), multi = isMulti(w), proj = e.project ? projById(w, e.project) : null;
   const me = meId(w), myPart = multi && me ? (+e.amount || 0) * ((e.shares || {})[me] || 0) / 100 : null;
-  const bits = [esc(c.name)];
+  const bits = [esc(c.path)];
   if (e.pay) bits.push(esc(payName(e.pay)));
   if (multi) bits.push(`pago por ${esc(mName(w, e.paidBy))}`);
   if (e.recurringId) bits.push("repete");
@@ -139,7 +147,8 @@ function homeHTML(w, p){
   const multi = isMulti(w), word = {dia: "do dia", semana: "da semana", mes: "do mês", ano: "do ano"}[p.unit];
   const exp = counted(inPeriod(p, spends())), inc = counted(inPeriod(p, incomes()));
   const despesas = sumAmount(exp), receitas = sumAmount(inc), resultado = receitas - despesas;
-  const saldo = sumAmount(counted(incomes())) - sumAmount(counted(spends()));
+  const apP = sumAmount(counted(inPeriod(p, aportes())));
+  const saldo = sumAmount(counted(incomes())) - sumAmount(counted(spends())) - sumAmount(counted(aportes()));
   const renda = rendaTotal(w);
   const me = memberById(w, meId(w));
   let h = `<div class="greet"><h2>${greeting()}, ${esc(me?.name || "tudo certo")}!</h2><p>O que está acontecendo hoje?</p></div>`;
@@ -149,10 +158,10 @@ function homeHTML(w, p){
       <button class="btn primary" data-act="setup" style="align-self:flex-start">Informar renda e início do mês</button></section>`;
   }
   h += `<div class="tiles">
-    <div class="tile"><div class="tile-head">Resultado ${word}${infoBtn("Receitas menos despesas efetivadas no período escolhido.")}</div><div class="tile-val num ${resultado < 0 ? "c-bad" : ""}">${money(resultado)}</div></div>
+    <div class="tile"><div class="tile-head">Resultado ${word}${infoBtn("Receitas menos despesas efetivadas no período escolhido.")}</div><div class="tile-val num ${resultado < 0 ? "c-bad" : ""}">${money(resultado)}</div>${apP ? `<div class="tile-sub num">aportes ${money(apP)}</div>` : ""}</div>
     <div class="tile"><div class="tile-head">Receitas${infoBtn("Entradas lançadas no período (salário, extras, reembolsos).")}</div><div class="tile-val num c-good">${money(receitas)}</div>${renda && p.unit === "mes" ? `<div class="tile-sub num">renda informada ${money(renda)}</div>` : ""}</div>
     <div class="tile"><div class="tile-head">Despesas${infoBtn("Gastos efetivados no período. Previstos, parcelas futuras e contas não pagas ficam de fora.")}</div><div class="tile-val num c-bad">${money(despesas)}</div>${limTotal(w) && budgetFactor(p) ? `<div class="tile-sub num">meta ${money(limTotal(w) * budgetFactor(p))} · ${Math.round(despesas / (limTotal(w) * budgetFactor(p)) * 100)}%</div>` : ""}</div>
-    <div class="tile"><div class="tile-head">Saldo em conta${infoBtn("Tudo que entrou menos tudo que saiu, desde o primeiro lançamento até hoje.")}</div><div class="tile-val num ${saldo < 0 ? "c-bad" : ""}">${money(saldo)}</div></div>
+    <div class="tile"><div class="tile-head">Saldo em conta${infoBtn("Tudo que entrou menos tudo que saiu (despesas e aportes), desde o primeiro lançamento até hoje.")}</div><div class="tile-val num ${saldo < 0 ? "c-bad" : ""}">${money(saldo)}</div></div>
   </div>`;
   if (p.unit !== "dia"){
     const dias = exp.length ? new Set(exp.map(e => e.date)).size : 0;
@@ -176,20 +185,7 @@ function homeHTML(w, p){
       </div>`).join("") : `<div class="debt"><span class="grow">Tudo acertado. Ninguém deve nada a ninguém.</span></div>`}
     </section>`;
   }
-  // Metas (% da renda) por categoria
-  const f = budgetFactor(p), lim = limTotal(w) * f, st = budgetState(despesas, lim);
-  const catRows = cats(w).map(c => ({c, spent: sumConsumption(exp.filter(e => e.cat === c.id)), lim: limCat(w, c.id) * f}))
-    .filter(x => x.spent > 0 || x.lim > 0).sort((a, b) => (b.lim ? b.spent / b.lim : 0) - (a.lim ? a.spent / a.lim : 0) || b.spent - a.spent);
-  const alerts = catRows.filter(x => budgetState(x.spent, x.lim)).length;
-  const pctMode = budgetMode(w) === "percent";
-  h += `<section class="card"><div class="card-head"><h2>Metas e categorias</h2>${alerts ? `<span class="pill warn">${alerts} em alerta</span>` : pctMode && renda ? `<span class="pill muted">% da renda</span>` : ""}</div>
-    ${lim ? `<div style="display:flex;flex-direction:column;gap:5px"><div class="row"><span class="grow"><b>Total</b>${pctMode ? ` <span class="sub">${r2(+w.budgetTotalPct || 0)}% da renda</span>` : ""}</span><span class="num" style="font-weight:600">${money(despesas)}</span><span class="sub num">/ ${money(lim)}</span>${st ? `<span class="pill ${st}">${st === "bad" ? "estourou" : "perto"}</span>` : ""}</div>
-      <div class="bar ${st}"><i style="width:${Math.min(100, despesas / lim * 100)}%"></i></div></div>` : (f ? `<div class="sub">Defina metas em Ajustes${pctMode ? " como % da renda" : ""} para acompanhar os limites.</div>` : "")}
-    ${catRows.length ? catRows.map(x => { const s = budgetState(x.spent, x.lim); return `<div style="display:flex;flex-direction:column;gap:5px">
-      <div class="row"><span class="dot" style="background:${esc(x.c.color)}"></span><span class="grow ellipsis">${esc(x.c.name)}</span>
-      <span class="num" style="font-weight:600">${money(x.spent)}</span>${x.lim ? `<span class="sub num">/ ${money(x.lim)}</span>` : ""}${s ? `<span class="pill ${s}">${s === "bad" ? "estourou" : "perto"}</span>` : ""}</div>
-      ${x.lim ? `<div class="bar ${s}"><i style="width:${Math.min(100, x.spent / x.lim * 100)}%"></i></div>` : ""}</div>`; }).join("") : `<div class="empty">Nenhum gasto neste período ainda.</div>`}
-  </section>`;
+  h += ruleCardHTML(w, p, exp);
   if (multi){
     const rs = ratioShares(w);
     h += `<section class="card"><div class="card-head"><h2>Por pessoa ${word}</h2><span class="pill muted">razão ${esc(ratioLabel(w))}</span></div>
@@ -210,6 +206,47 @@ function homeHTML(w, p){
   }
   return h;
 }
+/* Card da regra 50/30/20: Necessidades e Desejos são limites; Reserva e investimento é alvo a atingir */
+function ruleCardHTML(w, p, exp){
+  const f = budgetFactor(p), renda = rendaTotal(w), gp = groupPcts(w);
+  const ap = counted(inPeriod(p, aportes()));
+  const val = {nec: sumAmount(inGroup(w, exp, "nec")), des: sumAmount(inGroup(w, exp, "des")), inv: sumAmount(ap)};
+  const base = renda && f ? renda * f : 0, tot = val.nec + val.des + val.inv;
+  let h = `<section class="card"><div class="card-head"><h2>Regra ${gp.nec}/${gp.des}/${gp.inv}</h2>${base ? `<span class="pill muted">base: renda ${money(base)}</span>` : `<span class="pill muted">${renda ? "só no mês e no ano" : "sem renda: distribuição"}</span>`}</div>`;
+  if (!base && !tot) return h + `<div class="empty">Nenhum gasto ou aporte neste período.</div></section>`;
+  for (const g of GROUPS){
+    const v = val[g.id], pct = +gp[g.id] || 0;
+    let barW, cls = "", right;
+    if (base){
+      const lim = base * pct / 100; barW = lim ? Math.min(100, v / lim * 100) : 0;
+      if (g.id === "inv"){ cls = v >= lim && lim ? "good" : ""; right = v >= lim ? `<span class="pill">meta atingida</span>` : `<span class="sub num">faltam ${money(lim - v)}</span>`; }
+      else { cls = budgetState(v, lim); right = cls ? `<span class="pill ${cls}">${cls === "bad" ? "estourou" : "perto"}</span>` : `<span class="sub num">restam ${money(lim - v)}</span>`; }
+      h += `<div class="grp"><div class="row"><span class="dot" style="background:${g.color}"></span><span class="grow"><b>${g.name}</b> <span class="sub">${pct}%</span></span><span class="num" style="font-weight:600">${money(v)}</span><span class="sub num">/ ${money(lim)}</span></div>
+        <div class="bar ${cls}" style="--bar:${g.color}"><i style="width:${barW}%"></i></div><div class="kv sub"><span>${Math.round(v / base * 100)}% da renda</span>${right}</div>`;
+    } else {
+      const share = tot ? v / tot * 100 : 0;
+      h += `<div class="grp"><div class="row"><span class="dot" style="background:${g.color}"></span><span class="grow"><b>${g.name}</b></span><span class="num" style="font-weight:600">${money(v)}</span></div>
+        <div class="bar" style="--bar:${g.color}"><i style="width:${share}%"></i></div><div class="kv sub"><span>${Math.round(share)}% do total</span><span>ideal ${pct}%</span></div>`;
+    }
+    const list = g.id === "inv" ? ap : inGroup(w, exp, g.id);
+    const roots = rootsOfGroup(w, g.id).concat(catRoots(w).filter(c => c.archived && (c.group || DEFAULT_GROUP[c.id]) === g.id))
+      .map(c => ({c, v: sumAmount(inCat(w, list, c.id)), lim: limCat(w, c.id) * f})).filter(x => x.v > 0 || x.lim > 0).sort((a, b) => b.v - a.v);
+    if (roots.length) h += `<div class="grp-cats">${roots.map(x => { const st = g.id === "inv" ? "" : budgetState(x.v, x.lim);
+      return `<button class="kv grp-cat" data-act="catsheet" data-id="${esc(x.c.id)}"><span class="row"><span class="dot" style="background:${esc(x.c.color || g.color)}"></span>${esc(x.c.name)}</span><span class="num">${money(x.v)}${x.lim ? ` <span class="sub">/ ${money(x.lim)}</span>` : ""}${st ? ` <span class="pill ${st}">${st === "bad" ? "estourou" : "perto"}</span>` : ""}</span></button>`; }).join("")}</div>`;
+    h += `</div>`;
+  }
+  return h + `<div class="hint">Toque numa categoria para ver as subcategorias.</div></section>`;
+}
+/* Detalhe de uma categoria no período: subcategorias e lançamentos */
+function catSheetHTML(id){
+  const w = W(), p = period(w, S.off), c = catById(w, id);
+  const list = counted(inPeriod(p, [...spends(), ...aportes()])), mine = inCat(w, list, id);
+  const kids = catChildren(w, id).map(k => ({k, v: sumAmount(inCat(w, list, k.id))})).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
+  return `<div class="sheet-head"><h2>${esc(c.path)}</h2><button class="icon-btn" data-act="close" aria-label="Fechar">✕</button></div>
+    <div class="card"><div class="sub">${esc(p.label)} · ${groupById(c.group).name}</div><div class="big num">${money(sumAmount(mine))}</div></div>
+    ${kids.length ? `<div class="card"><h2>Subcategorias</h2>${kids.map(x => `<button class="kv grp-cat" data-act="catsheet" data-id="${esc(x.k.id)}"><span>${esc(x.k.name)}${catChildren(w, x.k.id).length ? " ›" : ""}</span><span class="num">${money(x.v)}</span></button>`).join("")}</div>` : ""}
+    <div class="card" style="padding-top:4px"><div class="list">${mine.length ? mine.sort((a, b) => b.date.localeCompare(a.date)).map(e => itemHTML(w, e)).join("") : `<div class="empty">Nada nesta categoria no período.</div>`}</div></div>`;
+}
 function daySheetHTML(d){
   const w = W(), l = S.expenses.filter(e => e.date === d).concat(pendingVirtual(w, {start: d, end: d})).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   const e = sumAmount(counted(l).filter(x => kindOf(x) === "expense")), r = sumAmount(counted(l).filter(x => kindOf(x) === "income"));
@@ -229,7 +266,7 @@ function setupSheetHTML(){
 }
 
 function filterOptions(w){
-  const o = [["", "Todos os lançamentos"], ["k:expense", "Só despesas"], ["k:income", "Só receitas"], ["bill", "Contas a pagar (não pagas)"]];
+  const o = [["", "Todos os lançamentos"], ["k:expense", "Só despesas"], ["k:income", "Só receitas"], ["k:aporte", "Só aportes"], ["bill", "Contas a pagar (não pagas)"]];
   if (isMulti(w)) o.push(["k:settle", "Só acertos"]);
   PAY.forEach(p => o.push([`pay:${p.id}`, `Pagamento: ${p.name}`]));
   projects(w).forEach(p => o.push([`p:${p.id}`, `Projeto: ${p.name}`]));
@@ -242,7 +279,7 @@ function applyFilter(w, list){
   else if (f.startsWith("pay:")) list = list.filter(e => e.pay === f.slice(4));
   else if (f.startsWith("p:")) list = list.filter(e => e.project === f.slice(2));
   const q = norm(S.search.trim());
-  if (q) list = list.filter(e => norm(`${e.desc} ${e.note || ""} ${kindOf(e) === "income" ? incCatById(e.cat).name : catById(w, e.cat).name} ${mName(w, e.paidBy || e.receivedBy || e.from)} ${payName(e.pay)} ${projById(w, e.project)?.name || ""}`).includes(q));
+  if (q) list = list.filter(e => norm(`${e.desc} ${e.note || ""} ${kindOf(e) === "income" ? incCatById(e.cat).name : catById(w, e.cat).path} ${mName(w, e.paidBy || e.receivedBy || e.from)} ${payName(e.pay)} ${projById(w, e.project)?.name || ""}`).includes(q));
   return list;
 }
 function listHTML(w, p){
@@ -288,7 +325,9 @@ function chartsHTML(w, p){
   if (!S.loadedExp) return `<div class="card"><div class="empty">Carregando…</div></div>`;
   const done = counted(inPeriod(p, spends()));
   const hasPay = done.some(e => e.pay);
-  return `<section class="card"><div class="card-head"><h2>Por categoria</h2><span class="sub num">${money(sumConsumption(done))}</span></div>
+  const hasAp = counted(inPeriod(p, aportes())).length;
+  return `${done.length || hasAp ? `<section class="card"><div class="card-head"><h2>Regra 50/30/20 na prática</h2></div><div class="chart-box"><canvas id="chGrp" aria-label="Distribuição por grupo"></canvas></div></section>` : ""}
+    <section class="card"><div class="card-head"><h2>Por categoria</h2><span class="sub num">${money(sumConsumption(done))}</span></div>
       ${done.length ? `<div class="chart-box"><canvas id="chCat" aria-label="Gastos por categoria"></canvas></div>` : `<div class="empty">Sem gastos neste período.</div>`}</section>
     ${hasPay ? `<section class="card"><div class="card-head"><h2>Por forma de pagamento</h2></div><div class="chart-box"><canvas id="chPay" aria-label="Gastos por forma de pagamento"></canvas></div></section>` : ""}
     ${isMulti(w) && done.length ? `<section class="card"><div class="card-head"><h2>Comparação entre pessoas</h2><span class="pill muted">pagou × parte</span></div><div class="chart-box"><canvas id="chMem" aria-label="Comparação entre pessoas"></canvas></div></section>` : ""}
@@ -302,7 +341,8 @@ function drawCharts(w, p){
   const done = counted(inPeriod(p, spends()));
   const donut = (el, rows) => S.charts.push(new Chart(el, {type: "doughnut", data: {labels: rows.map(x => x.name), datasets: [{data: rows.map(x => r2(x.v)), backgroundColor: rows.map(x => x.color), borderColor: surface, borderWidth: 2}]},
       options: {maintainAspectRatio: false, cutout: "62%", plugins: {legend: {position: "right", labels: {color: ink, boxWidth: 10, boxHeight: 10, usePointStyle: true}}, tooltip: {...tt, callbacks: {label: c => ` ${c.label}: ${money(c.parsed)}`}}}}}));
-  if ($("#chCat")) donut($("#chCat"), cats(w).map(c => ({name: c.name, color: c.color, v: sumConsumption(done.filter(e => e.cat === c.id))})).filter(x => x.v > 0).sort((a, b) => b.v - a.v));
+  if ($("#chCat")) donut($("#chCat"), catRoots(w).map(c => ({name: c.name, color: c.color || "#5d6b7a", v: sumAmount(inCat(w, done, c.id))})).filter(x => x.v > 0).sort((a, b) => b.v - a.v));
+  if ($("#chGrp")){ const ap = counted(inPeriod(p, aportes())); donut($("#chGrp"), GROUPS.map(g => ({name: `${g.name} (ideal ${groupPcts(w)[g.id]}%)`, color: g.color, v: g.id === "inv" ? sumAmount(ap) : sumAmount(inGroup(w, done, g.id))})).filter(x => x.v > 0)); }
   if ($("#chPay")) donut($("#chPay"), [...PAY, {id: undefined, name: "Não informado"}].map(pm => ({name: pm.name, color: PAY_COLORS[pm.id] || cssVar("--line"), v: sumAmount(done.filter(e => e.pay === pm.id))})).filter(x => x.v > 0).sort((a, b) => b.v - a.v));
   const grid = {color: line}, yTicks = {color: muted, callback: v => "R$ " + Number(v).toLocaleString("pt-BR")};
   const cm = $("#chMem");
@@ -366,29 +406,13 @@ function settingsHTML(w){
       ${ms.length > 1 ? `<div class="kv sub"><span>Renda total da carteira</span><b class="num">${money(rendaTotal(w))}</b></div>` : ""}
       <label class="f">O mês financeiro começa no dia<select class="inp" id="s-start" ${ro}>${Array.from({length: 28}, (_, i) => `<option ${(+w.monthStart || 1) === i + 1 ? "selected" : ""}>${i + 1}</option>`).join("")}</select></label>
     </section>
-    <section class="card"><div class="card-head"><h2>Metas de gastos</h2></div>
-      <label class="f">Definir metas em<div class="seg"><button class="${budgetMode(w) === "percent" ? "on" : ""}" data-act="bmode" data-v="percent" ${ro}>% da renda</button><button class="${budgetMode(w) === "valor" ? "on" : ""}" data-act="bmode" data-v="valor" ${ro}>Valor (R$)</button></div></label>
-      ${budgetMode(w) === "percent" ? `
-        ${rendaTotal(w) ? "" : `<div class="err">Informe a renda mensal acima para as metas em % terem base.</div>`}
-        <div class="cat-row" style="grid-template-columns:1fr 90px 110px"><b>Total do mês</b><input class="inp num" inputmode="decimal" id="s-budgetpct" placeholder="%" value="${esc(fmtInput(w.budgetTotalPct || ""))}" ${ro} aria-label="Meta total em %"><span class="sub num" style="text-align:right">${money(limTotal(w))}</span></div>
-        <div class="sub">Por categoria, em % da renda. Avisamos em 80% da meta e quando estourar.</div>
-        ${cats(w).map(c => `<div class="cat-row" style="grid-template-columns:auto 1fr 90px 110px"><input type="color" value="${esc(c.color)}" data-ccolor="${esc(c.id)}" ${ro} aria-label="Cor de ${esc(c.name)}">
-          <input class="inp" value="${esc(c.name)}" data-cname="${esc(c.id)}" ${ro} maxlength="24" aria-label="Nome da categoria">
-          <input class="inp num" inputmode="decimal" placeholder="%" value="${esc(fmtInput((w.budgetsPct || {})[c.id] || ""))}" data-cpct="${esc(c.id)}" ${ro} aria-label="Meta de ${esc(c.name)} em %">
-          <span class="sub num" style="text-align:right">${limCat(w, c.id) ? money(limCat(w, c.id)) : "–"}</span></div>`).join("")}
-        <div class="kv sub"><span>Soma das categorias</span><b class="num">${r2(Object.values(w.budgetsPct || {}).reduce((a, b) => a + (+b || 0), 0))}% da renda</b></div>`
-      : `<label class="f">Limite mensal total (R$)<input class="inp num" id="s-budget" inputmode="decimal" placeholder="Sem limite" value="${esc(fmtInput(w.budgetTotal || ""))}" ${ro}></label>
-        <div class="sub">Limites mensais por categoria. Avisamos em 80% e quando estourar. Na visão anual o limite vale 12×.</div>
-        ${cats(w).map(c => `<div class="cat-row"><input type="color" value="${esc(c.color)}" data-ccolor="${esc(c.id)}" ${ro} aria-label="Cor de ${esc(c.name)}">
-          <input class="inp" value="${esc(c.name)}" data-cname="${esc(c.id)}" ${ro} maxlength="24" aria-label="Nome da categoria">
-          <input class="inp num" inputmode="decimal" placeholder="Sem limite" value="${esc(fmtInput(bud[c.id] || ""))}" data-cbud="${esc(c.id)}" ${ro} aria-label="Limite de ${esc(c.name)}"></div>`).join("")}`}
-      ${Store.canWrite ? `<div class="row"><input class="inp" id="newCat" placeholder="Nova categoria" maxlength="24"><button class="btn" data-act="addcat">Adicionar</button></div>` : ""}
-    </section>
+    ${ruleSettingsHTML(w, ro)}
+    ${catTreeSettingsHTML(w, ro)}
     <section class="card"><h2>Recorrentes</h2>
       ${S.recurring.length ? `<div class="list">${S.recurring.map(r => { const inc = r.kind === "income", c = inc ? incCatById(r.cat) : catById(w, r.cat);
         return `<div class="item" style="cursor:default"><span class="dot" style="background:${esc(c.color)}"></span>
-        <span class="grow"><div class="item-title ellipsis">${esc(r.desc || c.name)}</div><div class="sub">${inc ? "Receita · " : r.bill ? "Conta a pagar · " : ""}${FREQ_LABEL[r.freq] || ""} desde ${shortDate(r.start)}${isMulti(w) ? ` · ${esc(mName(w, inc ? r.receivedBy : r.paidBy))}` : ""}</div></span>
-        <span class="item-amt num ${inc ? "pos" : ""}">${money(r.amount)}</span>${Store.canWrite ? `<button class="btn sm danger" data-act="rmrec" data-id="${esc(r.id)}">Parar</button>` : ""}</div>`; }).join("")}</div>`
+        <span class="grow"><div class="item-title ellipsis">${esc(r.desc || c.name)}</div><div class="sub">${inc ? "Receita · " : r.kind === "aporte" ? "Aporte · " : r.bill ? "Conta a pagar · " : ""}${FREQ_LABEL[r.freq] || ""} desde ${shortDate(r.start)}${isMulti(w) ? ` · ${esc(mName(w, inc ? r.receivedBy : r.paidBy))}` : ""}</div></span>
+        <span class="item-amt num ${inc ? "pos" : r.kind === "aporte" ? "c-inv" : ""}">${money(r.amount)}</span>${Store.canWrite ? `<button class="btn sm danger" data-act="rmrec" data-id="${esc(r.id)}">Parar</button>` : ""}</div>`; }).join("")}</div>`
         : `<div class="sub">Nenhuma. Ao lançar, escolha "Repetir" para aluguel, contas, streaming ou salário.</div>`}
       ${S.recurring.length ? `<div class="hint">Parar não apaga os lançamentos que já foram gerados.</div>` : ""}
     </section>
@@ -400,4 +424,39 @@ function settingsHTML(w){
       <button class="btn" data-act="newwallet">Nova carteira</button>
       <button class="btn danger" data-act="delwallet">Excluir esta carteira</button></div>
       <div class="hint">Excluir apaga a carteira e todos os lançamentos dela.</div></section>` : ""}`;
+}
+
+/* ================= V06: ajustes da regra e da árvore de categorias ================= */
+function ruleSettingsHTML(w, ro){
+  const gp = groupPcts(w), sum = GROUPS.reduce((a, g) => a + (+gp[g.id] || 0), 0), renda = rendaTotal(w);
+  return `<section class="card" id="regra"><div class="card-head"><h2>Regra 50/30/20</h2>${Math.abs(sum - 100) > .01 ? `<span class="pill bad">soma ${r2(sum)}%</span>` : `<span class="pill">soma 100%</span>`}</div>
+    <div class="sub">Divide a renda em três partes. O padrão é 50% para Necessidades, 30% para Desejos e 20% para Reserva e investimento; ajuste se quiser.</div>
+    ${GROUPS.map(g => `<div class="cat-row" style="grid-template-columns:auto 1fr 80px 110px"><span class="dot" style="background:${g.color}"></span><b>${g.name}</b>
+      <input class="inp num" inputmode="decimal" data-gpct="${g.id}" value="${esc(fmtInput(gp[g.id]))}" ${ro} aria-label="% de ${g.name}">
+      <span class="sub num" style="text-align:right">${renda ? money(renda * (+gp[g.id] || 0) / 100) : "–"}</span></div>`).join("")}
+    ${!renda ? `<div class="err">Informe a renda mensal acima para a regra ter base.</div>` : ""}
+    ${Math.abs(sum - 100) > .01 ? `<div class="err">Os três percentuais precisam somar 100%.</div>` : ""}
+  </section>`;
+}
+function catTreeSettingsHTML(w, ro){
+  const pct = budgetMode(w) === "percent";
+  const metaVal = id => pct ? (w.budgetsPct || {})[id] : (w.budgets || {})[id];
+  const row = (c, depth) => {
+    const kids = catChildren(w, c.id), isRoot = depth === 0;
+    return `<div class="tree-row${c.archived ? " archived" : ""}" style="--lvl:${depth}">
+      ${isRoot ? `<input type="color" value="${esc(c.color || "#5d6b7a")}" data-ccolor="${esc(c.id)}" ${ro} aria-label="Cor de ${esc(c.name)}">` : `<span class="tree-tick" aria-hidden="true">└</span>`}
+      <input class="inp" value="${esc(c.name)}" data-cname="${esc(c.id)}" ${ro} maxlength="30" aria-label="Nome da categoria">
+      <input class="inp num" inputmode="decimal" placeholder="${pct ? "%" : "R$"}" value="${esc(fmtInput(metaVal(c.id) || ""))}" data-${pct ? "cpct" : "cbud"}="${esc(c.id)}" ${ro} aria-label="Meta opcional de ${esc(c.name)}" title="Meta opcional">
+      ${Store.canWrite || kids.length ? `<span class="row" style="gap:4px">${kids.length ? `<button class="btn sm" data-act="cattoggle" data-id="${esc(c.id)}" aria-expanded="${S.openCats.has(c.id)}" title="Mostrar subcategorias">${S.openCats.has(c.id) ? "▾" : "▸"} ${catDescIds(w, c.id).size - 1}</button>` : ""}${Store.canWrite ? `${depth < MAX_CAT_DEPTH - 1 && !c.archived ? `<button class="btn sm" data-act="addsub" data-id="${esc(c.id)}" title="Adicionar subcategoria">+ Sub</button>` : ""}<button class="btn sm danger" data-act="rmcat" data-id="${esc(c.id)}" title="${c.archived ? "Reativar" : "Remover ou arquivar"}">${c.archived ? "↺" : "✕"}</button>` : ""}</span>` : ""}
+      ${isRoot && Store.canWrite ? `<select class="inp tree-grp" data-cgroup="${esc(c.id)}" aria-label="Grupo de ${esc(c.name)}">${GROUPS.map(g => `<option value="${g.id}" ${(c.group || DEFAULT_GROUP[c.id] || "des") === g.id ? "selected" : ""}>${g.name}</option>`).join("")}</select>` : ""}
+    </div>${S.openCats.has(c.id) ? kids.map(k => row(k, depth + 1)).join("") : ""}`;
+  };
+  return `<section class="card" id="categorias"><div class="card-head"><h2>Categorias e subcategorias</h2></div>
+    <div class="sub">Organize em até ${MAX_CAT_DEPTH} níveis, por exemplo Transporte › Carro › Combustível. Toque em <b>▸</b> para abrir as subcategorias e em <b>+ Sub</b> para criar uma nova. Uma categoria com lançamentos é arquivada em vez de apagada.</div>
+    <label class="f">Metas opcionais por categoria em<div class="seg"><button class="${pct ? "on" : ""}" data-act="bmode" data-v="percent" ${ro}>% da renda</button><button class="${!pct ? "on" : ""}" data-act="bmode" data-v="valor" ${ro}>Valor (R$)</button></div></label>
+    ${!pct ? `<label class="f">Limite mensal total (R$)<input class="inp num" id="s-budget" inputmode="decimal" placeholder="Sem limite" value="${esc(fmtInput(w.budgetTotal || ""))}" ${ro}></label>` : ""}
+    ${GROUPS.map(g => `<div class="tree-group"><div class="row"><span class="dot" style="background:${g.color}"></span><b>${g.name}</b><span class="sub">${groupPcts(w)[g.id]}%${g.id === "inv" ? " · usadas no tipo Aporte" : ""}</span></div>
+      ${catRoots(w).filter(c => (c.group || DEFAULT_GROUP[c.id] || "des") === g.id).map(c => row(c, 0)).join("") || `<div class="sub">Nenhuma categoria.</div>`}
+      ${Store.canWrite ? `<div class="row"><input class="inp" id="newCat-${g.id}" placeholder="Nova categoria em ${g.name}" maxlength="30"><button class="btn" data-act="addcat" data-g="${g.id}">Adicionar</button></div>` : ""}</div>`).join("")}
+  </section>`;
 }

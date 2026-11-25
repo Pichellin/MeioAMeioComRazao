@@ -27,7 +27,7 @@ document.addEventListener("click", async ev => {
       if (!Store.canWrite) break;
       const custom = {}; Object.entries(e.shares || {}).forEach(([k, p]) => custom[k] = String(r2(p)).replace(".", ","));
       const k = kindOf(e);
-      F = newForm(k, {id: e.id, amount: fmtInput(e.amount), desc: e.desc || "", note: e.note || "", cat: k === "expense" ? e.cat : cats(w)[0].id, incCat: k === "income" ? e.cat : "salario", date: e.date,
+      F = newForm(k, {id: e.id, amount: fmtInput(e.amount), desc: e.desc || "", note: e.note || "", cat: (k === "expense" || k === "aporte") ? e.cat : cats(w)[0].id, incCat: k === "income" ? e.cat : "salario", date: e.date,
         paidBy: k === "income" ? e.receivedBy : e.paidBy, from: e.from, to: e.to, pay: e.pay || "", project: e.project || "", bill: !!e.bill, paid: !!e.paid, due: e.due, installment: e.installment,
         splitMode: e.splitMode === "solo" ? "equal" : (e.splitMode || "equal"), custom, createdAt: e.createdAt, recurringId: e.recurringId});
       openSheet(expenseSheetHTML()); break; }
@@ -61,7 +61,7 @@ document.addEventListener("click", async ev => {
     case "unit": S.unit = v; S.off = 0; S.selDay = null; lsSet("mam-unit", v); render(); break;
     case "gomonth": { const [y, m] = el.dataset.m.split("-").map(Number), b = pd(period(w, 0, "mes").start); S.unit = "mes"; lsSet("mam-unit", "mes"); S.off = (y - b.getFullYear()) * 12 + (m - 1 - b.getMonth()); S.listMode = "calendario"; render(); break; }
     case "editrec": toast("Lançamento previsto de uma recorrente. Para parar de repetir, vá em Ajustes."); break;
-    case "fkind": F.kind = v; F.error = ""; rerenderSheet(); break;
+    case "fkind": if ((catGroup(w, F.cat) === "inv") !== (v === "aporte")) F.cat = defaultCatFor(w, v); F.kind = v; F.error = ""; rerenderSheet(); break;
     case "fcat": F.cat = v; rerenderSheet(); break;
     case "fpaid": F.paidBy = v; rerenderSheet(); break;
     case "ffrom": F.from = v; rerenderSheet(); break;
@@ -79,7 +79,18 @@ document.addEventListener("click", async ev => {
       const net = balances(w)[el.dataset.id] || 0;
       if (Math.abs(net) >= .01) return toast(`Antes de remover, acerte o saldo de ${mName(w, el.dataset.id)} (${money(net)}).`, "warn");
       await membersPatch(ms => { const m = ms.find(x => x.id === el.dataset.id); if (m) m.archived = true; }); }); break;
-    case "addcat": { const i = $("#newCat"); const n = i.value.trim(); if (!n) break; i.blur(); await catsPatch(cs => cs.push({id: uid(), name: n, color: MEMBER_COLORS[cs.length % 12]})); break; }
+    case "addcat": { const g = el.dataset.g || "des", i = $("#newCat-" + g); const n = i.value.trim(); if (!n) break; i.blur(); await catsPatch(cs => cs.push({id: uid(), name: n, color: MEMBER_COLORS[cs.filter(c => !c.parent).length % 12], group: g, parent: null})); break; }
+    case "addsub": { const id = uid(); S.openCats.add(el.dataset.id); await catsPatch(cs => cs.push({id, name: "Nova subcategoria", parent: el.dataset.id})); setTimeout(() => { const i = document.querySelector(`[data-cname="${CSS.escape(id)}"]`); if (i){ i.focus(); i.select(); } }, 60); break; }
+    case "rmcat": {
+      const id = el.dataset.id, c = catRaw(w, id); if (!c) break;
+      if (c.archived){ await catsPatch(cs => { const x = cs.find(y => y.id === id); if (x) delete x.archived; }); toast("Categoria reativada."); break; }
+      const ids = catDescIds(w, id), used = S.expenses.some(e => ids.has(e.cat)) || S.recurring.some(r => ids.has(r.cat));
+      arm(el, "rmcat" + id, async () => {
+        if (used){ await catsPatch(cs => { const x = cs.find(y => y.id === id); if (x) x.archived = true; }); toast("Categoria arquivada: ela tem lançamentos, então continua nos relatórios."); }
+        else { await catsPatch(cs => { for (let i = cs.length - 1; i >= 0; i--) if (ids.has(cs[i].id)) cs.splice(i, 1); }); toast(ids.size > 1 ? `Categoria e ${ids.size - 1} subcategoria(s) removidas.` : "Categoria removida."); }
+      }); break; }
+    case "cattoggle": { const id = el.dataset.id; S.openCats.has(id) ? S.openCats.delete(id) : S.openCats.add(id); render(); break; }
+    case "catsheet": openSheet(catSheetHTML(el.dataset.id)); break;
     case "rmrec": arm(el, "rec" + el.dataset.id, async () => { if (await Store.del(`${wpath(w)}/recurring/${el.dataset.id}`)) toast("Recorrência encerrada."); }); break;
     case "export": await exportXlsx(); break;
     case "theme": lsSet("mam-theme", v); applyTheme(); render(); break;
@@ -128,6 +139,8 @@ document.addEventListener("change", async ev => {
   if (t.dataset.pcolor) return saveWallet({projects: projects(w).map(p => p.id === t.dataset.pcolor ? {...p, color: t.value} : {...p})});
   if (t.dataset.minc){ const n = t.value.trim() ? parseMoney(t.value) : 0; if (isNaN(n) || n < 0) return toast("Renda inválida. Use números, como 5.000,00.", "bad"); return membersPatch(ms => { const m = ms.find(x => x.id === t.dataset.minc); if (m) m.income = n; }); }
   if (t.id === "s-budgetpct"){ const n = parseMoney(t.value); return saveWallet({budgetTotalPct: n > 0 ? n : 0}); }
+  if (t.dataset.gpct){ const n = parseMoney(t.value); return saveWallet({groups: {...groupPcts(w), [t.dataset.gpct]: n >= 0 ? n : 0}}); }
+  if (t.dataset.cgroup) return catsPatch(cs => { const x = cs.find(y => y.id === t.dataset.cgroup); if (x) x.group = t.value; });
   if (t.dataset.cpct){ const n = parseMoney(t.value); const budgetsPct = {...(w.budgetsPct || {})}; if (n > 0) budgetsPct[t.dataset.cpct] = n; else delete budgetsPct[t.dataset.cpct]; return saveWallet({budgetsPct}); }
   if (t.dataset.cbud){ const n = parseMoney(t.value); const budgets = {...(w.budgets || {})}; if (n > 0) budgets[t.dataset.cbud] = n; else delete budgets[t.dataset.cbud]; return saveWallet({budgets}); }
 });

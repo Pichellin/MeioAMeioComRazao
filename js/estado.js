@@ -8,7 +8,7 @@ const S = {
   wid: lsGet("mam-wallet"), expenses: [], recurring: [], loadedExp: false,
   tab: "inicio", listMode: "lista", off: 0, selDay: null, search: "", filter: "",
   unit: ["dia", "semana", "mes", "ano"].includes(lsGet("mam-unit")) ? lsGet("mam-unit") : "mes",
-  unsubW: [], unsubE: [], charts: [], pendingRender: false, slowTimer: null
+  openCats: new Set(), unsubW: [], unsubE: [], charts: [], pendingRender: false, slowTimer: null
 };
 const wallets = () => [...S.shared, ...S.priv].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 const W = () => wallets().find(w => w.id === S.wid) || null;
@@ -17,7 +17,21 @@ const activeMembers = w => (w?.members || []).filter(m => !m.archived);
 const memberById = (w, id) => (w?.members || []).find(m => m.id === id);
 const mName = (w, id) => memberById(w, id)?.name || "Alguém";
 const cats = w => (w?.categories && w.categories.length) ? w.categories : DEFAULT_CATS;
-const catById = (w, id) => cats(w).find(c => c.id === id) || {id, name:"Outros", color:"#5d6b7a"};
+/* Categorias em árvore: cada item tem parent (null = raiz). Raiz guarda cor e grupo 50/30/20; filhas herdam. */
+const catRaw = (w, id) => cats(w).find(c => c.id === id);
+function catChain(w, id){ const out = []; let c = catRaw(w, id), guard = 0; while (c && guard++ < 10){ out.unshift(c); c = c.parent ? catRaw(w, c.parent) : null; } return out; }
+const catRoot = (w, id) => catChain(w, id)[0];
+function catById(w, id){
+  const ch = catChain(w, id); if (!ch.length) return {id, name: "Outros", color: "#5d6b7a", path: "Outros", group: "des"};
+  const c = ch[ch.length - 1], root = ch[0];
+  return {...c, color: root.color || "#5d6b7a", group: root.group || DEFAULT_GROUP[root.id] || "des", rootId: root.id, rootName: root.name, path: ch.map(x => x.name).join(" › "), depth: ch.length};
+}
+const catChildren = (w, pid) => cats(w).filter(c => (c.parent || null) === (pid || null));
+const catRoots = w => catChildren(w, null);
+const catGroup = (w, id) => catById(w, id).group;
+function catDescIds(w, id){ const out = new Set([id]); let grew = true; while (grew){ grew = false; for (const c of cats(w)) if (c.parent && out.has(c.parent) && !out.has(c.id)){ out.add(c.id); grew = true; } } return out; }
+const rootsOfGroup = (w, g) => catRoots(w).filter(c => !c.archived && (c.group || DEFAULT_GROUP[c.id] || "des") === g);
+const defaultCatFor = (w, kind) => (rootsOfGroup(w, kind === "aporte" ? "inv" : "nec")[0] || catRoots(w)[0] || {id: "outros"}).id;
 const projects = w => w?.projects || [];
 const activeProjects = w => projects(w).filter(p => !p.archived);
 const projById = (w, id) => projects(w).find(p => p.id === id);
@@ -85,6 +99,7 @@ const recDoc = (r, dt) => ({...expenseFromRec(r), date: dt, ...(r.bill ? {due: d
 /* Pendente = ainda não aconteceu: previsto, data futura ou conta não paga. Não entra em totais nem saldos. */
 const isPendingItem = e => !!(e.virtual || e.date > today() || (e.bill && !e.paid));
 const spends = () => S.expenses.filter(e => kindOf(e) === "expense");
+const aportes = () => S.expenses.filter(e => kindOf(e) === "aporte");
 const incomes = () => S.expenses.filter(e => kindOf(e) === "income");
 const counted = list => list.filter(e => !isPendingItem(e));
 function inPeriod(p, list){ return list.filter(e => e.date >= p.start && e.date <= p.end); }
@@ -103,7 +118,7 @@ function pendingVirtual(w, p){
 function balances(w){
   const net = {}; (w.members || []).forEach(m => net[m.id] = 0);
   for (const e of S.expenses){
-    if (isPendingItem(e) || kindOf(e) === "income") continue; const a = +e.amount || 0;
+    if (isPendingItem(e) || !["expense", "settle"].includes(kindOf(e))) continue; const a = +e.amount || 0;
     if (e.kind === "settle"){ if (e.from in net) net[e.from] += a; if (e.to in net) net[e.to] -= a; continue; }
     if (e.paidBy in net) net[e.paidBy] += a;
     for (const [mid, p] of Object.entries(e.shares || {})) if (mid in net) net[mid] -= a * p / 100;
@@ -162,6 +177,7 @@ function afterWallets(){
   const ws = wallets();
   if (ws.length && !ws.some(w => w.id === S.wid)) S.wid = ws[0].id;
   if (S.wid !== subscribedWid) subscribeWallet();
+  upgradeWallet(W());
   render();
 }
 function subscribeWallet(){
@@ -192,5 +208,36 @@ async function materialize(){
 /* Renda mensal informada por pessoa (member.income). Metas = % da renda; modo "valor" mantém os limites em R$ das versões anteriores. */
 const rendaTotal = w => activeMembers(w).reduce((s, m) => s + (+m.income || 0), 0);
 const budgetMode = w => w.budgetMode || ((+w.budgetTotal || Object.keys(w.budgets || {}).length) ? "valor" : "percent");
-function limTotal(w){ return budgetMode(w) === "percent" ? rendaTotal(w) * (+w.budgetTotalPct || 0) / 100 : (+w.budgetTotal || 0); }
 function limCat(w, id){ return budgetMode(w) === "percent" ? rendaTotal(w) * (+(w.budgetsPct || {})[id] || 0) / 100 : (+(w.budgets || {})[id] || 0); }
+
+/* ================= V06: grupos 50/30/20 ================= */
+const groupPcts = w => ({nec: 50, des: 30, inv: 20, ...(w.groups || {})});
+const limGroup = (w, g) => rendaTotal(w) * (+groupPcts(w)[g] || 0) / 100;
+/* Limite total de gastos: % definido na V05, senão Necessidades + Desejos */
+function limTotal(w){
+  if (budgetMode(w) === "valor") return +w.budgetTotal || 0;
+  const g = groupPcts(w), pct = +w.budgetTotalPct || ((+g.nec || 0) + (+g.des || 0));
+  return rendaTotal(w) * pct / 100;
+}
+/* Soma de uma categoria inclui todas as subcategorias */
+const inCat = (w, list, id) => { const ids = catDescIds(w, id); return list.filter(e => ids.has(e.cat)); };
+const inGroup = (w, list, g) => list.filter(e => catGroup(w, e.cat) === g);
+/* Migração (só acrescenta): marca o grupo das categorias raiz, cria subcategorias sugeridas onde não há nenhuma
+   e as categorias de Reserva/Investimento. Lançamentos antigos continuam apontando para os mesmos ids. */
+function catsUpgradePatch(w){
+  if ((+w.catVersion || 0) >= 6) return null;
+  const list = (w.categories && w.categories.length ? w.categories : DEFAULT_CATS).map(c => ({...c}));
+  list.forEach(c => { if (!c.parent){ c.parent = null; if (!c.group) c.group = DEFAULT_GROUP[c.id] || "des"; } });
+  const has = id => list.some(c => c.id === id);
+  for (const node of DEFAULT_TREE){
+    if (!has(node.id) && node.group !== "inv") continue;            // categorias padrão que o usuário removeu não voltam
+    if (!has(node.id)) list.push({id: node.id, name: node.name, color: node.color, group: node.group, parent: null});
+    if (node.children && !list.some(c => c.parent === node.id)) for (const c of flattenTree(node.children, node.id)) if (!has(c.id)) list.push(c);
+  }
+  return {categories: list, catVersion: 6, groups: {...groupPcts(w)}};
+}
+const upgraded = new Set();
+async function upgradeWallet(w){
+  if (!w || !Store.canWrite || upgraded.has(w.id)) return; upgraded.add(w.id);
+  const patch = catsUpgradePatch(w); if (patch) await Store.upd(wpath(w), patch);
+}
