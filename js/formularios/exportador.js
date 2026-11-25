@@ -16,7 +16,7 @@ class ExportadorExcel {
     if (t === "aporte") return {...base, "Tipo": "Aporte", "Item - Produto": e.desc || k.name, "Categoria": k.rootName, "Subcategoria": sub, "Grupo": Config.grupo("inv").name, "Pago/recebido por": c.nomeDe(e.paidBy)};
     if (t === "income"){ const r = Config.catReceita(e.cat); return {...base, "Tipo": "Receita", "Item - Produto": e.desc || r.name, "Categoria": r.name, "Pago/recebido por": c.nomeDe(e.receivedBy)}; }
     const o = {...base, "Tipo": Financas.pendente(e) ? "Despesa (pendente)" : "Despesa", "Item - Produto": e.desc || k.name, "Categoria": k.rootName, "Subcategoria": sub, "Grupo": Config.grupo(k.group).name,
-      "Pago/recebido por": c.nomeDe(e.paidBy), "Divisão": {equal: "Igual", ratio: "Por razão", custom: "Personalizada", solo: "Individual"}[e.splitMode] || ""};
+      "Pago/recebido por": c.nomeDe(e.paidBy), "Divisão": Config.DIVISOES[e.splitMode] || ""};
     c.membros().forEach(m => o[`Parte ${m.name}`] = U.r2((+e.amount || 0) * ((e.shares || {})[m.id] || 0) / 100));
     return o;
   }

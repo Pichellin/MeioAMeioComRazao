@@ -18,7 +18,7 @@ class TelaAjustes extends Tela {
   }
   secPessoas(c){
     const ms = c.ativos(), rs = c.partesRazao(), multi = ms.length > 1, ro = this.ro;
-    let corpo = multi ? `<div class="sub">O peso define a divisão "por razão". Ex.: pesos 60 e 40, ou o salário de cada um.</div>` : "";
+    let corpo = multi ? `<div class="sub">${c.razaoPelaRenda ? `A divisão <b>com Razão %</b> é proporcional à renda de cada pessoa (informada em Renda e mês financeiro): ${U.esc(c.rotuloRazao)}.` : `A divisão <b>com Razão %</b> usa a renda de cada pessoa. Enquanto alguém não informar a renda, valem os pesos abaixo (ex.: 60 e 40).`}</div>` : "";
     corpo += ms.map(m => `<div class="member-row">
       <input type="color" value="${U.esc(m.color)}" data-mcolor="${U.esc(m.id)}" ${ro} aria-label="Cor de ${U.esc(m.name)}">
       ${Campo.texto({valor: m.name, max: 24, attrs: `data-mname="${U.esc(m.id)}" aria-label="Nome"`, desativado: !this.pode})}
@@ -26,7 +26,7 @@ class TelaAjustes extends Tela {
       ${multi && this.pode ? Botao.html({texto: "✕", acao: "rmmember", tom: "danger", tam: "sm", dados: {id: m.id}, aria: `Remover ${m.name}`}) : "<span></span>"}</div>`).join("");
     if (c.tipo !== "individual" && this.pode && ms.length < 12) corpo += `<div class="row">${Campo.texto({id: "newMember", placeholder: `Ex.: ${U.pnum(ms.length + 1)}`, max: 24})}${Botao.html({texto: "Adicionar", acao: "addmember"})}</div>`;
     if (multi){
-      corpo += Campo.rotulo("Divisão padrão de novos gastos", Seg.html({acao: "defsplit", opcoes: [["equal", "Igual"], ["ratio", `Por razão (${U.esc(c.rotuloRazao)})`]], valor: c.d.defaultSplit === "ratio" ? "ratio" : "equal", desativado: !this.pode}));
+      corpo += Campo.rotulo("Divisão padrão de novos gastos", Seg.html({acao: "defsplit", opcoes: [["equal", Config.DIVISOES.equal], ["ratio", `${Config.DIVISOES.ratio} (${U.esc(c.rotuloRazao)})`]], valor: c.d.defaultSplit === "ratio" ? "ratio" : "equal", desativado: !this.pode}));
       corpo += Campo.select({rotulo: "Neste aparelho, eu sou", id: "s-me", opcoes: ms.map(m => [m.id, m.name]), valor: c.meuId()});
     }
     return Card.html({titulo: c.tipo === "individual" ? "Titular" : "Pessoas e razão de divisão", direita: multi ? Pill.html(`razão ${U.esc(c.rotuloRazao)}`) : "", corpo});

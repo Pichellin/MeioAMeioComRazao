@@ -45,7 +45,7 @@ Tipo escolhido na tela (use se a frase não disser outro): ${tipoAtual}
 Frase do usuário: """${texto.slice(0, 200)}"""
 
 Responda só com um objeto JSON com estas chaves (use null quando a frase não disser):
-{"kind":"expense"|"income"|"aporte"|"settle" (aporte = dinheiro guardado/investido),"amount":número (valor em reais; se for parcelado, o valor como dito),"desc":nome curto do item/produto em português sem valor nem nomes,"note":descritivo opcional com detalhes que a frase trouxer (loja, motivo) ou null,"cat":id da categoria MAIS ESPECÍFICA que couber (despesa, aporte ou receita conforme kind),"date":"AAAA-MM-DD","paidBy":id da pessoa que pagou (ou recebeu, se receita; "eu"/"paguei" = ${JSON.stringify(eu)}),"split":"equal"|"ratio"|"custom"|null,"custom":{id_pessoa: percentual}|null,"pay":id|null,"installments":inteiro|null,"amountIsInstallment":true se o valor dito é o de cada parcela,"project":id|null,"bill":true se for conta a pagar ainda não paga (ex.: "vence dia 10"),"from":id (acerto: quem pagou),"to":id (acerto: quem recebeu)}
+{"kind":"expense"|"income"|"aporte"|"settle" (aporte = dinheiro guardado/investido),"amount":número (valor em reais; se for parcelado, o valor como dito),"desc":nome curto do item/produto em português sem valor nem nomes,"note":descritivo opcional com detalhes que a frase trouxer (loja, motivo) ou null,"cat":id da categoria MAIS ESPECÍFICA que couber (despesa, aporte ou receita conforme kind),"date":"AAAA-MM-DD","paidBy":id da pessoa que pagou (ou recebeu, se receita; "eu"/"paguei" = ${JSON.stringify(eu)}),"split":"equal" (meio a meio)|"ratio" (com razão, proporcional à renda)|"custom"|null,"custom":{id_pessoa: percentual}|null,"pay":id|null,"installments":inteiro|null,"amountIsInstallment":true se o valor dito é o de cada parcela,"project":id|null,"bill":true se for conta a pagar ainda não paga (ex.: "vence dia 10"),"from":id (acerto: quem pagou),"to":id (acerto: quem recebeu)}
 Exemplo: {"kind":"expense","amount":230,"desc":"Mercado","note":null,"cat":"mercado","date":"${t}","paidBy":"...","split":"ratio","custom":null,"pay":"pix","installments":null,"amountIsInstallment":false,"project":null,"bill":false,"from":null,"to":null}`;
   }
 
@@ -59,6 +59,7 @@ Exemplo: {"kind":"expense","amount":230,"desc":"Mercado","note":null,"cat":"merc
       if (partes.length === ms.length){ const tot = partes.reduce((a, b) => a + b, 0); r.split = partes.map(x => Math.round(x)).join(":") === c.rotuloRazao ? "ratio" : "custom"; r.custom = Object.fromEntries(ms.map((x, i) => [x.id, partes[i] / tot * 100])); }
     }
     if (/meio a meio|metade|dividido igual|\bigual\b/.test(s)) r.split = "equal";
+    if (/com razao|proporcional|pela renda/.test(s)) r.split = "ratio";
     if ((m = tira(/\b(anteontem|ontem|hoje|amanha)\b/))) r.date = U.addDays(U.today(), {anteontem: -2, ontem: -1, hoje: 0, amanha: 1}[m[1]]);
     else if ((m = tira(/\b(?:dia\s+)?(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/))){ const y = m[3] ? (m[3].length === 2 ? "20" + m[3] : m[3]) : U.today().slice(0, 4); r.date = `${y}-${U.pad(m[2])}-${U.pad(m[1])}`; }
     else if ((m = tira(/\b(?:vence|vencimento|venc)\s*(?:dia|em|no dia)?\s*(\d{1,2})\b/))){ const t = U.pd(U.today()); let d = new Date(t.getFullYear(), t.getMonth(), +m[1]); if (U.ds(d) < U.today()) d = new Date(t.getFullYear(), t.getMonth() + 1, +m[1]); r.date = U.ds(d); r.bill = true; }
@@ -79,7 +80,7 @@ Exemplo: {"kind":"expense","amount":230,"desc":"Mercado","note":null,"cat":"merc
     const tipo = r.kind || tipoAtual;
     if (tipo !== "income"){ const cat = this.melhorCategoria(texto, tipo === "aporte" ? ["inv"] : ["nec", "des"]); if (cat) r.cat = cat; }
     const pj = c.projetosAtivos().find(p => U.norm(texto).includes(U.norm(p.name))); if (pj) r.project = pj.id;
-    const ruido = ["pix", "débito", "debito", "crédito", "credito", "cartão", "cartao", "dinheiro", "boleto", "pagou", "paguei", "recebeu", "recebi", "no", "na", "em", "de", "por", "pelo", "pela", "hoje", "ontem", "anteontem", "amanhã", "amanha", "meio a meio", "vence", "dia", "cada", "parcela", "eu", "x", "vezes", "o", "a", ...ms.map(x => x.name)];
+    const ruido = ["pix", "débito", "debito", "crédito", "credito", "cartão", "cartao", "dinheiro", "boleto", "pagou", "paguei", "recebeu", "recebi", "no", "na", "em", "de", "por", "pelo", "pela", "hoje", "ontem", "anteontem", "amanhã", "amanha", "meio a meio", "com razão", "com razao", "proporcional", "vence", "dia", "cada", "parcela", "eu", "x", "vezes", "o", "a", ...ms.map(x => x.name)];
     r.desc = U.cap(String(texto).replace(/(r\$\s*)?\d[\d.,]*\s*(x|vezes|reais)?/gi, " ").replace(new RegExp(`(?<![\\p{L}\\d])(${ruido.join("|")})(?![\\p{L}\\d])`, "giu"), " ").replace(/[:/]+/g, " ").replace(/\s+/g, " ").trim()).slice(0, 40);
     return r;
   }

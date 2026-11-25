@@ -98,7 +98,8 @@ class FormLancamento {
     h += this.htmlProjeto();
     if (c.multi){
       h += this.pessoas("Pago por", "fpaid", this.paidBy)
-        + Campo.rotulo("Divisão", Seg.html({acao: "fsplit", opcoes: [["equal", "Igual"], ["ratio", `Razão ${U.esc(c.rotuloRazao)}`], ["custom", "Personalizada"]], valor: this.splitMode}))
+        + Campo.rotulo("Divisão", Seg.html({acao: "fsplit", opcoes: [["equal", Config.DIVISOES.equal], ["ratio", Config.DIVISOES.ratio], ["custom", Config.DIVISOES.custom]], valor: this.splitMode}))
+        + (this.splitMode === "ratio" ? `<div class="hint">${c.razaoPelaRenda ? `Proporcional à renda: ${c.ativos().map(m => `${U.esc(m.name)} ${Math.round(c.partesRazao()[m.id])}%`).join(" · ")}` : `Informe a renda de cada pessoa em Ajustes para dividir pela renda. Por enquanto usa os pesos (${U.esc(c.rotuloRazao)}).`}</div>` : "")
         + this.htmlDivisao(amt);
     }
     return h;
@@ -123,7 +124,7 @@ class FormLancamento {
       return `<div class="list">${ms.map(m => `<div class="row" style="padding:4px 0">${Ponto.html(m.color)}<span class="grow">${U.esc(m.name)}</span>
         <input class="inp num" style="width:84px;padding:6px 8px" inputmode="decimal" data-fcustom="${U.esc(m.id)}" value="${U.esc(this.custom[m.id] ?? "")}" placeholder="0" aria-label="% de ${U.esc(m.name)}"><span class="sub">%</span>
         <span class="sub num" style="width:86px;text-align:right" data-prev="${U.esc(m.id)}">${base > 0 ? U.money(base * (sh[m.id] || 0) / 100) : ""}</span></div>`).join("")}</div>
-        <div class="sub" id="f-sum">Soma: <b class="${Math.abs(soma - 100) < .01 ? "" : "err"}">${String(U.r2(soma)).replace(".", ",")}%</b> (precisa dar 100%)</div>`;
+        <div class="sub" id="f-sum">${ms.length === 2 ? "Mude um percentual e o outro se ajusta sozinho. " : ""}Soma: <b class="${Math.abs(soma - 100) < .01 ? "" : "err"}">${String(U.r2(soma)).replace(".", ",")}%</b> (precisa dar 100%)</div>`;
     }
     return `<div class="sub num" id="f-preview">${base > 0 ? `${this.inst > 1 ? "Por parcela: " : ""}${ms.map(m => `${U.esc(m.name)} ${U.money(base * (sh[m.id] || 0) / 100)}`).join(" · ")}` : ""}</div>`;
   }
@@ -272,7 +273,27 @@ class FormLancamento {
     else if (t.id === "f-date") this.date = t.value;
     else if (t.id === "f-phrase") this.phrase = t.value;
     else if (t.id === "f-newproj") this.newProj = t.value;
-    else if (t.dataset.fcustom){ this.custom[t.dataset.fcustom] = t.value; this.atualizarPrevias(this.app.janela.el); }
+    else if (t.dataset.fcustom) this.ajustarPersonalizado(t);
+  }
+  /** (V10) Personalizado: com duas pessoas, mudar uma ajusta a outra para fechar 100%.
+      Com três ou mais, o campo nunca deixa a soma passar de 100%. */
+  ajustarPersonalizado(t){
+    const ms = this.c.ativos(), id = t.dataset.fcustom, txt = String(t.value).trim();
+    const num = s => { const n = parseFloat(String(s ?? "").replace(",", ".")); return isFinite(n) ? n : 0; };
+    const fmt = n => String(U.r2(n)).replace(".", ",");
+    if (txt === "" || /[.,]$/.test(txt)){ this.custom[id] = txt; }   // deixa terminar de digitar "60," ou apagar
+    else {
+      const outros = ms.filter(m => m.id !== id).reduce((s, m) => s + num(this.custom[m.id]), 0);
+      let v = Math.min(100, Math.max(0, num(txt)));
+      if (ms.length > 2) v = Math.min(v, 100 - outros);
+      this.custom[id] = fmt(v); if (fmt(v) !== txt) t.value = fmt(v);
+    }
+    if (ms.length === 2){
+      const outro = ms.find(m => m.id !== id), resto = fmt(100 - Math.min(100, Math.max(0, num(this.custom[id]))));
+      this.custom[outro.id] = resto;
+      const campo = this.app.janela.el.querySelector(`[data-fcustom="${CSS.escape(outro.id)}"]`); if (campo) campo.value = resto;
+    }
+    this.atualizarPrevias(this.app.janela.el);
   }
   /** Mudanças em selects e caixas de marcar */
   mudou(t){

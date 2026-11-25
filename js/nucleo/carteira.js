@@ -23,7 +23,12 @@ class Carteira {
   get multi(){ return this.ativos().length > 1 && this.tipo !== "individual"; }
   /** "Neste aparelho, eu sou" (guardado só neste navegador) */
   meuId(){ const m = U.lsGet(`mam-me-${this.id}`); return this.ativos().some(x => x.id === m) ? m : this.ativos()[0]?.id; }
-  partesRazao(){ const a = this.ativos(), tot = a.reduce((s, m) => s + (+m.weight || 1), 0); return Object.fromEntries(a.map(m => [m.id, (+m.weight || 1) / tot * 100])); }
+  /** (V10) "com Razão %": proporcional à renda de cada pessoa. Se alguém ainda não informou a renda, usa os pesos de Ajustes. */
+  get razaoPelaRenda(){ const a = this.ativos(); return a.length > 0 && a.every(m => +m.income > 0); }
+  partesRazao(){
+    const a = this.ativos(), base = m => this.razaoPelaRenda ? +m.income : (+m.weight || 1), tot = a.reduce((s, m) => s + base(m), 0);
+    return Object.fromEntries(a.map(m => [m.id, base(m) / tot * 100]));
+  }
   partesIguais(){ const a = this.ativos(); return Object.fromEntries(a.map(m => [m.id, 100 / a.length])); }
   get rotuloRazao(){ const r = this.partesRazao(); return this.ativos().map(m => Math.round(r[m.id])).join(":"); }
 
