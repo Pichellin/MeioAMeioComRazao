@@ -36,7 +36,7 @@ function period(w, off, unit){
     return {start: ds(s), end: ds(s), label, unit, short: `${pad(s.getDate())}/${pad(s.getMonth() + 1)}`};
   }
   if (unit === "semana"){
-    const dow = (t.getDay() + 6) % 7;
+    const dow = t.getDay(); // semana de domingo a sábado
     const s = new Date(t.getFullYear(), t.getMonth(), t.getDate() - dow + off * 7), e = new Date(s.getFullYear(), s.getMonth(), s.getDate() + 6);
     const f = d => d.toLocaleDateString("pt-BR", {day:"2-digit", month:"short"}).replace(".", "");
     return {start: ds(s), end: ds(e), label: `${f(s)} – ${f(e)}`, unit, short: `${pad(s.getDate())}/${pad(s.getMonth() + 1)}`};
@@ -187,3 +187,10 @@ async function materialize(){
     }
   } finally { materializing = false; }
 }
+
+/* ================= V05: renda e metas ================= */
+/* Renda mensal informada por pessoa (member.income). Metas = % da renda; modo "valor" mantém os limites em R$ das versões anteriores. */
+const rendaTotal = w => activeMembers(w).reduce((s, m) => s + (+m.income || 0), 0);
+const budgetMode = w => w.budgetMode || ((+w.budgetTotal || Object.keys(w.budgets || {}).length) ? "valor" : "percent");
+function limTotal(w){ return budgetMode(w) === "percent" ? rendaTotal(w) * (+w.budgetTotalPct || 0) / 100 : (+w.budgetTotal || 0); }
+function limCat(w, id){ return budgetMode(w) === "percent" ? rendaTotal(w) * (+(w.budgetsPct || {})[id] || 0) / 100 : (+(w.budgets || {})[id] || 0); }

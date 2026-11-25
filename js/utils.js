@@ -22,7 +22,7 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch(e) {} };
 const dayLabel = s => { const t = pd(s).toLocaleDateString("pt-BR", {weekday:"short", day:"2-digit", month:"short"}); return t.charAt(0).toUpperCase() + t.slice(1); };
 const shortDate = s => pd(s).toLocaleDateString("pt-BR", {day:"2-digit", month:"short"});
 
-const MEMBER_COLORS = ["#0e7c66","#d0633f","#4467d6","#9b4fd0","#c9932b","#2f9fc4","#6e8a2e","#cf4a86","#5d6b7a","#a35a2a","#3d8f8f","#7a5cc4"];
+const MEMBER_COLORS = ["#1f63d6","#d0633f","#0e7c66","#9b4fd0","#c9932b","#2f9fc4","#6e8a2e","#cf4a86","#5d6b7a","#a35a2a","#3d8f8f","#7a5cc4"];
 const DEFAULT_CATS = [
   ["mercado","Mercado","#2f9e6e"],["moradia","Moradia","#4467d6"],["contas","Contas da casa","#2f9fc4"],
   ["transporte","Transporte","#c9932b"],["restaurantes","Restaurantes","#d0633f"],["lazer","Lazer","#9b4fd0"],
@@ -43,3 +43,10 @@ const INCOME_CATS = [["salario","Salário","#2f855a"],["extra","Renda extra","#3
 const incCatById = id => INCOME_CATS.find(c => c.id === id) || INCOME_CATS[3];
 const UNIT_LABEL = {dia:"Dia", semana:"Semana", mes:"Mês", ano:"Ano"};
 const TREND_N = {dia:14, semana:8, mes:6, ano:5};
+
+/* ================= V05 ================= */
+function greeting(){ const h = new Date().getHours(); return h < 5 ? "Boa madrugada" : h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"; }
+const compact = v => v >= 1000 ? `R$ ${(v / 1000).toFixed(1).replace(".", ",").replace(",0", "")}mil` : `R$ ${Math.round(v)}`;
+/* Valor para célula de calendário: "R$ 1,4mil" em telas largas, "1,4mil" em celular */
+const cellVal = v => `<span class="vf">${compact(v)}</span><span class="vs">${compact(v).replace("R$ ", "")}</span>`;
+const pnum = i => `Pessoa ${pad(i)}`;

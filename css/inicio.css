@@ -1,13 +1,13 @@
 /* Meio a Meio com Razão — css/inicio.css
    Tela inicial (apresentação). No futuro vira a tela de login.
-   Visual de propósito sempre escuro (não segue o tema): verde-petróleo profundo, linhas de livro-razão, marca 60:40. */
+   Visual de propósito sempre escuro (não segue o tema): azul-marinho profundo, linhas de livro-razão, marca 60:40. */
 .splash{
-  --sp-bg:#06140f; --sp-bg2:#0b2a22; --sp-ink:#eaf4f0; --sp-muted:#8fb3a7; --sp-line:rgba(160,220,200,.10);
-  --sp-mint:#3cc4a3; --sp-mint-2:#9be7d2; --sp-gold:#d9b46a; --sp-field:rgba(255,255,255,.04); --sp-field-line:rgba(200,240,225,.16);
+  --sp-bg:#050b17; --sp-bg2:#0b1d3a; --sp-ink:#eaf1fb; --sp-muted:#93a8c8; --sp-line:rgba(160,195,250,.10);
+  --sp-mint:#4a8cf7; --sp-mint-2:#a9c8ff; --sp-gold:#d9b46a; --sp-field:rgba(255,255,255,.04); --sp-field-line:rgba(200,220,250,.16);
   position:fixed; inset:0; z-index:100; color:var(--sp-ink); color-scheme:dark;
   background:
-    radial-gradient(120% 80% at 50% -10%, #134a3c 0%, transparent 60%),
-    radial-gradient(90% 60% at 100% 110%, #0e3a2f 0%, transparent 55%),
+    radial-gradient(120% 80% at 50% -10%, #17407e 0%, transparent 60%),
+    radial-gradient(90% 60% at 100% 110%, #0f2d5c 0%, transparent 55%),
     linear-gradient(180deg, var(--sp-bg2), var(--sp-bg));
   display:flex; align-items:center; justify-content:center; padding:24px 16px; overflow:auto;
 }
@@ -22,10 +22,10 @@
 .splash-inner{position:relative; width:100%; max-width:380px; display:flex; flex-direction:column; align-items:center; gap:28px}
 
 .sp-brand{display:flex; flex-direction:column; align-items:center; gap:14px; text-align:center}
-.sp-mark{width:76px; height:76px; filter:drop-shadow(0 10px 24px rgba(60,196,163,.28))}
+.sp-mark{width:76px; height:76px; filter:drop-shadow(0 10px 24px rgba(74,140,247,.35))}
 .sp-word{display:flex; flex-direction:column; align-items:center; line-height:1}
 .sp-title{font-family:"Sora", "Segoe UI", system-ui, sans-serif; font-weight:700; font-size:46px; letter-spacing:-.035em; margin:0;
-  background:linear-gradient(180deg, #ffffff 0%, #cfe9e0 100%); -webkit-background-clip:text; background-clip:text; color:transparent}
+  background:linear-gradient(180deg, #ffffff 0%, #cddcf5 100%); -webkit-background-clip:text; background-clip:text; color:transparent}
 .sp-sub{font-family:"Instrument Serif", Georgia, "Times New Roman", serif; font-style:italic; font-weight:400; font-size:38px; color:var(--sp-mint-2); margin-top:-2px; letter-spacing:.005em}
 .sp-sub b{font-weight:400; color:var(--sp-gold)}
 .sp-rule{display:flex; align-items:center; gap:10px; width:220px; color:var(--sp-muted); font:600 11px/1 "IBM Plex Sans", system-ui, sans-serif; letter-spacing:.22em}
@@ -45,12 +45,12 @@
 .sp-input input:disabled{opacity:.55; cursor:not-allowed}
 .sp-input input::placeholder{color:var(--sp-muted)}
 .sp-enter{margin-top:6px; width:100%; padding:14px; border:0; border-radius:12px; cursor:pointer;
-  background:linear-gradient(180deg, #4fd6b4, var(--sp-mint)); color:#04201a;
-  font:700 15px/1 "Sora", system-ui, sans-serif; letter-spacing:.14em; box-shadow:0 8px 22px rgba(60,196,163,.35)}
+  background:linear-gradient(180deg, #6aa2ff, var(--sp-mint)); color:#ffffff;
+  font:700 15px/1 "Sora", system-ui, sans-serif; letter-spacing:.14em; box-shadow:0 8px 22px rgba(74,140,247,.4)}
 .sp-enter:hover{filter:brightness(1.06)}
 .sp-enter:focus-visible{outline:2px solid #fff; outline-offset:3px}
 .sp-note{margin:0; text-align:center; color:var(--sp-muted); font:400 12px/1.5 "IBM Plex Sans", system-ui, sans-serif}
-.sp-foot{color:rgba(143,179,167,.6); font:500 11px/1 "IBM Plex Sans", system-ui, sans-serif; letter-spacing:.06em}
+.sp-foot{color:rgba(147,168,200,.6); font:500 11px/1 "IBM Plex Sans", system-ui, sans-serif; letter-spacing:.06em}
 
 body.splash-on{overflow:hidden}
 @media (prefers-reduced-motion:no-preference){

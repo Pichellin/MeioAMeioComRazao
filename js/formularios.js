@@ -4,13 +4,13 @@
 "use strict";
 
 /* ================= folhas (modais) ================= */
-function openSheet(html){ $("#sheet").innerHTML = html; $("#scrim").hidden = false; const f = $("#sheet").querySelector("[autofocus]"); if (f) setTimeout(() => f.focus(), 30); }
-function closeSheet(){ $("#scrim").hidden = true; $("#sheet").innerHTML = ""; F = null; NW = null; if (S.pendingRender) render(); }
+function openSheet(html){ $("#sheet").className = "sheet" + (F && html.includes('id="f-amount"') ? " k-" + F.kind : ""); $("#sheet").innerHTML = html; $("#scrim").hidden = false; const f = $("#sheet").querySelector("[autofocus]"); if (f) setTimeout(() => f.focus(), 30); }
+function closeSheet(){ $("#scrim").hidden = true; $("#sheet").innerHTML = ""; $("#sheet").className = "sheet"; F = null; NW = null; if (S.pendingRender) render(); }
 
 let F = null; // formulário em edição
 function newForm(kind, extra){
   const w = W(), me = meId(w);
-  return Object.assign({kind, id: null, amount: "", desc: "", cat: cats(w)[0].id, incCat: "salario", date: today(), paidBy: me,
+  return Object.assign({kind, id: null, amount: "", desc: "", note: "", cat: cats(w)[0].id, incCat: "salario", date: today(), paidBy: me,
     splitMode: isMulti(w) ? (w.defaultSplit === "ratio" ? "ratio" : "equal") : "solo", custom: {}, freq: "none",
     pay: lsGet("mam-pay") || "", project: "", inst: 1, instMode: "total", bill: false, paid: false, newProj: null,
     phrase: "", phraseStatus: "", phraseBusy: false,
@@ -35,11 +35,12 @@ function expenseSheetHTML(){
   const amt = parseMoney(F.amount), editing = !!F.id, k = F.kind;
   let h = `<div class="sheet-head"><h2>${editing ? "Editar lançamento" : "Novo lançamento"}</h2><button class="icon-btn" data-act="close" aria-label="Fechar">✕</button></div>`;
   if (!editing){
-    h += `<div class="phrase"><label class="f" for="f-phrase">Escreva do seu jeito e toque em Preencher</label>
-      <div class="row"><input class="inp" id="f-phrase" value="${esc(F.phrase)}" placeholder="${multi ? "Ex.: mercado 230 pix Ana pagou 60:40" : "Ex.: tv 2500 em 10x no crédito"}" maxlength="200">
+    h += `<div class="seg"><button class="${k === "expense" ? "on" : ""}" data-act="fkind" data-v="expense">Despesa</button><button class="${k === "income" ? "on" : ""}" data-act="fkind" data-v="income">Receita</button>${multi ? `<button class="${k === "settle" ? "on" : ""}" data-act="fkind" data-v="settle">Acerto</button>` : ""}</div>`;
+    const ph = k === "income" ? "Ex.: salário 5.000 Pessoa 01 dia 5" : k === "settle" ? "Ex.: acerto 150 Pessoa 02 pagou Pessoa 01" : multi ? "Ex.: mercado 230 pix Pessoa 02 pagou 60:40" : "Ex.: tv 2.500 em 10x no crédito";
+    h += `<div class="phrase"><label class="f" for="f-phrase">Descreva ${k === "income" ? "a receita" : k === "settle" ? "o acerto" : "a despesa"} do seu jeito e toque em Preencher</label>
+      <div class="row"><input class="inp" id="f-phrase" value="${esc(F.phrase)}" placeholder="${ph}" maxlength="200">
       <button class="btn" data-act="phrase" ${F.phraseBusy ? "disabled" : ""}>${F.phraseBusy ? "Lendo…" : SAMPLE_READY ? "Preencher com IA" : "Preencher"}</button></div>
       ${F.phraseStatus ? `<div class="hint">${esc(F.phraseStatus)}</div>` : ""}</div>`;
-    h += `<div class="seg"><button class="${k === "expense" ? "on" : ""}" data-act="fkind" data-v="expense">Despesa</button><button class="${k === "income" ? "on" : ""}" data-act="fkind" data-v="income">Receita</button>${multi ? `<button class="${k === "settle" ? "on" : ""}" data-act="fkind" data-v="settle">Acerto</button>` : ""}</div>`;
   }
   if (F.installment) h += `<div class="pill muted" style="align-self:flex-start">Parcela ${F.installment.n} de ${F.installment.of}</div>`;
   h += `<input class="inp amount num" id="f-amount" inputmode="decimal" placeholder="R$ 0,00" value="${esc(F.amount)}" ${editing ? "" : "autofocus"} aria-label="Valor">`;
@@ -47,14 +48,16 @@ function expenseSheetHTML(){
     h += `<label class="f">Quem pagou${chipsHTML("ffrom", ms, F.from)}</label><label class="f">Para quem${chipsHTML("fto", ms, F.to)}</label>
       <div class="grid2"><label class="f">Data<input class="inp" type="date" id="f-date" value="${esc(F.date)}"></label><label class="f">Observação<input class="inp" id="f-desc" value="${esc(F.desc)}" placeholder="Pix, dinheiro…" maxlength="60"></label></div>`;
   } else if (k === "income"){
-    h += `<label class="f">Descrição<input class="inp" id="f-desc" value="${esc(F.desc)}" placeholder="Ex.: Salário novembro" maxlength="60"></label>
+    h += `<label class="f">Item - Produto<input class="inp" id="f-desc" value="${esc(F.desc)}" placeholder="Ex.: Salário, Freela, Reembolso" maxlength="60"></label>
+      <label class="f">Descritivo<textarea class="inp" id="f-note" rows="2" maxlength="300" placeholder="${k === "income" ? "Ex.: Salário de novembro, já com descontos" : "Ex.: Compra do mês no atacado, dividida com Pessoa 02"}">${esc(F.note)}</textarea></label>
       <label class="f">Tipo de receita${chipsHTML("fincat", INCOME_CATS, F.incCat)}</label>
       <div class="grid2"><label class="f">Data<input class="inp" type="date" id="f-date" value="${esc(F.date)}"></label>
       ${!editing ? `<label class="f">Repetir<select class="inp" id="f-freq">${Object.entries(FREQ_LABEL).map(([kk, v]) => `<option value="${kk}" ${F.freq === kk ? "selected" : ""}>${v}</option>`).join("")}</select></label>` : "<span></span>"}</div>
       ${multi ? `<label class="f">Recebido por${chipsHTML("fpaid", ms, F.paidBy)}</label>` : ""}`;
   } else {
     const canInst = !editing && F.freq === "none" && !F.bill;
-    h += `<label class="f">Descrição<input class="inp" id="f-desc" value="${esc(F.desc)}" placeholder="Ex.: Feira do sábado" maxlength="60"></label>
+    h += `<label class="f">Item - Produto<input class="inp" id="f-desc" value="${esc(F.desc)}" placeholder="Ex.: Arroz 5 kg, Conta de luz" maxlength="60"></label>
+      <label class="f">Descritivo<textarea class="inp" id="f-note" rows="2" maxlength="300" placeholder="${k === "income" ? "Ex.: Salário de novembro, já com descontos" : "Ex.: Compra do mês no atacado, dividida com Pessoa 02"}">${esc(F.note)}</textarea></label>
       <label class="f">Categoria${chipsHTML("fcat", cats(w), F.cat)}</label>
       <div class="grid2"><label class="f">${F.bill && !F.paid ? "Vencimento" : canInst && F.inst > 1 ? "1ª parcela em" : "Data"}<input class="inp" type="date" id="f-date" value="${esc(F.date)}"></label>
       ${!editing ? `<label class="f">Repetir<select class="inp" id="f-freq" ${F.inst > 1 ? "disabled" : ""}>${Object.entries(FREQ_LABEL).map(([kk, v]) => `<option value="${kk}" ${F.freq === kk ? "selected" : ""}>${v}</option>`).join("")}</select></label>` : "<span></span>"}</div>
@@ -95,7 +98,7 @@ function expenseSheetHTML(){
   h += `<div class="row" style="justify-content:space-between;flex-wrap:wrap">${editing ? `<div class="row" style="flex-wrap:wrap"><button class="btn danger" data-act="fdelete">${F.installment ? "Excluir esta parcela" : "Excluir"}</button>${F.installment ? `<button class="btn danger" data-act="fdelall">Excluir todas</button>` : ""}</div>` : "<span></span>"}<button class="btn primary" data-act="fsave">${editing ? "Salvar alterações" : "Salvar"}</button></div>`;
   return h;
 }
-function rerenderSheet(){ if (!F) return; const a = document.activeElement?.id; $("#sheet").innerHTML = expenseSheetHTML(); if (a && $("#" + a)) { const el = $("#" + a); el.focus(); if (el.setSelectionRange && el.type !== "date") try { el.setSelectionRange(el.value.length, el.value.length); } catch(e) {} } }
+function rerenderSheet(){ if (!F) return; const a = document.activeElement?.id; $("#sheet").className = "sheet k-" + F.kind; $("#sheet").innerHTML = expenseSheetHTML(); if (a && $("#" + a)) { const el = $("#" + a); el.focus(); if (el.setSelectionRange && el.type !== "date") try { el.setSelectionRange(el.value.length, el.value.length); } catch(e) {} } }
 function updatePreview(){ if (F && F.kind === "expense") rerenderSheet(); }
 
 async function saveForm(){
@@ -122,6 +125,7 @@ async function saveForm(){
     if (F.installment) doc.installment = F.installment;
     if (F.bill){ doc.bill = true; doc.paid = !!F.paid; doc.due = F.due || F.date; }
   }
+  if (doc.kind !== "settle" && F.note.trim()) doc.note = F.note.trim();
   if (F.pay) lsSet("mam-pay", F.pay);
   const isNewRec = !F.id && F.kind !== "settle" && F.freq !== "none";
   const nInst = F.kind === "expense" && !F.id && !isNewRec && !F.bill ? F.inst : 1;
@@ -144,8 +148,8 @@ async function saveForm(){
   setTimeout(() => {
     const p = period(w, 0, "mes"); if (doc.date < p.start || doc.date > p.end || doc.date > today()) return toast(isNewRec ? `Recorrente criada (${(FREQ_LABEL[freqUsed] || "repete").toLowerCase()}).` : "Lançamento salvo.");
     const done = counted(inPeriod(p, spends()));
-    const lim = +(w.budgets || {})[cat] || 0, sp = sumConsumption(done.filter(e => e.cat === cat));
-    const tl = +w.budgetTotal || 0, tot = sumConsumption(done);
+    const lim = limCat(w, cat), sp = sumConsumption(done.filter(e => e.cat === cat));
+    const tl = limTotal(w), tot = sumConsumption(done);
     if (lim && sp >= lim) toast(`Atenção: ${catById(w, cat).name} estourou o limite (${money(sp)} de ${money(lim)}).`, "bad");
     else if (tl && tot >= tl) toast(`Atenção: o orçamento do mês estourou (${money(tot)} de ${money(tl)}).`, "bad");
     else if (lim && sp >= lim * .8) toast(`${catById(w, cat).name} já usou ${Math.round(sp / lim * 100)}% do limite.`, "warn");
@@ -206,11 +210,12 @@ function phrasePrompt(text){
   return `Você preenche um formulário de app brasileiro de despesas compartilhadas a partir de uma frase curta do usuário.
 Contexto (use SOMENTE estes ids): ${JSON.stringify(ctx)}
 
+Tipo escolhido na tela (use se a frase não disser outro): ${F.kind}
 Frase do usuário: """${text.slice(0, 200)}"""
 
 Responda só com um objeto JSON com estas chaves (use null quando a frase não disser):
-{"kind":"expense"|"income"|"settle","amount":número (valor em reais; se for parcelado, o valor como dito),"desc":texto curto em português sem valor nem nomes,"cat":id de categoria (despesa ou receita conforme kind),"date":"AAAA-MM-DD","paidBy":id da pessoa que pagou (ou recebeu, se receita; "eu"/"paguei" = ${JSON.stringify(mName(w, meId(w)))}),"split":"equal"|"ratio"|"custom"|null,"custom":{id_pessoa: percentual}|null,"pay":id|null,"installments":inteiro|null,"amountIsInstallment":true se o valor dito é o de cada parcela,"project":id|null,"bill":true se for conta a pagar ainda não paga (ex.: "vence dia 10"),"from":id (acerto: quem pagou),"to":id (acerto: quem recebeu)}
-Exemplo: {"kind":"expense","amount":230,"desc":"Mercado","cat":"mercado","date":"${t}","paidBy":"...","split":"ratio","custom":null,"pay":"pix","installments":null,"amountIsInstallment":false,"project":null,"bill":false,"from":null,"to":null}`;
+{"kind":"expense"|"income"|"settle","amount":número (valor em reais; se for parcelado, o valor como dito),"desc":nome curto do item/produto em português sem valor nem nomes,"note":descritivo opcional com detalhes que a frase trouxer (loja, motivo) ou null,"cat":id de categoria (despesa ou receita conforme kind),"date":"AAAA-MM-DD","paidBy":id da pessoa que pagou (ou recebeu, se receita; "eu"/"paguei" = ${JSON.stringify(mName(w, meId(w)))}),"split":"equal"|"ratio"|"custom"|null,"custom":{id_pessoa: percentual}|null,"pay":id|null,"installments":inteiro|null,"amountIsInstallment":true se o valor dito é o de cada parcela,"project":id|null,"bill":true se for conta a pagar ainda não paga (ex.: "vence dia 10"),"from":id (acerto: quem pagou),"to":id (acerto: quem recebeu)}
+Exemplo: {"kind":"expense","amount":230,"desc":"Mercado","note":null,"cat":"mercado","date":"${t}","paidBy":"...","split":"ratio","custom":null,"pay":"pix","installments":null,"amountIsInstallment":false,"project":null,"bill":false,"from":null,"to":null}`;
 }
 /* Leitor local (sem IA): números, "10x", "60:40", datas simples, nomes, formas de pagamento e palavras-chave de categoria */
 const CAT_WORDS = {mercado: ["mercado", "supermercado", "feira", "atacad", "hortifruti", "padaria", "acougue", "sacolao"], moradia: ["aluguel", "condominio", "iptu", "reforma"],
@@ -236,7 +241,7 @@ function localParse(text){
   if (r.installments && /\b(cada|parcela de|de cada)\b/.test(s)) r.amountIsInstallment = true;
   for (const p of PAY){ const words = {pix: ["pix"], debito: ["debito"], credito: ["credito", "cartao"], dinheiro: ["dinheiro", "especie"], boleto: ["boleto"], outro: []}[p.id];
     const hit = words.find(x => s.includes(" " + x)); if (hit){ r.pay = p.id; s = s.replace(hit, " "); break; } }
-  if (/\b(recebi|salario|receita|renda|freela|reembolso)\b/.test(s)){ r.kind = "income"; r.cat = /reembolso/.test(s) ? "reembolso" : /salario/.test(s) ? "salario" : "extra"; }
+  if (/\b(recebi|salario|receita|renda|freela|reembolso)\b/.test(s) || F.kind === "income"){ if (F.kind !== "settle") r.kind = r.kind || (/\b(recebi|salario|receita|renda|freela|reembolso)\b/.test(s) ? "income" : F.kind); if (r.kind === "income") r.cat = /reembolso/.test(s) ? "reembolso" : /salario/.test(s) ? "salario" : /freela|extra/.test(s) ? "extra" : "outras"; }
   if (/\bacerto\b|\bdevolvi\b/.test(s)) r.kind = "settle";
   const ms = activeMembers(w);
   for (const x of ms){ const n = norm(x.name);
@@ -244,7 +249,7 @@ function localParse(text){
     if (r.kind === "settle"){ if (new RegExp(`\\b${n}\\b.*(pagou|deu|devolveu)`).test(s)) r.from = x.id; else if (s.includes(" " + n)) r.to = x.id; }
     s = s.replace(new RegExp(`\\b${n}\\b`, "g"), " "); }
   if (!r.paidBy && /\b(eu paguei|paguei|eu recebi|recebi)\b/.test(s)) r.paidBy = meId(w);
-  if (r.kind !== "income"){
+  if ((r.kind || F.kind) !== "income"){
     const custom = cats(w).find(c => s.includes(" " + norm(c.name)));
     if (custom) r.cat = custom.id;
     else for (const [cid, words] of Object.entries(CAT_WORDS)) if (cats(w).some(c => c.id === cid) && words.some(x => s.includes(" " + x))){ r.cat = cid; break; }
@@ -259,6 +264,7 @@ function applyParsed(r){
   if (["expense", "income", "settle"].includes(r.kind) && (r.kind !== "settle" || isMulti(w))) F.kind = r.kind;
   if (+r.amount > 0) F.amount = fmtInput(+r.amount);
   if (typeof r.desc === "string" && r.desc.trim()) F.desc = r.desc.trim().slice(0, 60);
+  if (typeof r.note === "string" && r.note.trim() && !F.note) F.note = r.note.trim().slice(0, 300);
   if (F.kind === "income"){ if (INCOME_CATS.some(c => c.id === r.cat)) F.incCat = r.cat; }
   else if (cats(w).some(c => c.id === r.cat)) F.cat = r.cat;
   if (/^\d{4}-\d{2}-\d{2}$/.test(r.date || "") && !isNaN(pd(r.date))) F.date = r.date;
@@ -305,8 +311,8 @@ function newWalletSheetHTML(){
   while (NW.names.length < n) NW.names.push(""); NW.names.length = n;
   return `<div class="sheet-head"><h2>Nova carteira</h2><button class="icon-btn" data-act="close" aria-label="Fechar">✕</button></div>
     <div class="seg">${Object.entries(TYPE_LABEL).map(([k, v]) => `<button class="${NW.type === k ? "on" : ""}" data-act="nwtype" data-v="${k}">${v}</button>`).join("")}</div>
-    <label class="f">Nome da carteira<input class="inp" id="nw-name" value="${esc(NW.name)}" maxlength="40" placeholder="${NW.type === "grupo" ? "Ex.: República da Rua 7" : NW.type === "casal" ? "Ex.: Casa Célio & Ana" : "Ex.: Minhas contas"}" autofocus></label>
-    <label class="f">${NW.type === "individual" ? "Seu nome" : "Pessoas"}${NW.names.map((x, i) => `<input class="inp" data-nwname="${i}" value="${esc(x)}" maxlength="24" placeholder="${i === 0 ? "Você" : "Pessoa " + (i + 1)}">`).join("")}</label>
+    <label class="f">Nome da carteira<input class="inp" id="nw-name" value="${esc(NW.name)}" maxlength="40" placeholder="${NW.type === "grupo" ? "Ex.: Pessoa 01, Pessoa 02 & Pessoa 03" : NW.type === "casal" ? "Ex.: Pessoa 01 & Pessoa 02" : "Ex.: Minhas contas"}" autofocus></label>
+    <label class="f">${NW.type === "individual" ? "Seu nome" : "Pessoas"}${NW.names.map((x, i) => `<input class="inp" data-nwname="${i}" value="${esc(x)}" maxlength="24" placeholder="${i === 0 ? "Ex.: Pessoa 01 (você)" : "Ex.: " + pnum(i + 1)}">`).join("")}</label>
     ${NW.type === "grupo" && n < 12 ? `<button class="btn sm" data-act="nwmore">+ mais uma pessoa</button>` : ""}
     ${Store.mode === "cloud" && Store.uid ? `<label class="row" style="font-size:14px"><input type="checkbox" id="nw-priv" ${NW.priv ? "checked" : ""}> <span>Privada: só eu vejo esta carteira</span></label>` : ""}
     ${NW.error ? `<div class="err">${esc(NW.error)}</div>` : ""}
@@ -317,7 +323,7 @@ async function createWallet(){
   if (!NW.name.trim()){ NW.error = "Dê um nome à carteira."; return openSheet(newWalletSheetHTML()); }
   if (!names.length || (NW.type !== "individual" && names.length < 2)){ NW.error = NW.type === "individual" ? "Informe seu nome." : "Informe pelo menos duas pessoas."; return openSheet(newWalletSheetHTML()); }
   const id = uid(), base = NW.priv && Store.uid ? `data/users/${Store.uid}` : "wallets";
-  const w = {name: NW.name.trim(), type: NW.type, monthStart: 1, defaultSplit: "equal", budgetTotal: 0, budgets: {},
+  const w = {name: NW.name.trim(), type: NW.type, monthStart: 1, defaultSplit: "equal", budgetMode: "percent", budgetTotal: 0, budgets: {}, budgetTotalPct: 0, budgetsPct: {},
     members: names.map((n, i) => ({id: uid(), name: n, color: MEMBER_COLORS[i % MEMBER_COLORS.length], weight: 1})),
     categories: DEFAULT_CATS, createdAt: Date.now()};
   if (!(await Store.set(`${base}/${id}`, w))) return;
@@ -335,17 +341,17 @@ async function exportXlsx(){
   const ms = w.members || [];
   const rows = [...S.expenses].sort((a, b) => a.date.localeCompare(b.date)).map(e => {
     const k = kindOf(e);
-    const base = {"Data": e.date, "Tipo": "", "Descrição": "", "Categoria": "", "Valor": +e.amount, "Pago/recebido por": "", "Para": "", "Forma de pagamento": payName(e.pay), "Projeto": projById(w, e.project)?.name || "",
+    const base = {"Data": e.date, "Tipo": "", "Item - Produto": "", "Descritivo": e.note || "", "Categoria": "", "Valor": +e.amount, "Pago/recebido por": "", "Para": "", "Forma de pagamento": payName(e.pay), "Projeto": projById(w, e.project)?.name || "",
       "Parcela": e.installment ? `${e.installment.n}/${e.installment.of}` : "", "Conta": e.bill ? (e.paid ? "Paga" : "Pendente") : "", "Vencimento": e.bill ? (e.due || e.date) : "", "Divisão": ""};
-    if (k === "settle") return {...base, "Tipo": "Acerto", "Descrição": e.desc || `${mName(w, e.from)} pagou ${mName(w, e.to)}`, "Pago/recebido por": mName(w, e.from), "Para": mName(w, e.to)};
-    if (k === "income") return {...base, "Tipo": "Receita", "Descrição": e.desc || incCatById(e.cat).name, "Categoria": incCatById(e.cat).name, "Pago/recebido por": mName(w, e.receivedBy)};
-    const r = {...base, "Tipo": isPendingItem(e) ? "Despesa (pendente)" : "Despesa", "Descrição": e.desc || catById(w, e.cat).name, "Categoria": catById(w, e.cat).name, "Pago/recebido por": mName(w, e.paidBy),
+    if (k === "settle") return {...base, "Tipo": "Acerto", "Item - Produto": e.desc || `${mName(w, e.from)} pagou ${mName(w, e.to)}`, "Pago/recebido por": mName(w, e.from), "Para": mName(w, e.to)};
+    if (k === "income") return {...base, "Tipo": "Receita", "Item - Produto": e.desc || incCatById(e.cat).name, "Categoria": incCatById(e.cat).name, "Pago/recebido por": mName(w, e.receivedBy)};
+    const r = {...base, "Tipo": isPendingItem(e) ? "Despesa (pendente)" : "Despesa", "Item - Produto": e.desc || catById(w, e.cat).name, "Categoria": catById(w, e.cat).name, "Pago/recebido por": mName(w, e.paidBy),
       "Divisão": {equal: "Igual", ratio: "Por razão", custom: "Personalizada", solo: "Individual"}[e.splitMode] || ""};
     ms.forEach(m => r[`Parte ${m.name}`] = r2((+e.amount || 0) * ((e.shares || {})[m.id] || 0) / 100));
     return r;
   });
   const wb = XLSX.utils.book_new();
-  const ws1 = XLSX.utils.json_to_sheet(rows.length ? rows : [{"Data": "", "Descrição": "Sem lançamentos"}]);
+  const ws1 = XLSX.utils.json_to_sheet(rows.length ? rows : [{"Data": "", "Item - Produto": "Sem lançamentos"}]);
   ws1["!cols"] = Object.keys(rows[0] || {a: 1}).map(k => ({wch: Math.max(10, k.length + 2)}));
   XLSX.utils.book_append_sheet(wb, ws1, "Lançamentos");
   const net = balances(w);
