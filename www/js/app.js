@@ -1,0 +1,177 @@
+/* Meio a Meio com Razão — js/app.js
+   App: liga tudo. Cria o Repositorio, o Estado, o Sincronizador, as telas e as janelas; desenha a tela atual;
+   recebe os cliques (data-act) e encaminha para quem trata: janela aberta → ações gerais → tela atual.
+   TelaEntrada: a tela de apresentação (futuro login). Carregar este arquivo por último. */
+"use strict";
+
+class TelaEntrada {
+  /** Hoje o ENTRAR só abre o app. Futuro login: validar #sp-user / #sp-pass em entrar() antes de esconder a tela. */
+  constructor(el){ this.el = el; }
+  get visivel(){ return this.el && !this.el.hidden; }
+  ligar(){
+    document.body.classList.add("splash-on");
+    U.$("#sp-form").addEventListener("submit", ev => { ev.preventDefault(); this.entrar(); });
+    document.addEventListener("keydown", ev => { if (ev.key === "Enter" && this.visivel && !ev.target.closest?.("#sp-form")){ ev.preventDefault(); this.entrar(); } });
+  }
+  entrar(){
+    if (!this.visivel) return;
+    const fim = () => { this.el.hidden = true; this.el.classList.remove("leaving"); document.body.classList.remove("splash-on"); U.$("#walletBtn")?.focus({preventScroll: true}); };
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return fim();
+    this.el.classList.add("leaving"); setTimeout(fim, 340);
+  }
+}
+
+class App {
+  constructor(){
+    this.repo = new Repositorio();
+    this.S = new Estado();
+    this.sync = new Sincronizador(this);
+    this.aviso = new Aviso(U.$("#toast"));
+    this.janela = new Janela(U.$("#scrim"), U.$("#sheet"));
+    this.entrada = new TelaEntrada(U.$("#splash"));
+    this.telas = {inicio: new TelaInicio(this), lancamentos: new TelaLancamentos(this), graficos: new TelaGraficos(this), ajustes: new TelaAjustes(this)};
+    this.armados = {}; this.renderPendente = false;
+    this.repo.aoPerderPermissao = () => { this.render(); this.aviso.mostrar("Você não tem permissão para alterar os dados desta página.", "bad"); };
+    this.repo.aoErrar = msg => this.aviso.mostrar(msg, "bad");
+  }
+  static ABAS = ["inicio", "lancamentos", "graficos", "ajustes"];
+  get tela(){ return this.telas[this.S.aba]; }
+
+  async iniciar(){
+    this.aplicarTema(); this.entrada.ligar(); this.ligarEventos(); Nativo.ligarVoltar(this);
+    const h = location.hash.replace("#", ""); if (App.ABAS.includes(h)) this.S.aba = h;
+    await this.repo.iniciar();
+    if (this.repo.modo === "local") this.banner(Nativo.ativo ? "Os dados ficam só neste celular por enquanto. A sincronização entre pessoas chega com o servidor próprio." : "Modo local: os dados ficam só neste navegador. Abra pelo link do claude.ai para sincronizar entre pessoas.");
+    else if (!this.repo.podeGravar) this.banner("Você pode ver, mas não lançar. Peça ao dono acesso de Colaborador.");
+    this.sync.ouvirCarteiras(); this.render();
+    LeitorFrase.obterIA(this.repo).then(ia => { LeitorFrase.pronta = !!ia; if (this.janela.atual instanceof FormLancamento) this.janela.desenhar(); });
+  }
+
+  /* ================= desenho ================= */
+  banner(msg){ U.$("#banner").textContent = msg || ""; }
+  aplicarTema(){ const t = U.lsGet("mam-theme") || "auto", r = document.documentElement; r.classList.toggle("force-light", t === "light"); r.classList.toggle("force-dark", t === "dark"); }
+  render(){
+    const S = this.S, v = U.$("#view");
+    // não redesenha Ajustes enquanto a pessoa digita num campo (redesenha ao sair dele)
+    if (S.aba === "ajustes" && v.contains(document.activeElement) && document.activeElement.matches("input,select")){ this.renderPendente = true; return; }
+    this.renderPendente = false;
+    if (S.aba !== "graficos") this.telas.graficos.limpar();
+    U.$$(".tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === S.aba));
+    U.$("#unitSeg").innerHTML = Seg.html({acao: "unit", opcoes: Object.entries(Config.UNIDADES), valor: S.unidade}).replace(/^<div[^>]*>|<\/div>$/g, "");
+    U.$("#unitSeg").hidden = S.aba === "ajustes";
+    const sinc = U.$("#syncState"), r = this.repo;
+    sinc.textContent = r.nuvem ? (r.podeGravar ? "sincronizado" : "somente leitura") : r.modo === "local" ? "modo local" : "carregando…";
+    sinc.className = "pill " + (r.nuvem && r.podeGravar ? "" : "muted");
+    const c = S.carteira;
+    U.$("#fab").hidden = !c || !r.podeGravar;
+    if (!S.carregado) return;
+    if (!c){
+      U.$("#walletName").textContent = "Meio a Meio"; U.$("#walletType").textContent = ""; U.$("#monthLabel").textContent = "";
+      v.innerHTML = this.boasVindas(); return;
+    }
+    U.$("#walletName").textContent = c.nome;
+    U.$("#walletType").textContent = (Config.TIPOS[c.tipo] || "Carteira") + (c.privada ? " · privada" : "");
+    const p = S.periodo(); U.$("#monthLabel").textContent = p.label;
+    v.innerHTML = this.tela.html(p);
+    this.tela.depois(p);
+  }
+  boasVindas(){
+    return Card.html({classe: "welcome", corpo: `${Pill.html("Bem-vindo")}<h2 class="big">Organize as contas sozinho, a dois ou com a república.</h2>
+      <p class="sub">Crie uma carteira, convide quem divide as despesas com você e registre cada gasto em segundos. A divisão pode ser meio a meio ou na razão que vocês combinarem, como 60:40.</p>
+      ${this.repo.podeGravar ? Botao.html({texto: "Criar minha primeira carteira", acao: "newwallet", tom: "primary"}) : `<p class="sub">Você está só visualizando esta página. Peça ao dono para te dar acesso de Colaborador.</p>`}`});
+  }
+
+  /* ================= gravações usadas por várias telas ================= */
+  async salvarCarteira(patch){ const c = this.S.carteira; if (!c || !this.repo.podeGravar) return false; return this.repo.upd(c.caminho, patch); }
+  patchMembros(fn){ const ms = this.S.carteira.membros().map(m => ({...m})); fn(ms); return this.salvarCarteira({members: ms}); }
+  patchCats(fn){ const cs = this.S.carteira.cats().map(x => ({...x})); fn(cs); return this.salvarCarteira({categories: cs}); }
+  /** Cria projeto e devolve o id */
+  async novoProjeto(nome){
+    const c = this.S.carteira, id = U.uid(), cor = Config.CORES[(c.projetos().length + 3) % Config.CORES.length];
+    await this.salvarCarteira({projects: [...c.projetos().map(p => ({...p})), {id, name: nome, color: cor}]});
+    return id;
+  }
+  /** "Paguei": a data do lançamento vira a data do pagamento e o vencimento fica guardado */
+  async pagarConta(id, virtual){
+    const c = this.S.carteira;
+    if (virtual){
+      const b = this.S.fin.contasAVencer().find(x => x.id === id); if (!b) return;
+      const doc = {...b, paid: true, date: U.today()}; delete doc.virtualBill;
+      if (await this.repo.set(`${c.caminho}/expenses/${id}`, doc)){ this.sync.aplicarLocal(id, doc); this.render(); this.aviso.mostrar("Conta marcada como paga."); }
+    } else {
+      const e = this.S.lancamentos.find(x => x.id === id); if (!e) return;
+      const patch = {paid: true, date: U.today(), due: e.due || e.date};
+      if (await this.repo.upd(`${c.caminho}/expenses/${id}`, patch)){ this.sync.aplicarLocal(id, {...e, ...patch}); this.render(); this.aviso.mostrar("Conta marcada como paga."); }
+    }
+  }
+  novoLancamento(tipo, extra){ this.janela.abrir(new FormLancamento(this, tipo, extra)); }
+  /** Botão perigoso: o 1º toque arma ("Toque de novo para confirmar"), o 2º executa */
+  confirmar(el, chave, fn){
+    if (this.armados[chave]){ clearTimeout(this.armados[chave]); delete this.armados[chave]; return fn(); }
+    el.dataset.orig = el.textContent; el.classList.add("armed"); el.textContent = "Toque de novo para confirmar";
+    this.armados[chave] = setTimeout(() => { delete this.armados[chave]; el.classList.remove("armed"); el.textContent = el.dataset.orig; }, 4000);
+  }
+
+  /* ================= ações gerais (cabeçalho, abas, períodos) ================= */
+  acoesGerais(){
+    const S = this.S, mudarPeriodo = fn => { fn(); S.limparSelecao(); this.render(); };
+    return {
+      prev: () => mudarPeriodo(() => S.off--),
+      next: () => mudarPeriodo(() => S.off++),
+      thismonth: () => mudarPeriodo(() => S.off = 0),
+      unit: el => mudarPeriodo(() => { S.unidade = el.dataset.v; S.off = 0; U.lsSet("mam-unit", S.unidade); }),
+      gomonth: el => mudarPeriodo(() => {
+        const [y, m] = el.dataset.m.split("-").map(Number), b = U.pd(S.carteira.periodo(0, "mes").start);
+        S.unidade = "mes"; U.lsSet("mam-unit", "mes"); S.off = (y - b.getFullYear()) * 12 + (m - 1 - b.getMonth());
+      }),
+      wallets: () => this.janela.abrir(S.carteiras().length ? new JanelaCarteiras(this) : new FormNovaCarteira(this)),
+      newwallet: () => this.janela.abrir(new FormNovaCarteira(this)),
+      close: () => { this.janela.fechar(); if (this.renderPendente) this.render(); },
+      add: () => this.novoLancamento("expense"),
+      edit: el => { const e = S.lancamentos.find(x => x.id === el.dataset.id); if (e && this.repo.podeGravar) this.janela.abrir(FormLancamento.editar(this, e)); },
+      editrec: () => this.aviso.mostrar("Lançamento previsto de uma recorrente. Para parar de repetir, vá em Ajustes."),
+      info: el => this.aviso.mostrar(el.dataset.txt),
+    };
+  }
+
+  /* ================= eventos ================= */
+  ligarEventos(){
+    document.addEventListener("click", ev => this.aoClicar(ev));
+    document.addEventListener("input", ev => this.aoDigitar(ev));
+    document.addEventListener("change", ev => this.aoMudar(ev));
+    document.addEventListener("keydown", ev => this.aoTeclar(ev));
+    document.addEventListener("focusout", () => setTimeout(() => { if (this.renderPendente && !U.$("#view").contains(document.activeElement)) this.render(); }, 50));
+    window.addEventListener("hashchange", () => { const h = location.hash.replace("#", ""); this.S.aba = App.ABAS.includes(h) ? h : "inicio"; this.render(); });
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { if (this.S.aba === "graficos") this.render(); });
+    this.telas.lancamentos.ligarArrasto(U.$("#view"));
+  }
+  aoClicar(ev){
+    const el = ev.target.closest("[data-act]");
+    if (!el){ if (ev.target === U.$("#scrim")) this.acoesGerais().close(); return; }
+    const nome = el.dataset.act, naJanela = this.janela.aberta && this.janela.el.contains(el);
+    const fontes = [naJanela && this.janela.atual?.acoes?.(), this.acoesGerais(), this.tela.acoes(), ...Object.values(this.telas).map(t => t.acoes())];
+    for (const f of fontes) if (f && f[nome]) return f[nome](el, ev);
+  }
+  aoDigitar(ev){
+    const t = ev.target;
+    if (this.janela.aberta && this.janela.el.contains(t)) return this.janela.atual?.digitou?.(t);
+    if (t.id === "search"){ this.S.busca = t.value; const pos = t.selectionStart; this.render(); const s = U.$("#search"); if (s){ s.focus(); try { s.setSelectionRange(pos, pos); } catch(e) {} } }
+  }
+  aoMudar(ev){
+    const t = ev.target;
+    if (this.janela.aberta && this.janela.el.contains(t)) return this.janela.atual?.mudou?.(t);
+    if (t.id === "filter"){ this.S.filtro = t.value; return this.render(); }
+    if (this.S.carteira && U.$("#view").contains(t) && this.S.aba === "ajustes") this.telas.ajustes.mudou(t);
+  }
+  aoTeclar(ev){
+    if (ev.key === "Escape" && this.janela.aberta) return this.acoesGerais().close();
+    if (ev.key === "Enter" && this.janela.aberta && this.janela.el.contains(ev.target) && ev.target.tagName === "INPUT" && ev.target.type !== "checkbox"){
+      if (ev.target.dataset.suinc) return;   // na janela de renda o Enter não salva sozinho
+      ev.preventDefault(); this.janela.atual?.enter?.(ev.target);
+    }
+  }
+}
+
+const app = new App();
+window.app = app;
+app.iniciar();

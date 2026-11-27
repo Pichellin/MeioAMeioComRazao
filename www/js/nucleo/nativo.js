@@ -1,0 +1,31 @@
+/* Meio a Meio com Razão — js/nucleo/nativo.js
+   Nativo: recursos do celular quando o app roda como APK (Capacitor). No navegador, Nativo.ativo é false e nada muda. */
+"use strict";
+
+class Nativo {
+  static get cap(){ return window.Capacitor; }
+  static get ativo(){ return !!(Nativo.cap?.isNativePlatform?.()); }
+  static plugin(nome){ return Nativo.cap?.Plugins?.[nome]; }
+
+  /** Botão "voltar" do Android: fecha a janela aberta, depois volta ao Início, depois sai do app */
+  static ligarVoltar(app){
+    const A = Nativo.plugin("App"); if (!Nativo.ativo || !A) return;
+    A.addListener("backButton", () => {
+      if (app.janela.aberta) return app.acoesGerais().close();
+      if (app.entrada.visivel) return A.exitApp();
+      if (app.S.aba !== "inicio"){ location.hash = "inicio"; return; }
+      A.exitApp();
+    });
+  }
+
+  /** Grava o arquivo no cache do app e abre a tela "Compartilhar" (WhatsApp, Drive, e-mail…) */
+  static async compartilharArquivo(nome, buffer, aviso){
+    const FS = Nativo.plugin("Filesystem"), Sh = Nativo.plugin("Share");
+    if (!FS || !Sh) return aviso.mostrar("Não foi possível exportar neste aparelho.", "bad");
+    try {
+      const bytes = new Uint8Array(buffer); let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      const r = await FS.writeFile({path: nome, data: btoa(bin), directory: "CACHE"});
+      await Sh.share({title: nome, files: [r.uri], dialogTitle: "Enviar planilha"});
+    } catch(e){ if (!String(e?.message || e).toLowerCase().includes("cancel")) aviso.mostrar("Não foi possível exportar a planilha.", "bad"); }
+  }
+}
