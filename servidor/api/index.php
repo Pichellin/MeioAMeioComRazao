@@ -13,17 +13,24 @@
    Ações públicas: estado, criarAdmin, entrar, confirmarEmail, enviarCodigo, definirSenha.
    Ações com login: eu, sair, trocarSenha, pessoas, mudancas, gravar, atualizar, apagar.
    (V15) Coleção "perfis/<id do usuário>": renda e dia do pagamento de cada pessoa, lida por todos e gravada só pelo dono.
-   Ações de administrador: usuarios, criarUsuario, reenviarUsuario, removerUsuario. */
+   Ações de administrador: usuarios, criarUsuario, reenviarUsuario, removerUsuario, backups, backupAgora, baixarBackup (v1.17.0). */
 declare(strict_types=1);
 
 require_once __DIR__ . '/carteiro.php';
+require_once __DIR__ . '/backup.php';   // (v1.17.0) backup diário automático
 
 final class Api {
   private PDO $db; private array $cfg; private ?array $usuario = null; private Carteiro $carteiro;
   private const MAX_TENTATIVAS = 5;          // erros de código antes de ele ser anulado
   private const INTERVALO_REENVIO = 60000;   // ms entre dois envios para o mesmo e-mail
 
-  public function __construct(array $cfg, array $cfgEmail){ $this->cfg = $cfg + ['email' => $cfgEmail]; $this->carteiro = new Carteiro($cfgEmail); }
+  public const VERSAO = '1.17.0';
+  public function __construct(array $cfg, array $cfgEmail){
+    $this->cfg = $cfg + ['email' => $cfgEmail, 'backup_dias' => 30, 'fuso' => 'America/Sao_Paulo'];
+    @date_default_timezone_set((string)$this->cfg['fuso']);   // o XAMPP vem com o fuso da Alemanha: datas dos backups no horário de Brasília
+    $this->carteiro = new Carteiro($cfgEmail);
+  }
+  private function backup(): Backup { return new Backup($this->db, __DIR__ . '/privado/backups', max(1, (int)$this->cfg['backup_dias'])); }
 
   /* ---------- entrada e saída ---------- */
   public function atender(): void {
@@ -183,7 +190,11 @@ final class Api {
   }
 
   /* ---------- ações públicas ---------- */
-  protected function acaoEstado(array $c): array { return ['ok' => true, 'temUsuarios' => $this->totalUsuarios() > 0, 'email' => $this->carteiro->modo(), 'versao' => 'V16', 'agora' => self::agora()]; }
+  protected function acaoEstado(array $c): array {
+    $tem = $this->totalUsuarios() > 0;
+    if ($tem) $this->backup()->diario();   // (v1.17.0) primeiro acesso do dia faz o backup
+    return ['ok' => true, 'temUsuarios' => $tem, 'email' => $this->carteiro->modo(), 'versao' => self::VERSAO, 'agora' => self::agora()];
+  }
   /** Primeiro acesso: cria o administrador e manda o código para validar o e-mail */
   protected function acaoCriarAdmin(array $c): array {
     if ($this->totalUsuarios() > 0) throw new ErroApi(403, 'O administrador já foi criado. Entre com e-mail e senha.');
@@ -272,6 +283,23 @@ final class Api {
     if (!(int)$u['verificado']) $this->emitirCodigo($u, 'ativar', $u['senha'] === null ? 'convite' : 'ativar');
     else $this->emitirCodigo($u, 'senha', 'senha');
     return ['ok' => true, 'mensagem' => $this->mensagemEnvio($u['email'])];
+  }
+  /** (v1.17.0) Backups guardados no servidor e quantos dias são mantidos */
+  protected function acaoBackups(array $c): array {
+    $this->exigirAdmin();
+    return ['backups' => $this->backup()->listar(), 'dias' => (int)$this->cfg['backup_dias'], 'usuarioBanco' => (string)$this->cfg['db_usuario']];
+  }
+  /** Faz um backup agora e devolve o conteúdo para baixar */
+  protected function acaoBackupAgora(array $c): array {
+    $this->exigirAdmin();
+    try { $b = $this->backup(); $nome = $b->agora(); return ['nome' => $nome, 'sql' => $b->ler($nome)]; }
+    catch (RuntimeException $e){ throw new ErroApi(500, $e->getMessage()); }
+  }
+  /** Baixa um backup já guardado */
+  protected function acaoBaixarBackup(array $c): array {
+    $this->exigirAdmin();
+    try { $nome = (string)($c['nome'] ?? ''); return ['nome' => $nome, 'sql' => $this->backup()->ler($nome)]; }
+    catch (RuntimeException $e){ throw new ErroApi(404, $e->getMessage()); }
   }
   /** Remove um cadastro que ainda não foi ativado (ex.: e-mail digitado errado) */
   protected function acaoRemoverUsuario(array $c): array {

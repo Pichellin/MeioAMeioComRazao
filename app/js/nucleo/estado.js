@@ -54,8 +54,7 @@ class Sincronizador {
   ouvirPerfis(){
     if (!this.repo.uid) return;
     // (V16) servidor antigo (V14 ou antes) não conhece "perfis": avisa em vez de falhar
-    const vs = this.repo.emServidor ? parseInt(String(this.repo.estadoServidor?.versao || "").replace(/\D/g, "")) || 0 : 99;
-    if (vs < 15){ this.S.okPerfis = true; this.app.banner(`O servidor do XAMPP está numa versão antiga (${this.repo.estadoServidor?.versao || "?"}). Rode o copiar-para-xampp.bat da versão nova para o saldo geral funcionar.`); return; }
+    if (this.repo.emServidor && !ClienteServidor.versaoMinima(this.repo.estadoServidor?.versao, "1.15.0")){ this.S.okPerfis = true; this.app.banner(`O servidor do XAMPP está numa versão antiga (${this.repo.estadoServidor?.versao || "?"}). Rode o copiar-para-xampp.bat da versão nova para o saldo geral funcionar.`); return; }
     this.cancelarCarteiras.push(this.repo.ouvir("perfis", docs => {
       Carteira.perfis = new Map(docs.map(d => [d.id, new Perfil(d, d.id)])); this.S.okPerfis = true; this.app.render();
     }, () => { this.S.okPerfis = true; }));

@@ -55,6 +55,19 @@ class ClienteServidor {
   criarUsuario(dados){ return this.chamar("criarUsuario", {...dados, email: ClienteServidor.email(dados.email)}, {tempo: 30000}); }
   /** Admin: reenvia o convite (pendente) ou manda código de nova senha (ativo) */
   reenviarUsuario(id){ return this.chamar("reenviarUsuario", {id}, {tempo: 30000}); }
+  /** (v1.17.0) Admin: backups guardados no servidor, fazer um agora e baixar um antigo */
+  backups(){ return this.chamar("backups"); }
+  backupAgora(){ return this.chamar("backupAgora", {}, {tempo: 60000}); }
+  baixarBackup(nome){ return this.chamar("baixarBackup", {nome}, {tempo: 60000}); }
+  /** (v1.17.0) Versão do servidor como números comparáveis: "V16" → [1,16,0]; "1.17.0" → [1,16,1] */
+  static versao(v){
+    const s = String(v || "").trim(), m = s.match(/^V(\d+)$/i);
+    if (m) return [1, +m[1], 0];
+    const p = s.replace(/^v/i, "").split(/[.-]/).slice(0, 3).map(x => parseInt(x) || 0);
+    while (p.length < 3) p.push(0); return p;
+  }
+  /** a >= b, comparando [major, minor, patch] */
+  static versaoMinima(v, minima){ const a = ClienteServidor.versao(v), b = ClienteServidor.versao(minima); for (let i = 0; i < 3; i++){ if (a[i] !== b[i]) return a[i] > b[i]; } return true; }
   /** Admin: remove um cadastro ainda não ativado */
   removerUsuario(id){ return this.chamar("removerUsuario", {id}); }
 }

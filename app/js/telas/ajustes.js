@@ -27,6 +27,7 @@ class TelaAjustes extends Tela {
     if (u.admin){
       if (!this.usuarios && !this.carregandoUsuarios){ this.carregandoUsuarios = true; cli.usuarios().then(l => { this.usuarios = l; }).catch(e => this.app.aviso.mostrar(e.message, "bad")).finally(() => { this.carregandoUsuarios = false; this.app.render(); }); }
       const simulado = r.estadoServidor?.email === "simulado";
+      corpo += this.blocoBackup();
       corpo += `<div class="tree-group"><b>Usuários do servidor</b>
         <div class="hint">E-mail: ${simulado ? `<b>modo simulado</b> — nenhum e-mail sai; os códigos ficam em api/privado/emails.log no notebook. Para enviar de verdade, preencha o Gmail em api/config-email.php.` : `<b>Gmail</b> — os códigos são enviados por e-mail.`}</div>
         ${(this.usuarios || []).map(x => `<div class="cat-row" style="grid-template-columns:1fr auto auto">
@@ -39,6 +40,23 @@ class TelaAjustes extends Tela {
         ${Botao.html({texto: "Cadastrar e enviar convite", acao: "srvnovo", tom: "primary", tam: "sm", classe: "self-start"})}</div>`;
     }
     return Card.html({titulo: "Servidor e usuários", id: "servidor", direita: Pill.html(r.banco?.falhas ? "sem conexão" : "conectado", r.banco?.falhas ? "bad" : ""), corpo});
+  }
+  /** (v1.17.0) Backup do banco e usuário do MySQL (só o administrador vê) */
+  blocoBackup(){
+    const cli = this.app.repo.servidor;
+    if (!this.bk && !this.carregandoBk){ this.carregandoBk = true; cli.backups().then(r => { this.bk = r; }).catch(() => { this.bk = {backups: [], erro: true}; }).finally(() => { this.carregandoBk = false; this.app.render(); }); }
+    const bk = this.bk, lista = bk?.backups || [], ult = lista[0];
+    const kb = n => n >= 1048576 ? `${(n / 1048576).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+    const quando = t => new Date(t).toLocaleString("pt-BR", {day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit"});
+    let h = `<div class="tree-group"><b>Backup do banco</b>`;
+    if (!bk) return h + `<div class="sub">Carregando…</div></div>`;
+    if (bk.erro) return h + `<div class="sub">O servidor ainda não tem backup automático. Rode o copiar-para-xampp.bat da versão nova.</div></div>`;
+    h += `<div class="sub">O servidor faz sozinho um backup por dia, no primeiro acesso, e guarda os últimos ${bk.dias}. Os arquivos ficam em <b>api\\privado\\backups</b> no notebook. Para restaurar: phpMyAdmin › banco meioameio › Importar.</div>`;
+    h += ult ? Linha.html("Último backup", `<b>${quando(ult.data)}</b> <span class="sub">· ${kb(ult.bytes)} · ${lista.length} guardado${lista.length > 1 ? "s" : ""}</span>`) : `<div class="sub">Nenhum backup ainda.</div>`;
+    h += `<div class="row" style="flex-wrap:wrap;gap:6px">${Botao.html({texto: "Fazer e baixar backup agora", acao: "bkagora", tom: "primary", tam: "sm"})}${lista.length > 1 ? Campo.select({opcoes: lista.map(b => [b.nome, `${quando(b.data)} · ${kb(b.bytes)}`]), valor: ult.nome, attrs: 'id="bk-sel" aria-label="Backup guardado"'}) + Botao.html({texto: "Baixar este", acao: "bkbaixar", tam: "sm"}) : ""}</div>`;
+    h += bk.usuarioBanco === "root" ? `<div class="warn-box">O app ainda entra no MySQL como <b>root sem senha</b>. Rode o <b>criar-usuario-mysql.bat</b> da pasta da versão para usar um usuário próprio com senha.</div>`
+      : Linha.html("Banco", `usuário <b>${U.esc(bk.usuarioBanco)}</b> ${Pill.html("com senha")}`, "sub");
+    return h + `</div>`;
   }
   /** (V15) Meu perfil: a renda é da pessoa e vale para todas as carteiras dela */
   secPerfil(c){
@@ -224,6 +242,18 @@ class TelaAjustes extends Tela {
         el.disabled = true;
         try { const r = await app.repo.servidor.criarUsuario(dados); this.usuarios = null; U.$("#srv-nome").value = U.$("#srv-email").value = ""; app.aviso.mostrar(`Convite enviado. ${r.mensagem || ""}`); U.$("#srv-nome").blur(); app.render(); }
         catch(e){ app.aviso.mostrar(e.message, "bad"); }
+        finally { el.disabled = false; }
+      },
+      bkagora: async el => {
+        el.disabled = true; app.aviso.mostrar("Gerando o backup…");
+        try { const r = await app.repo.servidor.backupAgora(); await Nativo.baixar(r.nome, r.sql, "application/sql", app.aviso); this.bk = null; app.aviso.mostrar(`Backup ${r.nome} gerado e baixado.`); app.render(); }
+        catch(e){ app.aviso.mostrar(e.message || "Não foi possível gerar o backup.", "bad"); }
+        finally { el.disabled = false; }
+      },
+      bkbaixar: async el => {
+        const nome = U.$("#bk-sel")?.value; if (!nome) return; el.disabled = true;
+        try { const r = await app.repo.servidor.baixarBackup(nome); await Nativo.baixar(r.nome, r.sql, "application/sql", app.aviso); }
+        catch(e){ app.aviso.mostrar(e.message || "Não foi possível baixar.", "bad"); }
         finally { el.disabled = false; }
       },
       srvreenviar: async el => {

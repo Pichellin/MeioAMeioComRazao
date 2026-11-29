@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-REM Meio a Meio com Razão (V14) — copia o app e a API para o XAMPP (C:\xampp\htdocs\meioameio)
+REM Meio a Meio com Razão (v1.17.0) — copia o app e a API para o XAMPP (C:\xampp\htdocs\meioameio)
 REM Rode com duplo clique. Pode rodar de novo sempre que houver versão nova:
 REM config.php, config-email.php e a pasta privado (códigos do modo simulado) já existentes são mantidos.
 set "DEST=C:\xampp\htdocs\meioameio"
@@ -19,4 +19,6 @@ echo.
 echo Para enviar os codigos por e-mail, preencha o Gmail em:
 echo   %DEST%\api\config-email.php
 echo Sem isso o servidor fica em modo simulado: os codigos ficam em %DEST%\api\privado\emails.log
+echo.
+echo Seguranca: se ainda nao fez, rode tambem o criar-usuario-mysql.bat (uma vez) para o app usar um usuario do MySQL com senha.
 pause

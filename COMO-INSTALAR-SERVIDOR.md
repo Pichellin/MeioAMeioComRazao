@@ -1,4 +1,4 @@
-# Como instalar o servidor no XAMPP (V16 — login por e-mail e saldo da pessoa)
+# Como instalar o servidor no XAMPP (v1.17.0 — login por e-mail, saldo da pessoa, backup e senha do MySQL)
 
 Com o servidor, o app guarda os dados no MySQL do notebook e todo mundo da casa usa os mesmos dados: pelo navegador do notebook, pelo navegador do celular ou pelo APK. Cada pessoa entra com o **seu e-mail** e a sua senha, e todo e-mail é validado com um **código de 6 números** enviado para ele.
 
@@ -101,10 +101,35 @@ Na tela de entrada: **Esqueci minha senha** › informe o e-mail › **ENVIAR C�
 | Abre no notebook mas não no celular | Mesmo Wi-Fi; use o IP (não "localhost"); libere o Apache no firewall em "Redes privadas" |
 | "Sua sessão expirou" | Entre de novo (o login vale 30 dias em cada aparelho) |
 
-## Cópia de segurança
+## Cópia de segurança (backup automático — v1.17.0)
 
-**http://localhost/phpmyadmin** › banco **meioameio** › **Exportar** › Executar. Guarde o arquivo `.sql`.
+| Item | Como funciona |
+|---|---|
+| Quando | Uma vez por dia, no primeiro acesso ao app (computador ou celular). Não precisa configurar nada no Windows |
+| Onde | `C:\xampp\htdocs\meioameio\api\privado\backups\meioameio-AAAA-MM-DD.sql` (pasta bloqueada para o navegador) |
+| Quantos | Os últimos 30 (ajuste `backup_dias` no `config.php`) |
+| Na hora | Ajustes › Servidor e usuários › **Fazer e baixar backup agora** (só o administrador) |
+| Baixar um antigo | Mesmo lugar: escolha a data e toque em **Baixar este** |
+| Restaurar | **http://localhost/phpmyadmin** › banco **meioameio** › **Importar** › escolha o `.sql` › Executar. Substitui os dados atuais |
+
+> Dica: de vez em quando copie a pasta `backups` para um pendrive ou para a nuvem. Se o notebook estragar, o backup que só está nele vai junto.
+
+## Usuário próprio no MySQL (v1.17.0)
+
+O XAMPP vem com o usuário `root` **sem senha**. O `criar-usuario-mysql.bat` cria um usuário só do app, com senha forte:
+
+| # | Passo |
+|---|---|
+| 1 | Rode antes o `copiar-para-xampp.bat` e deixe o **MySQL ligado** no XAMPP |
+| 2 | Duplo clique em **`criar-usuario-mysql.bat`** (pasta da versão) |
+| 3 | Ele pergunta a senha do root: se nunca colocou, só aperte **Enter** |
+| 4 | O script cria o usuário `meioameio` com uma senha gerada (letras e números), com acesso **só ao banco meioameio**, testa o acesso e troca as linhas `db_usuario` e `db_senha` do `config.php` |
+| 5 | Abra o app: em Ajustes › Servidor e usuários aparece "Banco: usuário meioameio · com senha" |
+
+- O `root` e o phpMyAdmin continuam como estavam.
+- Fica uma cópia do config anterior: `config.php.antes-usuario-mysql.bak`. Para voltar atrás, renomeie a cópia para `config.php`.
+- Pode rodar de novo quando quiser: ele gera uma senha nova e atualiza o `config.php`.
 
 ## Segurança
 
-O servidor foi feito para a **rede de casa**. O MySQL do XAMPP vem com o usuário `root` sem senha; por isso **não** deixe o notebook acessível pela internet (sem abrir portas no roteador). As senhas são guardadas com bcrypt, os códigos só como hash, e os arquivos `config*.php`, `lib/` e `privado/` ficam bloqueados para o navegador (arquivos `.htaccess`). A senha de app do Gmail fica só no `config-email.php` do notebook — não compartilhe esse arquivo.
+O servidor foi feito para a **rede de casa**. O MySQL do XAMPP vem com o usuário `root` sem senha; use o `criar-usuario-mysql.bat` (acima) e, mesmo assim, **não** deixe o notebook acessível pela internet (sem abrir portas no roteador). As senhas são guardadas com bcrypt, os códigos só como hash, e os arquivos `config*.php`, `lib/` e `privado/` ficam bloqueados para o navegador (arquivos `.htaccess`). A senha de app do Gmail fica só no `config-email.php` do notebook — não compartilhe esse arquivo.

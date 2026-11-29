@@ -18,6 +18,13 @@ class Nativo {
     });
   }
 
+  /** (v1.17.0) Baixa um arquivo: no APK abre "Compartilhar"; no navegador, download normal */
+  static async baixar(nome, conteudo, tipo, aviso){
+    const buf = typeof conteudo === "string" ? new TextEncoder().encode(conteudo).buffer : conteudo;
+    if (Nativo.ativo) return Nativo.compartilharArquivo(nome, buf, aviso);
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([buf], {type: tipo})); a.download = nome;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
   /** Grava o arquivo no cache do app e abre a tela "Compartilhar" (WhatsApp, Drive, e-mail…) */
   static async compartilharArquivo(nome, buffer, aviso){
     const FS = Nativo.plugin("Filesystem"), Sh = Nativo.plugin("Share");
@@ -25,7 +32,7 @@ class Nativo {
     try {
       const bytes = new Uint8Array(buffer); let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       const r = await FS.writeFile({path: nome, data: btoa(bin), directory: "CACHE"});
-      await Sh.share({title: nome, files: [r.uri], dialogTitle: "Enviar planilha"});
-    } catch(e){ if (!String(e?.message || e).toLowerCase().includes("cancel")) aviso.mostrar("Não foi possível exportar a planilha.", "bad"); }
+      await Sh.share({title: nome, files: [r.uri], dialogTitle: "Enviar arquivo"});
+    } catch(e){ if (!String(e?.message || e).toLowerCase().includes("cancel")) aviso.mostrar("Não foi possível exportar o arquivo.", "bad"); }
   }
 }
