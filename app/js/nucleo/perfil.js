@@ -77,7 +77,7 @@ class Consolidado {
     const entradas = (renda > 0 ? renda : salarioLancado) + extras;
     const despesas = soma("despesas"), aportes = soma("aportes"), saidas = despesas + aportes, sobra = entradas - saidas;
     const pct = entradas > 0 ? saidas / entradas * 100 : (saidas > 0 ? 100 : 0);
-    const alerta = sobra < 0 ? "bad" : pct >= pf.alertaPct ? "warn" : "";
+    const alerta = !entradas ? "" : sobra < 0 ? "bad" : pct >= pf.alertaPct ? "warn" : "";   // sem renda informada não há como dizer que faltou
     return {p, pf, renda, salarioLancado, extras, entradas, despesas, aportes, saidas, sobra, pct, alerta, linhas, aReceber: soma("aReceber"), carregando: linhas.some(l => !l.ok)};
   }
   /** Período pessoal que acompanha a navegação da tela (mês; nas outras visões, o mês atual) */
@@ -115,14 +115,17 @@ class Consolidado {
 
   /** Texto do aviso depois de salvar uma despesa ou aporte: quanto saiu do meu saldo e quanto sobra */
   avisoLancamento(doc, w){
-    const mid = w?.meuLigado(); if (!mid || Financas.pendente(doc)) return null;
+    const mid = w?.meuLigado();
+    // (V16) carteira em que eu ainda não sou ninguém: o gasto não entra no saldo geral — avisa como resolver
+    if (!mid && this.eu && w && ["expense", "aporte"].includes(Financas.tipo(doc))) return {txt: `Esta carteira ainda não entra no seu saldo geral: no Início, toque em "Sou …" para dizer quem é você aqui.`, tom: "warn"};
+    if (!mid || Financas.pendente(doc)) return null;
     const p = this.perfil().periodo(0); if (doc.date < p.start || doc.date > p.end) return null;
     const parte = Consolidado.parte(doc, w, mid); if (!parte) return null;
     const r = this.resumo(p), onde = this.minhas().length > 1 ? ` na carteira ${w.nome}` : "";
     const oque = Financas.tipo(doc) === "aporte" ? "Este aporte" : `Este gasto${onde}`;
+    if (!r.entradas) return {txt: `${oque} tira ${U.money(parte)} do seu saldo pessoal (${U.money(r.saidas)} no mês). Informe sua renda em Ajustes › Meu perfil para ver quanto sobra.`, tom: ""};
     let txt = `${oque} tira ${U.money(parte)} do seu saldo pessoal; ${r.sobra >= 0 ? `sobram ${U.money(r.sobra)}` : `faltam ${U.money(-r.sobra)}`} em ${p.mes || p.label}.`;
-    if (!r.entradas) txt += " Informe sua renda em Ajustes › Meu perfil.";
-    else if (r.alerta === "bad") txt += " Seu saldo pessoal ficou negativo.";
+    if (r.alerta === "bad") txt += " Seu saldo pessoal ficou negativo.";
     else if (r.alerta === "warn") txt += ` Você já usou ${Math.round(r.pct)}% da sua renda.`;
     return {txt, tom: r.alerta};
   }

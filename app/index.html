@@ -1,14 +1,14 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html data-versao="V16" lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Meio a Meio com Razão</title>
-<link rel="stylesheet" href="vendor/fonts/fontes.css">
-<script src="vendor/chart.umd.js"></script>
-<script src="vendor/xlsx.full.min.js"></script>
-<link rel="stylesheet" href="css/estilo.css">
-<link rel="stylesheet" href="css/inicio.css">
+<link rel="stylesheet" href="vendor/fonts/fontes.css?v=16">
+<script src="vendor/chart.umd.js?v=16"></script>
+<script src="vendor/xlsx.full.min.js?v=16"></script>
+<link rel="stylesheet" href="css/estilo.css?v=16">
+<link rel="stylesheet" href="css/inicio.css?v=16">
 </head>
 <body>
 <!-- Tela inicial: apresentação hoje, login no futuro (ver js/inicio.js) -->
@@ -39,7 +39,7 @@
       <button class="sp-enter" id="sp-enter" type="submit">ENTRAR</button>
       <p class="sp-note">O acesso com usuário e senha chega numa próxima versão. Por enquanto, é só entrar.</p>
     </form>
-    <span class="sp-foot">V15 · Saldo da pessoa</span>
+    <span class="sp-foot">V16 · Saldo da pessoa</span>
   </div>
 </section>
 <div id="app">
@@ -78,29 +78,37 @@
 
 <!-- Scripts comuns (não-módulo) para funcionar também com duplo clique (file://). A ordem importa:
      nucleo (dados e regras) → componentes (peças de tela) → formularios (janelas) → telas → app (liga tudo). -->
-<script src="js/nucleo/util.js"></script>
-<script src="js/nucleo/nativo.js"></script>
-<script src="js/nucleo/config.js"></script>
-<script src="js/nucleo/servidor.js"></script>
-<script src="js/nucleo/repositorio.js"></script>
-<script src="js/nucleo/carteira.js"></script>
-<script src="js/nucleo/financas.js"></script>
-<script src="js/nucleo/perfil.js"></script>
-<script src="js/nucleo/estado.js"></script>
-<script src="js/componentes/base.js"></script>
-<script src="js/componentes/item-lancamento.js"></script>
-<script src="js/componentes/calendario.js"></script>
-<script src="js/componentes/cards.js"></script>
-<script src="js/formularios/leitor-frase.js"></script>
-<script src="js/formularios/lancamento.js"></script>
-<script src="js/formularios/janelas.js"></script>
-<script src="js/formularios/exportador.js"></script>
-<script src="js/telas/entrada.js"></script>
-<script src="js/telas/inicio.js"></script>
-<script src="js/telas/lancamentos.js"></script>
-<script src="js/telas/graficos.js"></script>
-<script src="js/telas/ajustes.js"></script>
-<script src="js/telas/minhas.js"></script>
-<script src="js/app.js"></script>
+<script>
+/* (V16) Se um arquivo não carregar, ou vier de uma versão antiga guardada no cache, avisa na tela em vez de ficar parado em "Carregando…" */
+(function(){
+  function avisar(msg){ var b = document.getElementById("banner"); if (b && !b.dataset.erro){ b.dataset.erro = "1"; b.textContent = "Algo não carregou direito (" + msg + "). Atualize a página com Ctrl+F5; no celular, feche e abra o app de novo."; } }
+  window.addEventListener("error", function(ev){ avisar(ev.message || ("arquivo " + ((ev.target && (ev.target.src || ev.target.href)) || ""))); }, true);
+  window.addEventListener("unhandledrejection", function(ev){ avisar((ev.reason && ev.reason.message) || "erro"); });
+})();
+</script>
+<script src="js/nucleo/util.js?v=16"></script>
+<script src="js/nucleo/nativo.js?v=16"></script>
+<script src="js/nucleo/config.js?v=16"></script>
+<script src="js/nucleo/servidor.js?v=16"></script>
+<script src="js/nucleo/repositorio.js?v=16"></script>
+<script src="js/nucleo/carteira.js?v=16"></script>
+<script src="js/nucleo/financas.js?v=16"></script>
+<script src="js/nucleo/perfil.js?v=16"></script>
+<script src="js/nucleo/estado.js?v=16"></script>
+<script src="js/componentes/base.js?v=16"></script>
+<script src="js/componentes/item-lancamento.js?v=16"></script>
+<script src="js/componentes/calendario.js?v=16"></script>
+<script src="js/componentes/cards.js?v=16"></script>
+<script src="js/formularios/leitor-frase.js?v=16"></script>
+<script src="js/formularios/lancamento.js?v=16"></script>
+<script src="js/formularios/janelas.js?v=16"></script>
+<script src="js/formularios/exportador.js?v=16"></script>
+<script src="js/telas/entrada.js?v=16"></script>
+<script src="js/telas/inicio.js?v=16"></script>
+<script src="js/telas/lancamentos.js?v=16"></script>
+<script src="js/telas/graficos.js?v=16"></script>
+<script src="js/telas/ajustes.js?v=16"></script>
+<script src="js/telas/minhas.js?v=16"></script>
+<script src="js/app.js?v=16"></script>
 </body>
 </html>

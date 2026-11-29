@@ -1,4 +1,4 @@
-# Como instalar o servidor no XAMPP (V15 — login por e-mail e saldo da pessoa)
+# Como instalar o servidor no XAMPP (V16 — login por e-mail e saldo da pessoa)
 
 Com o servidor, o app guarda os dados no MySQL do notebook e todo mundo da casa usa os mesmos dados: pelo navegador do notebook, pelo navegador do celular ou pelo APK. Cada pessoa entra com o **seu e-mail** e a sua senha, e todo e-mail é validado com um **código de 6 números** enviado para ele.
 
@@ -90,6 +90,9 @@ Na tela de entrada: **Esqueci minha senha** › informe o e-mail › **ENVIAR C�
 | O que aparece | O que fazer |
 |---|---|
 | "Não foi possível conectar ao MySQL" | Ligue o **MySQL** no XAMPP Control Panel |
+| Lançamentos não aparecem / fica em "Carregando…" depois de atualizar | Atualize a página com **Ctrl+F5** (no celular, feche e abra o app). Da V16 em diante o cache não mistura versões |
+| Faixa "servidor numa versão antiga" | Rode o `copiar-para-xampp.bat` da versão nova |
+| Uma carteira não entra no saldo geral | No Início dessa carteira toque em **"Sou …"** (ou escolha o Login em Ajustes › Pessoas) |
 | "O Gmail recusou o login" | Confira o e-mail e a **senha de app** (não é a senha normal do Gmail) em `config-email.php` |
 | "Não consegui falar com o Gmail" | Internet do notebook; `extension=openssl` no `php.ini`; antivírus bloqueando a porta 587 |
 | O e-mail não chega | Veja a caixa de **Spam**; use *Reenviar código* (1 por minuto) |

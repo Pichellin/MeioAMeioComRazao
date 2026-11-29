@@ -183,7 +183,7 @@ final class Api {
   }
 
   /* ---------- ações públicas ---------- */
-  protected function acaoEstado(array $c): array { return ['ok' => true, 'temUsuarios' => $this->totalUsuarios() > 0, 'email' => $this->carteiro->modo(), 'versao' => 'V15', 'agora' => self::agora()]; }
+  protected function acaoEstado(array $c): array { return ['ok' => true, 'temUsuarios' => $this->totalUsuarios() > 0, 'email' => $this->carteiro->modo(), 'versao' => 'V16', 'agora' => self::agora()]; }
   /** Primeiro acesso: cria o administrador e manda o código para validar o e-mail */
   protected function acaoCriarAdmin(array $c): array {
     if ($this->totalUsuarios() > 0) throw new ErroApi(403, 'O administrador já foi criado. Entre com e-mail e senha.');
@@ -327,16 +327,18 @@ final class Api {
   }
   /** Mudanças desde o último pedido, por coleção: {"colecoes": {"wallets": 0, "wallets/x/expenses": 1732…}} */
   protected function acaoMudancas(array $c): array {
-    $agora = self::agora(); $saida = [];
+    $agora = self::agora(); $saida = []; $erros = [];
     foreach ((array)($c['colecoes'] ?? []) as $col => $desde){
-      $col = (string)$col; $this->checarCaminho($col, false); $desde = (int)$desde;
+      $col = (string)$col; $desde = (int)$desde;
+      // (V16) uma coleção recusada não derruba as outras: vai em "erros" e o resto sincroniza normalmente
+      try { $this->checarCaminho($col, false); } catch (ErroApi $e){ $erros[$col] = $e->getMessage(); continue; }
       $q = $desde > 0
         ? $this->db->prepare('SELECT caminho, dados, apagado, atualizado FROM documentos WHERE colecao = ? AND atualizado > ?')
         : $this->db->prepare('SELECT caminho, dados, apagado, atualizado FROM documentos WHERE colecao = ? AND apagado = 0');
       $q->execute($desde > 0 ? [$col, $desde - 3000] : [$col]);   // 3 s de folga para não perder gravações simultâneas
       $saida[$col] = array_map(fn($r) => ['id' => self::idDe($r['caminho']), 'apagado' => (bool)(int)$r['apagado'], 'dados' => (int)$r['apagado'] ? null : json_decode($r['dados'], true)], $q->fetchAll());
     }
-    return ['agora' => $agora, 'colecoes' => $saida];
+    return ['agora' => $agora, 'colecoes' => $saida] + ($erros ? ['erros' => $erros] : []);
   }
 }
 

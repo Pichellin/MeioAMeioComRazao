@@ -129,7 +129,7 @@ class CardSaldoGeral {
     const semRenda = !s.renda && r.podeGravar ? `<div class="row">${Botao.html({texto: "Informar minha renda no perfil", acao: "meuperfil", tom: "primary", tam: "sm"})}</div>` : "";
     const naoLigado = !aqui && r.podeGravar ? `<div class="hint">Você ainda não está ligado(a) a nenhuma pessoa desta carteira, então ela não entra no seu saldo.</div>${CardSaldoGeral.ligar(c)}` : "";
     return Card.html({titulo: "Meu saldo geral", classe: "saldo-geral" + (tom ? " " + tom : ""), direita: Pill.html(`pessoal · ${U.esc(s.p.label)}`, "muted"), corpo:
-      `<div class="row" style="align-items:baseline;justify-content:space-between"><span class="sub">${s.sobra >= 0 ? "Sobra no mês" : "Falta no mês"}</span><span class="big num ${s.sobra < 0 ? "c-bad" : ""}">${U.money(s.sobra)}</span></div>
+      `<div class="row" style="align-items:baseline;justify-content:space-between"><span class="sub">${!s.entradas ? "Seus gastos no mês (sem renda informada)" : s.sobra >= 0 ? "Sobra no mês" : "Falta no mês"}</span><span class="big num ${s.sobra < 0 && s.entradas ? "c-bad" : ""}">${U.money(s.entradas ? s.sobra : s.saidas)}</span></div>
        ${s.entradas ? Barra.html(Math.min(100, s.pct), tom) : ""}${pctTxt ? `<div class="sub" style="text-align:right">${pctTxt}</div>` : ""}
        ${entrada}${extras}${linhas}${acerto}${aviso}${semRenda}${naoLigado}
        <div class="hint">Junta todas as suas carteiras: um gasto no casal também diminui o que sobra para você.</div>

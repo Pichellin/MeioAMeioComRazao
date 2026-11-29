@@ -85,7 +85,7 @@ class BancoServidor {
   async sincronizar(){
     if (this.ocupado){ this.pendente = true; return; }
     if (!this.colecoes.size) return;
-    this.ocupado = true;
+    this.ocupado = true; const avisos = [];
     try {
       const pedido = {}; for (const [col, c] of this.colecoes) pedido[col] = c.desde;
       const r = await this.cli.chamar("mudancas", {colecoes: pedido});
@@ -98,13 +98,17 @@ class BancoServidor {
           if (!velho || JSON.stringify(velho) !== JSON.stringify(novo)){ c.docs.set(d.id, novo); mudou = true; }
         }
         c.desde = r.agora; c.ok = true;
-        if (mudou) c.ouvintes.forEach(o => o.cb([...c.docs.values()]));
+        if (mudou) avisos.push([c, [...c.docs.values()]]);
       }
+      // (V16) uma coleção recusada pelo servidor não derruba as outras
+      for (const [col, msg] of Object.entries(r.erros || {})){ const c = this.colecoes.get(col); if (c && !c.recusada){ c.recusada = true; c.ouvintes.forEach(o => o.erro && o.erro({code: "forbidden", message: msg})); } }
       if (this.falhas){ this.falhas = 0; this.aoMudarConexao(true); }
     } catch(e){
       if (e.code === "unauthenticated"){ this.ocupado = false; return this.aoSessaoExpirar(); }
       this.falhas++; if (this.falhas === 1) this.aoMudarConexao(false);
     } finally { this.ocupado = false; }
+    // (V16) avisa a tela fora do try: um erro ao desenhar não pode virar "sem conexão" nem parar a sincronização
+    for (const [c, docs] of avisos) c.ouvintes.forEach(o => { try { o.cb(docs); } catch(e){ console.error(e); setTimeout(() => { throw e; }, 0); } });
     this.agendar(this.pendente ? 0 : document.hidden ? 15000 : 4000); this.pendente = false;
   }
   async gravar(p, d){ await this.cli.chamar("gravar", {caminho: p, dados: d}); this.agendar(30); }

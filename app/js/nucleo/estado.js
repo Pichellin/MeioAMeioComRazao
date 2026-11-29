@@ -53,6 +53,9 @@ class Sincronizador {
   /** (V15) Perfis (renda de cada pessoa) e, com servidor, a lista de usuários */
   ouvirPerfis(){
     if (!this.repo.uid) return;
+    // (V16) servidor antigo (V14 ou antes) não conhece "perfis": avisa em vez de falhar
+    const vs = this.repo.emServidor ? parseInt(String(this.repo.estadoServidor?.versao || "").replace(/\D/g, "")) || 0 : 99;
+    if (vs < 15){ this.S.okPerfis = true; this.app.banner(`O servidor do XAMPP está numa versão antiga (${this.repo.estadoServidor?.versao || "?"}). Rode o copiar-para-xampp.bat da versão nova para o saldo geral funcionar.`); return; }
     this.cancelarCarteiras.push(this.repo.ouvir("perfis", docs => {
       Carteira.perfis = new Map(docs.map(d => [d.id, new Perfil(d, d.id)])); this.S.okPerfis = true; this.app.render();
     }, () => { this.S.okPerfis = true; }));
@@ -69,7 +72,22 @@ class Sincronizador {
     for (const k of [...this.S.lancPorCarteira.keys()]) if (!manter.has(k)) this.S.lancPorCarteira.delete(k);
     for (const w of ids) this.cancelarOutras.push(this.repo.ouvir(`${w.caminho}/expenses`, docs => { this.S.lancPorCarteira.set(w.id, docs); this.app.render(); }, () => {}));
   }
+  /** (V16) Liga sozinho a pessoa da carteira que tem o mesmo nome do meu login (ex.: "pessoa001"), se ninguém ainda for "eu" nela */
+  ligarPeloNome(){
+    const r = this.repo, eu = r.servidor?.usuario; if (!r.emServidor || !r.podeGravar || !eu) return;
+    const nomes = [eu.nome, String(eu.email || "").split("@")[0]].filter(Boolean).map(n => n.trim().toLowerCase());
+    this.ligadas = this.ligadas || new Set();
+    for (const w of this.S.carteiras()){
+      if (this.ligadas.has(w.id) || w.meuLigado()) continue;
+      this.ligadas.add(w.id);
+      const cand = w.ativos().filter(m => !m.uid && nomes.includes(String(m.name || "").trim().toLowerCase()));
+      if (cand.length !== 1) continue;
+      const members = w.membros().map(m => m.id === cand[0].id ? {...m, uid: r.uid} : {...m});
+      r.upd(w.caminho, {members});
+    }
+  }
   aposCarteiras(){
+    this.ligarPeloNome();
     const ws = this.S.carteiras();
     if (ws.length && !ws.some(w => w.id === this.S.wid)) this.S.wid = ws[0].id;
     if (this.S.wid !== this.widOuvida) this.ouvirCarteira();
