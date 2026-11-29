@@ -1,4 +1,4 @@
-# Como instalar o servidor no XAMPP (V14 — login por e-mail)
+# Como instalar o servidor no XAMPP (V15 — login por e-mail e saldo da pessoa)
 
 Com o servidor, o app guarda os dados no MySQL do notebook e todo mundo da casa usa os mesmos dados: pelo navegador do notebook, pelo navegador do celular ou pelo APK. Cada pessoa entra com o **seu e-mail** e a sua senha, e todo e-mail é validado com um **código de 6 números** enviado para ele.
 
@@ -50,7 +50,21 @@ Na lista de usuários: **aguardando código** = ainda não ativou (botões *Reen
 
 Na tela de entrada: **Esqueci minha senha** › informe o e-mail › **ENVIAR CÓDIGO** › digite o código (vale 30 minutos) e a nova senha › entra. As sessões antigas daquele usuário são encerradas.
 
-## 7. Usar no celular (mesma rede Wi-Fi)
+## 7. Renda no perfil e saldo geral (V15)
+
+| Passo | Onde | O que fazer |
+|---|---|---|
+| 1 | Ajustes › **Meu perfil** | Cada pessoa informa a sua renda **uma vez só**: salário (ex.: CLT líquido), outras rendas fixas, dia em que o salário cai e o limite do alerta (padrão 90%). |
+| 2 | Ajustes › **Pessoas** | Em cada carteira, ligue cada pessoa ao login dela (campo **Login**). Ao criar uma carteira, você já entra ligado e pode escolher o login do parceiro(a). |
+| 3 | Início › **Meu saldo geral** | Mostra a renda, quanto cada carteira tirou dela (100% na individual, a sua parte no casal/grupo) e quanto sobra no mês. |
+| 4 | Aba **Eu** | Minhas finanças: todas as carteiras juntas, regra 50/30/20 pessoal, categorias e os últimos 6 meses. |
+
+- O perfil fica no servidor: muda no computador e aparece no celular (e para o parceiro, na divisão "com Razão %").
+- Ao salvar um gasto, o aviso diz quanto saiu do seu saldo pessoal e quanto sobra no mês.
+- O salário lançado como **Receita** (categoria Salário) não é contado duas vezes: quando há renda no perfil, ele já está dentro dela.
+- O que você pagou a mais ou a menos que a sua parte no casal aparece como **a receber / a pagar** até o acerto.
+
+## 8. Usar no celular (mesma rede Wi-Fi)
 
 1. No notebook, abra o **Prompt de Comando** e digite `ipconfig`. Anote o **Endereço IPv4** do Wi-Fi (ex.: `192.168.0.10`).
 2. No celular:

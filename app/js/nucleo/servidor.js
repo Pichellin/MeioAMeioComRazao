@@ -49,6 +49,8 @@ class ClienteServidor {
   async sair(){ try { await this.chamar("sair"); } catch(e) {} this.esquecer(); }
   trocarSenha(atual, nova){ return this.chamar("trocarSenha", {atual, nova}); }
   async usuarios(){ return (await this.chamar("usuarios")).usuarios; }
+  /** (V15) Pessoas com login ativo: [{id, nome, email}] — para ligar cada pessoa da carteira ao seu usuário */
+  async pessoas(){ return (await this.chamar("pessoas")).pessoas || []; }
   /** Admin: {nome, email, admin} — a pessoa recebe o convite com o código e cria a própria senha */
   criarUsuario(dados){ return this.chamar("criarUsuario", {...dados, email: ClienteServidor.email(dados.email)}, {tempo: 30000}); }
   /** Admin: reenvia o convite (pendente) ou manda código de nova senha (ativo) */

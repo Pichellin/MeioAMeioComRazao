@@ -61,15 +61,21 @@ class JanelaRenda extends JanelaBase {
     const c = this.c, ms = c.ativos();
     return Janela.cabecalho("Renda e mês financeiro")
       + `<div class="sub">As metas são percentuais da renda, então sem esse número elas não têm base. Se o salário cai no dia 5, ajuste o dia de início do mês para 5.</div>`
-      + ms.map((m, i) => Campo.texto({rotulo: `Renda mensal ${ms.length > 1 ? "de " + U.esc(m.name) : ""} (R$)`, id: `su-${m.id}`, valor: U.fmtInput(m.income || ""), placeholder: "Ex.: 5.000,00", modo: "decimal", classe: "num", attrs: `data-suinc="${U.esc(m.id)}"${i === 0 ? " autofocus" : ""}`})).join("")
+      + ms.map((m, i) => {
+        // (V15) a minha renda vai para o meu perfil (vale para todas as carteiras); quem já tem renda no perfil não precisa digitar
+        const eu = m.id === c.meuLigado() && this.app.repo.uid, pf = m.uid && Carteira.perfis.get(m.uid);
+        if (pf && pf.renda() > 0) return Linha.html(`Renda ${ms.length > 1 ? "de " + U.esc(m.name) : ""}`, `<b>${U.money(pf.renda())}</b> <span class="sub">do perfil</span>`);
+        return Campo.texto({rotulo: eu ? "Sua renda mensal (R$) — fica no seu perfil e vale para todas as carteiras" : `Renda mensal ${ms.length > 1 ? "de " + U.esc(m.name) : ""} (R$)`, id: `su-${m.id}`, valor: U.fmtInput(m.income || ""), placeholder: "Ex.: 5.000,00", modo: "decimal", classe: "num", attrs: `data-suinc="${U.esc(m.id)}"${eu ? ' data-supf="1"' : ""}${i === 0 ? " autofocus" : ""}`});
+      }).join("")
       + Campo.select({rotulo: "O mês financeiro começa no dia", id: "su-start", opcoes: Campo.DIAS_DO_MES, valor: c.diaInicio})
       + `<div class="err" id="su-err"></div>` + Botao.html({texto: "Salvar", acao: "setupsave", tom: "primary"});
   }
   acoes(){
     return {setupsave: async () => {
-      const renda = {}; let ruim = false;
-      U.$$("[data-suinc]").forEach(i => { const n = i.value.trim() ? U.parseMoney(i.value) : 0; if (isNaN(n) || n < 0) ruim = true; renda[i.dataset.suinc] = n || 0; });
+      const renda = {}; let ruim = false, minha = null;
+      U.$$("[data-suinc]").forEach(i => { const n = i.value.trim() ? U.parseMoney(i.value) : 0; if (isNaN(n) || n < 0) ruim = true; if (i.dataset.supf) minha = n || 0; else renda[i.dataset.suinc] = n || 0; });
       if (ruim){ U.$("#su-err").textContent = "Confira os valores: use só números, como 5.000,00."; return; }
+      if (minha !== null && !(await this.app.salvarPerfil({salario: minha}))) return;
       const members = this.c.membros().map(m => (m.id in renda ? {...m, income: renda[m.id]} : {...m}));
       if (await this.app.repo.upd(this.c.caminho, {members, monthStart: +U.$("#su-start").value})){ this.app.janela.fechar(); this.app.aviso.mostrar("Renda e início do mês salvos."); }
     }};
@@ -90,7 +96,15 @@ class JanelaCarteiras extends JanelaBase {
 
 /** Criar carteira: individual, casal ou grupo; compartilhada ou privada */
 class FormNovaCarteira extends JanelaBase {
-  constructor(app){ super(app); this.tipo = "casal"; this.nome = ""; this.nomes = []; this.privada = false; this.erro = ""; }
+  constructor(app){ super(app); this.tipo = "casal"; this.nome = ""; this.nomes = []; this.uids = []; this.privada = false; this.erro = ""; }
+  /** (V15) Com servidor: escolher o login de cada pessoa (a primeira é você) */
+  loginDe(i){
+    const r = this.app.repo, ps = this.S.pessoas || []; if (!r.emServidor || !ps.length) return "";
+    if (i === 0) return `<div class="member-link" style="margin-left:4px"><span>Login: você (${U.esc(r.servidor?.usuario?.email || "")})</span></div>`;
+    const usados = new Set([r.uid, ...this.uids.filter((u, k) => u && k !== i)]);
+    const ops = [["", "— sem login —"], ...ps.filter(p => !usados.has(p.id)).map(p => [p.id, `${p.nome} (${p.email})`])];
+    return `<div class="member-link" style="margin-left:4px"><span>Login:</span>${Campo.select({opcoes: ops, valor: this.uids[i] || "", attrs: `data-nwuid="${i}" aria-label="Login da pessoa ${i + 1}"`})}</div>`;
+  }
   html(){
     const n = this.tipo === "individual" ? 1 : this.tipo === "casal" ? 2 : Math.max(3, this.nomes.length);
     while (this.nomes.length < n) this.nomes.push(""); this.nomes.length = n;
@@ -98,7 +112,7 @@ class FormNovaCarteira extends JanelaBase {
     return Janela.cabecalho("Nova carteira")
       + Seg.html({acao: "nwtype", opcoes: Object.entries(Config.TIPOS), valor: this.tipo})
       + Campo.texto({rotulo: "Nome da carteira", id: "nw-name", valor: this.nome, placeholder: ex, max: 40, attrs: "autofocus"})
-      + Campo.rotulo(this.tipo === "individual" ? "Seu nome" : "Pessoas", this.nomes.map((x, i) => Campo.texto({valor: x, placeholder: i === 0 ? "Ex.: pessoa001 (você)" : "Ex.: " + U.pnum(i + 1), max: 24, attrs: `data-nwname="${i}"`})).join(""))
+      + Campo.rotulo(this.tipo === "individual" ? "Seu nome" : "Pessoas", this.nomes.map((x, i) => Campo.texto({valor: x, placeholder: i === 0 ? "Ex.: pessoa001 (você)" : "Ex.: " + U.pnum(i + 1), max: 24, attrs: `data-nwname="${i}"`}) + this.loginDe(i)).join(""))
       + (this.tipo === "grupo" && n < 12 ? Botao.html({texto: "+ mais uma pessoa", acao: "nwmore", tam: "sm"}) : "")
       + ((this.app.repo.nuvem || this.app.repo.emServidor) && this.app.repo.uid ? Campo.check({id: "nw-priv", marcado: this.privada, texto: "Privada: só eu vejo esta carteira"}) : "")
       + (this.erro ? `<div class="err">${U.esc(this.erro)}</div>` : "")
@@ -113,12 +127,22 @@ class FormNovaCarteira extends JanelaBase {
     };
   }
   digitou(t){ if (t.id === "nw-name") this.nome = t.value; else if (t.dataset.nwname != null) this.nomes[+t.dataset.nwname] = t.value; }
-  mudou(t){ if (t.id === "nw-priv") this.privada = t.checked; }
+  mudou(t){
+    if (t.id === "nw-priv") this.privada = t.checked;
+    if (t.dataset.nwuid != null){
+      const i = +t.dataset.nwuid, p = (this.S.pessoas || []).find(x => x.id === t.value); this.uids[i] = t.value;
+      if (p && !(this.nomes[i] || "").trim()) this.nomes[i] = p.nome;
+      this.app.janela.desenhar();
+    }
+  }
   async criar(){
     const app = this.app, nomes = this.nomes.map(s => s.trim()).filter(Boolean);
     if (!this.nome.trim()){ this.erro = "Dê um nome à carteira."; return app.janela.desenhar(); }
     if (!nomes.length || (this.tipo !== "individual" && nomes.length < 2)){ this.erro = this.tipo === "individual" ? "Informe seu nome." : "Informe pelo menos duas pessoas."; return app.janela.desenhar(); }
-    const id = U.uid(), base = this.privada && app.repo.uid ? `data/users/${app.repo.uid}` : "wallets", doc = Carteira.nova({nome: this.nome.trim(), tipo: this.tipo, nomes});
+    const id = U.uid(), base = this.privada && app.repo.uid ? `data/users/${app.repo.uid}` : "wallets", doc = Carteira.nova({nome: this.nome.trim(), tipo: this.tipo, nomes, eu: app.repo.uid});
+    // (V15) logins escolhidos para as outras pessoas (a primeira já é você)
+    const cheios = this.nomes.map((n, i) => ({n: n.trim(), u: this.uids[i]})).filter(x => x.n);
+    cheios.forEach((x, i) => { if (i > 0 && x.u && doc.members[i]) doc.members[i].uid = x.u; });
     if (!(await app.repo.set(`${base}/${id}`, doc))) return;
     app.sync.incluirCarteira({...doc, id}, base);   // aparece na hora, sem esperar o banco
     this.S.wid = id; U.lsSet("mam-wallet", id); U.lsSet(`mam-me-${id}`, doc.members[0].id);

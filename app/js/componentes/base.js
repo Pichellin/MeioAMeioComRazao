@@ -100,7 +100,7 @@ class Indicador {
 /** Avisos curtos no rodapé (toast) */
 class Aviso {
   constructor(el){ this.el = el; this.t = null; }
-  mostrar(msg, tom = ""){ this.el.textContent = msg; this.el.className = tom; clearTimeout(this.t); this.t = setTimeout(() => { this.el.textContent = ""; }, 3600); }
+  mostrar(msg, tom = ""){ this.el.textContent = msg; this.el.className = tom; clearTimeout(this.t); this.t = setTimeout(() => { this.el.textContent = ""; }, Math.max(3600, String(msg).length * 60)); }
 }
 
 /** Janela que sobe de baixo (sheet). Guarda qual formulário/janela está aberta. */

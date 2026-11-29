@@ -9,17 +9,18 @@ class App {
     this.repo = new Repositorio();
     this.S = new Estado();
     this.sync = new Sincronizador(this);
+    this.consol = new Consolidado(this);   // (V15) saldo pessoal juntando todas as carteiras
     this.aviso = new Aviso(U.$("#toast"));
     this.janela = new Janela(U.$("#scrim"), U.$("#sheet"));
     this.entrada = new TelaEntrada(this, U.$("#splash"));
-    this.telas = {inicio: new TelaInicio(this), lancamentos: new TelaLancamentos(this), graficos: new TelaGraficos(this), ajustes: new TelaAjustes(this)};
+    this.telas = {inicio: new TelaInicio(this), lancamentos: new TelaLancamentos(this), graficos: new TelaGraficos(this), ajustes: new TelaAjustes(this), minhas: new TelaMinhas(this)};
     this.armados = {}; this.renderPendente = false;
     this.repo.aoPerderPermissao = () => { this.render(); this.aviso.mostrar("Você não tem permissão para alterar os dados desta página.", "bad"); };
     this.repo.aoErrar = msg => this.aviso.mostrar(msg, "bad");
     this.repo.aoSessaoExpirar = () => { this.aviso.mostrar("Sua sessão expirou. Entre de novo.", "bad"); this.repo.servidor?.esquecer(); setTimeout(() => location.reload(), 1500); };
     this.repo.aoMudarConexao = ok => { this.banner(ok ? "" : "Sem conexão com o servidor. O que você lançar agora não será salvo; confira o Wi-Fi e o XAMPP."); this.render(); };
   }
-  static ABAS = ["inicio", "lancamentos", "graficos", "ajustes"];
+  static ABAS = ["inicio", "lancamentos", "minhas", "graficos", "ajustes"];
   get tela(){ return this.telas[this.S.aba]; }
 
   async iniciar(){
@@ -44,7 +45,7 @@ class App {
     if (S.aba !== "graficos") this.telas.graficos.limpar();
     U.$$(".tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === S.aba));
     U.$("#unitSeg").innerHTML = Seg.html({acao: "unit", opcoes: Object.entries(Config.UNIDADES), valor: S.unidade}).replace(/^<div[^>]*>|<\/div>$/g, "");
-    U.$("#unitSeg").hidden = S.aba === "ajustes";
+    U.$("#unitSeg").hidden = S.aba === "ajustes" || S.aba === "minhas";
     const sinc = U.$("#syncState"), r = this.repo;
     const offline = r.emServidor && r.banco?.falhas > 0;
     sinc.textContent = r.nuvem ? (r.podeGravar ? "sincronizado" : "somente leitura") : r.emServidor ? (offline ? "sem conexão" : "servidor") : r.modo === "local" ? "modo local" : "carregando…";
@@ -58,7 +59,7 @@ class App {
     }
     U.$("#walletName").textContent = c.nome;
     U.$("#walletType").textContent = (Config.TIPOS[c.tipo] || "Carteira") + (c.privada ? " · privada" : "");
-    const p = S.periodo(); U.$("#monthLabel").textContent = p.label;
+    const p = S.aba === "minhas" ? this.consol.periodoDaTela() : S.periodo(); U.$("#monthLabel").textContent = p.label;
     v.innerHTML = this.tela.html(p);
     this.tela.depois(p);
   }
@@ -72,6 +73,19 @@ class App {
   async salvarCarteira(patch){ const c = this.S.carteira; if (!c || !this.repo.podeGravar) return false; return this.repo.upd(c.caminho, patch); }
   patchMembros(fn){ const ms = this.S.carteira.membros().map(m => ({...m})); fn(ms); return this.salvarCarteira({members: ms}); }
   patchCats(fn){ const cs = this.S.carteira.cats().map(x => ({...x})); fn(cs); return this.salvarCarteira({categories: cs}); }
+  /** (V15) Grava o meu perfil (renda vale para todas as carteiras). Mostra na hora, sem esperar o banco. */
+  async salvarPerfil(patch){
+    const uid = this.repo.uid; if (!uid) return false;
+    const atual = Carteira.perfis.get(uid)?.d || {}, nome = this.repo.servidor?.usuario?.nome;
+    const doc = {...atual, ...patch, ...(nome ? {nome} : {}), atualizado: Date.now()}; delete doc.id;
+    const ok = await this.repo.set(Perfil.caminho(uid), doc);
+    if (ok){ Carteira.perfis = new Map(Carteira.perfis); Carteira.perfis.set(uid, new Perfil(doc, uid)); this.render(); }
+    return ok;
+  }
+  /** (V15) Liga uma pessoa da carteira atual a um login (uid). "" desliga. Um login só pode estar em uma pessoa da carteira. */
+  ligarMembro(mid, uid){
+    return this.patchMembros(ms => { for (const m of ms){ if (uid && m.uid === uid && m.id !== mid) delete m.uid; if (m.id === mid){ if (uid) m.uid = uid; else delete m.uid; } } });
+  }
   /** Cria projeto e devolve o id */
   async novoProjeto(nome){
     const c = this.S.carteira, id = U.uid(), cor = Config.CORES[(c.projetos().length + 3) % Config.CORES.length];
@@ -118,6 +132,9 @@ class App {
       edit: el => { const e = S.lancamentos.find(x => x.id === el.dataset.id); if (e && this.repo.podeGravar) this.janela.abrir(FormLancamento.editar(this, e)); },
       editrec: () => this.aviso.mostrar("Lançamento previsto de uma recorrente. Para parar de repetir, vá em Ajustes."),
       info: el => this.aviso.mostrar(el.dataset.txt),
+      minhas: () => { location.hash = "minhas"; },
+      meuperfil: () => { location.hash = "ajustes"; this.S.aba = "ajustes"; this.render(); setTimeout(() => U.$("#perfil")?.scrollIntoView({block: "start"}), 60); },
+      ligarme: async el => { if (await this.ligarMembro(el.dataset.id, this.repo.uid)) this.aviso.mostrar("Pronto: esta pessoa agora é você em todos os aparelhos."); },
     };
   }
 

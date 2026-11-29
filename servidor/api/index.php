@@ -11,7 +11,8 @@
 
    Todas as chamadas: POST api/index.php com JSON {"acao": "...", ...} e, depois do login, o cabeçalho X-Token.
    Ações públicas: estado, criarAdmin, entrar, confirmarEmail, enviarCodigo, definirSenha.
-   Ações com login: eu, sair, trocarSenha, mudancas, gravar, atualizar, apagar.
+   Ações com login: eu, sair, trocarSenha, pessoas, mudancas, gravar, atualizar, apagar.
+   (V15) Coleção "perfis/<id do usuário>": renda e dia do pagamento de cada pessoa, lida por todos e gravada só pelo dono.
    Ações de administrador: usuarios, criarUsuario, reenviarUsuario, removerUsuario. */
 declare(strict_types=1);
 
@@ -182,7 +183,7 @@ final class Api {
   }
 
   /* ---------- ações públicas ---------- */
-  protected function acaoEstado(array $c): array { return ['ok' => true, 'temUsuarios' => $this->totalUsuarios() > 0, 'email' => $this->carteiro->modo(), 'versao' => 'V14', 'agora' => self::agora()]; }
+  protected function acaoEstado(array $c): array { return ['ok' => true, 'temUsuarios' => $this->totalUsuarios() > 0, 'email' => $this->carteiro->modo(), 'versao' => 'V15', 'agora' => self::agora()]; }
   /** Primeiro acesso: cria o administrador e manda o código para validar o e-mail */
   protected function acaoCriarAdmin(array $c): array {
     if ($this->totalUsuarios() > 0) throw new ErroApi(403, 'O administrador já foi criado. Entre com e-mail e senha.');
@@ -243,6 +244,12 @@ final class Api {
     return ['ok' => true];
   }
 
+  /** (V15) Pessoas com login ativo, para ligar cada pessoa da carteira ao seu usuário */
+  protected function acaoPessoas(array $c): array {
+    return ['pessoas' => array_map(fn($u) => ['id' => $u['id'], 'nome' => $u['nome'], 'email' => $u['email']],
+      $this->db->query('SELECT id, nome, email FROM usuarios WHERE verificado = 1 ORDER BY nome')->fetchAll())];
+  }
+
   /* ---------- ações de administrador ---------- */
   protected function acaoUsuarios(array $c): array {
     $this->exigirAdmin();
@@ -277,13 +284,15 @@ final class Api {
   }
 
   /* ---------- documentos ---------- */
-  /** Caminho válido e permitido: "wallets/…" para todos; "data/users/<id>/…" só para o próprio usuário */
-  private function checarCaminho(string $p, bool $documento): void {
+  /** Caminho válido e permitido: "wallets/…" para todos; "data/users/<id>/…" só para o próprio usuário;
+      (V15) "perfis/<id>": todos leem (renda usada na divisão do casal), só o próprio usuário grava. */
+  private function checarCaminho(string $p, bool $documento, bool $escrita = false): void {
     $seg = explode('/', $p);
     if (strlen($p) > 380 || !$seg || count($seg) > 16) throw new ErroApi(400, 'Caminho inválido.');
     foreach ($seg as $s) if (!preg_match('/^[A-Za-z0-9_\-.~:@+]{1,120}$/', $s) || $s === '.' || $s === '..') throw new ErroApi(400, 'Caminho inválido.');
     if ($documento !== (count($seg) % 2 === 0)) throw new ErroApi(400, 'Caminho inválido.');
     if ($seg[0] === 'wallets') return;
+    if ($seg[0] === 'perfis' && count($seg) <= 2){ if (!$escrita || ($seg[1] ?? '') === $this->usuario['id']) return; throw new ErroApi(403, 'Só dá para alterar o próprio perfil.'); }
     if ($seg[0] === 'data' && ($seg[1] ?? '') === 'users' && ($seg[2] ?? '') === $this->usuario['id']) return;
     throw new ErroApi(403, 'Sem permissão para este dado.');
   }
@@ -300,20 +309,20 @@ final class Api {
       ->execute([$p, self::colecaoDe($p), $json, self::agora(), $apagado, $this->usuario['id']]);
   }
   protected function acaoGravar(array $c): array {
-    $p = (string)($c['caminho'] ?? ''); $this->checarCaminho($p, true);
+    $p = (string)($c['caminho'] ?? ''); $this->checarCaminho($p, true, true);
     if (!is_array($c['dados'] ?? null)) throw new ErroApi(400, 'Dados inválidos.');
     $this->escrever($p, $c['dados']); return ['ok' => true];
   }
   /** Atualiza só os campos enviados (o documento precisa existir) */
   protected function acaoAtualizar(array $c): array {
-    $p = (string)($c['caminho'] ?? ''); $this->checarCaminho($p, true);
+    $p = (string)($c['caminho'] ?? ''); $this->checarCaminho($p, true, true);
     $atual = $this->ler($p); if ($atual === null) throw new ErroApi(404, 'Documento não encontrado.');
     if (!is_array($c['dados'] ?? null)) throw new ErroApi(400, 'Dados inválidos.');
     $this->escrever($p, array_merge($atual, $c['dados'])); return ['ok' => true];
   }
   /** Apagar marca o documento como apagado, para os outros aparelhos ficarem sabendo */
   protected function acaoApagar(array $c): array {
-    $p = (string)($c['caminho'] ?? ''); $this->checarCaminho($p, true);
+    $p = (string)($c['caminho'] ?? ''); $this->checarCaminho($p, true, true);
     $this->escrever($p, [], 1); return ['ok' => true];
   }
   /** Mudanças desde o último pedido, por coleção: {"colecoes": {"wallets": 0, "wallets/x/expenses": 1732…}} */

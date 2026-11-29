@@ -14,6 +14,9 @@ class Estado {
     this.busca = ""; this.filtro = "";
     this.diasSel = new Set(); this.ancora = null; this.inicioIntervalo = null; this.modoSel = "avulso";   // seleção no calendário de Lançamentos
     this.catsAbertas = new Set();                                            // árvore de categorias em Ajustes
+    this.lancPorCarteira = new Map();   // (V15) lançamentos das minhas outras carteiras (saldo pessoal)
+    this.pessoas = null;                // (V15) usuários do servidor para ligar às pessoas da carteira
+    this.okPerfis = false;
   }
   get carregado(){ return this.okCompartilhadas && this.okPrivadas; }
   carteiras(){ return [...this.compartilhadas, ...this.privadas].sort((a, b) => a.criadaEm - b.criadaEm); }
@@ -27,12 +30,14 @@ class Estado {
 
 class Sincronizador {
   /** @param {App} app */
-  constructor(app){ this.app = app; this.cancelarCarteiras = []; this.cancelarLanc = []; this.widOuvida = null; this.gerando = false; this.migradas = new Set(); this.timer = null; }
+  constructor(app){ this.app = app; this.cancelarCarteiras = []; this.cancelarLanc = []; this.cancelarOutras = []; this.chaveOutras = ""; this.widOuvida = null; this.gerando = false; this.migradas = new Set(); this.timer = null; }
   get S(){ return this.app.S; }
   get repo(){ return this.app.repo; }
 
   ouvirCarteiras(){
     this.cancelarCarteiras.forEach(u => u()); this.cancelarCarteiras = [];
+    Carteira.eu = this.repo.uid; Carteira.euPorAparelho = !this.repo.emServidor;
+    this.ouvirPerfis();
     clearTimeout(this.timer);
     this.timer = setTimeout(() => { if (!this.S.okCompartilhadas) this.app.banner("Ainda não foi possível carregar os dados. Verifique a conexão; a página continua tentando."); }, 10000);
     this.cancelarCarteiras.push(this.repo.ouvir("wallets", docs => {
@@ -45,10 +50,30 @@ class Sincronizador {
       }, () => { this.S.okPrivadas = true; this.aposCarteiras(); }));
     } else this.S.okPrivadas = true;
   }
+  /** (V15) Perfis (renda de cada pessoa) e, com servidor, a lista de usuários */
+  ouvirPerfis(){
+    if (!this.repo.uid) return;
+    this.cancelarCarteiras.push(this.repo.ouvir("perfis", docs => {
+      Carteira.perfis = new Map(docs.map(d => [d.id, new Perfil(d, d.id)])); this.S.okPerfis = true; this.app.render();
+    }, () => { this.S.okPerfis = true; }));
+    if (this.repo.emServidor) this.atualizarPessoas();
+  }
+  atualizarPessoas(){ this.repo.servidor?.pessoas().then(l => { this.S.pessoas = l; this.app.render(); }).catch(() => {}); }
+  /** (V15) Ouve os lançamentos das minhas outras carteiras, para o saldo pessoal juntar tudo */
+  ouvirOutras(){
+    const ids = this.app.consol.minhas().map(x => x.w).filter(w => w.id !== this.S.wid);
+    const chave = ids.map(w => w.caminho).sort().join("|");
+    if (chave === this.chaveOutras) return;
+    this.chaveOutras = chave; this.cancelarOutras.forEach(u => u()); this.cancelarOutras = [];
+    const manter = new Set(ids.map(w => w.id));
+    for (const k of [...this.S.lancPorCarteira.keys()]) if (!manter.has(k)) this.S.lancPorCarteira.delete(k);
+    for (const w of ids) this.cancelarOutras.push(this.repo.ouvir(`${w.caminho}/expenses`, docs => { this.S.lancPorCarteira.set(w.id, docs); this.app.render(); }, () => {}));
+  }
   aposCarteiras(){
     const ws = this.S.carteiras();
     if (ws.length && !ws.some(w => w.id === this.S.wid)) this.S.wid = ws[0].id;
     if (this.S.wid !== this.widOuvida) this.ouvirCarteira();
+    this.ouvirOutras();
     this.migrar(this.S.carteira);
     this.app.render();
   }

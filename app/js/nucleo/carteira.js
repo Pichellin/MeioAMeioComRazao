@@ -5,6 +5,10 @@
 "use strict";
 
 class Carteira {
+  /** (V15) Perfis de todas as pessoas (uid → Perfil), quem sou eu (uid do login) e se "eu" vem só da escolha neste aparelho (sem servidor) */
+  static perfis = new Map();
+  static eu = null;
+  static euPorAparelho = false;
   /** @param {object} doc documento do banco (com id) @param {string} base coleção onde mora ("wallets" ou "data/users/<id>") */
   constructor(doc, base){ this.d = doc; this.base = base; }
   get id(){ return this.d.id; }
@@ -21,12 +25,21 @@ class Carteira {
   membro(id){ return this.membros().find(m => m.id === id); }
   nomeDe(id){ return this.membro(id)?.name || "Alguém"; }
   get multi(){ return this.ativos().length > 1 && this.tipo !== "individual"; }
-  /** "Neste aparelho, eu sou" (guardado só neste navegador) */
-  meuId(){ const m = U.lsGet(`mam-me-${this.id}`); return this.ativos().some(x => x.id === m) ? m : this.ativos()[0]?.id; }
+  /** (V15) Pessoa desta carteira ligada ao meu login. Sem servidor, vale a escolha "Neste aparelho, eu sou". */
+  meuLigado(){
+    const a = this.ativos(), l = a.find(m => m.uid && m.uid === Carteira.eu); if (l) return l.id;
+    return Carteira.euPorAparelho && !a.some(m => m.uid) ? this.meuIdAparelho() : null;
+  }
+  meuIdAparelho(){ const m = U.lsGet(`mam-me-${this.id}`); return this.ativos().some(x => x.id === m) ? m : this.ativos()[0]?.id; }
+  /** "Eu" nesta carteira: a pessoa ligada ao meu login ou, senão, a escolhida neste aparelho */
+  meuId(){ const a = this.ativos(), l = a.find(m => m.uid && m.uid === Carteira.eu); return l ? l.id : this.meuIdAparelho(); }
+  /** (V15) Renda de uma pessoa: a do perfil (se ela estiver ligada a um login e tiver preenchido) ou a digitada nesta carteira */
+  rendaMembro(m){ const pf = m?.uid && Carteira.perfis.get(m.uid); return pf && pf.renda() > 0 ? pf.renda() : (+m?.income || 0); }
+  fonteRenda(m){ const pf = m?.uid && Carteira.perfis.get(m.uid); return pf && pf.renda() > 0 ? "perfil" : (+m?.income > 0 ? "carteira" : ""); }
   /** (V10) "com Razão %": proporcional à renda de cada pessoa. Se alguém ainda não informou a renda, usa os pesos de Ajustes. */
-  get razaoPelaRenda(){ const a = this.ativos(); return a.length > 0 && a.every(m => +m.income > 0); }
+  get razaoPelaRenda(){ const a = this.ativos(); return a.length > 0 && a.every(m => this.rendaMembro(m) > 0); }
   partesRazao(){
-    const a = this.ativos(), base = m => this.razaoPelaRenda ? +m.income : (+m.weight || 1), tot = a.reduce((s, m) => s + base(m), 0);
+    const a = this.ativos(), base = m => this.razaoPelaRenda ? this.rendaMembro(m) : (+m.weight || 1), tot = a.reduce((s, m) => s + base(m), 0);
     return Object.fromEntries(a.map(m => [m.id, base(m) / tot * 100]));
   }
   partesIguais(){ const a = this.ativos(); return Object.fromEntries(a.map(m => [m.id, 100 / a.length])); }
@@ -59,7 +72,7 @@ class Carteira {
   projeto(id){ return this.projetos().find(p => p.id === id); }
 
   /* ================= renda, regra 50/30/20 e metas ================= */
-  renda(){ return this.ativos().reduce((s, m) => s + (+m.income || 0), 0); }
+  renda(){ return this.ativos().reduce((s, m) => s + this.rendaMembro(m), 0); }
   percentuais(){ return {nec: 50, des: 30, inv: 20, ...(this.d.groups || {})}; }
   limiteGrupo(g){ return this.renda() * (+this.percentuais()[g] || 0) / 100; }
   /** "percent" = metas em % da renda; "valor" = limites em R$ (carteiras antigas) */
@@ -113,9 +126,9 @@ class Carteira {
     return {categories: lista, catVersion: 6, groups: {...this.percentuais()}};
   }
   /** Documento de uma carteira nova */
-  static nova({nome, tipo, nomes}){
+  static nova({nome, tipo, nomes, eu}){
     return {name: nome, type: tipo, monthStart: 1, defaultSplit: "equal", budgetMode: "percent", budgetTotal: 0, budgets: {}, budgetTotalPct: 0, budgetsPct: {},
-      members: nomes.map((n, i) => ({id: U.uid(), name: n, color: Config.CORES[i % Config.CORES.length], weight: 1})),
+      members: nomes.map((n, i) => ({id: U.uid(), name: n, color: Config.CORES[i % Config.CORES.length], weight: 1, ...(i === 0 && eu ? {uid: eu} : {})})),
       categories: Config.achatar(Config.ARVORE), catVersion: 6, groups: {nec: 50, des: 30, inv: 20}, createdAt: Date.now()};
   }
 }

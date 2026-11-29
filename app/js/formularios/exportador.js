@@ -27,7 +27,7 @@ class ExportadorExcel {
     ws["!cols"] = Object.keys(linhas[0] || {a: 1}).map(k => ({wch: Math.max(10, k.length + 2)}));
     XLSX.utils.book_append_sheet(wb, ws, "Lançamentos");
     const net = fin.saldos();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ms.map(m => ({"Pessoa": m.name, "Peso": +m.weight || 1, "Renda mensal": +m.income || 0, "Saldo (+ recebe / − deve)": U.r2(net[m.id])}))), "Saldos");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ms.map(m => ({"Pessoa": m.name, "Peso": +m.weight || 1, "Renda mensal": c.rendaMembro(m), "Saldo (+ recebe / − deve)": U.r2(net[m.id])}))), "Saldos");
     const desp = Financas.efetivos(fin.despesas()), rec = Financas.efetivos(fin.receitas()), ap = Financas.efetivos(fin.aportes());
     const resumo = []; for (let k = 11; k >= 0; k--){
       const p = c.periodo(-k, "mes"), l = Financas.noPeriodo(p, desp), r = Financas.soma(Financas.noPeriodo(p, rec)), g = Financas.soma(l), a = Financas.soma(Financas.noPeriodo(p, ap));

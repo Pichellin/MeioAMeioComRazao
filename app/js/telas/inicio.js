@@ -29,6 +29,7 @@ class TelaInicio extends Tela {
     const saldo = Financas.soma(Financas.efetivos(fin.receitas())) - Financas.soma(Financas.efetivos(fin.despesas())) - Financas.soma(Financas.efetivos(fin.aportes()));
     const renda = c.renda(), f = Carteira.fatorMeta(p), meta = c.limiteTotal() * f;
     let h = `<div class="greet"><h2>${U.greeting()}, ${U.esc(c.membro(c.meuId())?.name || "tudo certo")}!</h2><p>O que está acontecendo hoje?</p></div>`;
+    h += new CardSaldoGeral(this.app).html(this.app.consol.periodoDaTela());   // (V15)
     if (!renda && this.pode) h += Card.html({titulo: "Configure seu mês financeiro", classe: "setup", corpo:
       `<div class="sub">Informe a renda mensal e o dia em que o mês financeiro começa. As metas são percentuais da renda, então sem esse número elas não têm base. Se o salário cai no dia 5, vale ajustar o dia de início do mês.</div>
        ${Botao.html({texto: "Informar renda e início do mês", acao: "setup", tom: "primary", classe: "self-start"})}`});

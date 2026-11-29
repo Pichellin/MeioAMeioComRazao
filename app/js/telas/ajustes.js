@@ -8,7 +8,7 @@ class TelaAjustes extends Tela {
 
   html(){
     const c = this.c;
-    return this.secServidor() + this.secCarteira(c) + this.secPessoas(c) + this.secProjetos(c) + this.secRenda(c) + this.secRegra(c) + this.secCategorias(c) + this.secRecorrentes(c) + this.secAparencia() + this.secCarteiras();
+    return this.secServidor() + this.secPerfil(c) + this.secCarteira(c) + this.secPessoas(c) + this.secProjetos(c) + this.secRenda(c) + this.secRegra(c) + this.secCategorias(c) + this.secRecorrentes(c) + this.secAparencia() + this.secCarteiras();
   }
   /** (V13) Servidor do XAMPP: endereço, usuário conectado, senha e (para o administrador) os usuários.
       V14: usuários identificados pelo e-mail; o admin cadastra nome + e-mail e a pessoa recebe um convite com código. */
@@ -40,6 +40,31 @@ class TelaAjustes extends Tela {
     }
     return Card.html({titulo: "Servidor e usuários", id: "servidor", direita: Pill.html(r.banco?.falhas ? "sem conexão" : "conectado", r.banco?.falhas ? "bad" : ""), corpo});
   }
+  /** (V15) Meu perfil: a renda é da pessoa e vale para todas as carteiras dela */
+  secPerfil(c){
+    const r = this.app.repo; if (!r.uid) return "";
+    const k = this.app.consol, pf = k.perfil(), minhas = k.minhas(), aqui = c.meuLigado(), m = aqui && c.membro(aqui);
+    const pcts = [50, 60, 70, 75, 80, 85, 90, 95, 100].map(n => [n, `${n}% da renda`]);
+    let corpo = `<div class="sub">Informe a sua renda <b>uma vez só</b>. Ela vale para todas as suas carteiras (individual, casal, grupo): entra na divisão "com Razão %", na regra 50/30/20 e no <b>saldo geral</b>, que mostra quanto sobra depois do que você gasta em cada carteira.</div>
+      <div class="grid2">${Campo.texto({rotulo: "Salário / renda principal (R$)", valor: U.fmtInput(pf.salario || ""), placeholder: "Ex.: 3.000,00 (CLT líquido)", modo: "decimal", classe: "num", attrs: 'data-pf="salario"'})}
+      ${Campo.texto({rotulo: "Outras rendas fixas (R$)", valor: U.fmtInput(pf.outras || ""), placeholder: "Ex.: 500,00", modo: "decimal", classe: "num", attrs: 'data-pf="outras"'})}</div>
+      <div class="grid2">${Campo.select({rotulo: "O salário cai no dia", id: "pf-dia", opcoes: Campo.DIAS_DO_MES, valor: pf.diaPagto})}${Campo.select({rotulo: "Avisar quando os gastos passarem de", id: "pf-alerta", opcoes: pcts, valor: pf.alertaPct})}</div>`;
+    if (pf.renda()) corpo += Linha.html("Renda total no perfil", `<b>${U.money(pf.renda())}</b>`, "sub");
+    if (m && !pf.renda() && +m.income > 0) corpo += `<div class="warn-box">Nesta carteira já existe uma renda digitada para ${U.esc(m.name)}: ${U.money(m.income)}.</div>${Botao.html({texto: `Usar ${U.money(m.income)} como a renda do meu perfil`, acao: "pfmigrar", tam: "sm", classe: "self-start"})}`;
+    corpo += minhas.length ? `<div class="sub">Você está em: ${minhas.map(x => `<b>${U.esc(x.w.nome)}</b> (como ${U.esc(x.w.nomeDe(x.mid))})`).join(", ")}.</div>`
+      : `<div class="sub">Você ainda não está ligado(a) a nenhuma pessoa das carteiras. Faça isso em <b>Pessoas</b>, logo abaixo.</div>`;
+    if (!r.emServidor) corpo += `<div class="hint">Sem servidor, o perfil fica só neste aparelho. Com o servidor do XAMPP ele sincroniza entre o computador e o celular.</div>`;
+    return Card.html({titulo: "Meu perfil", id: "perfil", direita: Pill.html("vale para todas as carteiras", "muted"), corpo});
+  }
+  /** (V15) Ligação de uma pessoa da carteira com um login do servidor */
+  ligacao(c, m){
+    const r = this.app.repo;
+    if (!r.emServidor) return "";
+    const pessoas = this.S.pessoas || [], usado = new Set(c.ativos().filter(x => x.uid && x.id !== m.id).map(x => x.uid));
+    const ops = [["", "— sem login —"], ...pessoas.filter(p => !usado.has(p.id) || p.id === m.uid).map(p => [p.id, `${p.nome} (${p.email})${p.id === r.uid ? " · você" : ""}`])];
+    if (m.uid && !pessoas.some(p => p.id === m.uid)) ops.push([m.uid, "login ligado"]);
+    return `<div class="member-link"><span>Login:</span>${Campo.select({opcoes: ops, valor: m.uid || "", attrs: `data-muid="${U.esc(m.id)}" aria-label="Login de ${U.esc(m.name)}"`, desativado: !this.pode})}${m.uid === r.uid ? Pill.html("você") : ""}</div>`;
+  }
   secCarteira(c){
     return Card.html({titulo: "Carteira", corpo:
       Campo.texto({rotulo: "Nome", id: "s-name", valor: c.d.name, max: 40, desativado: !this.pode})
@@ -53,11 +78,12 @@ class TelaAjustes extends Tela {
       <input type="color" value="${U.esc(m.color)}" data-mcolor="${U.esc(m.id)}" ${ro} aria-label="Cor de ${U.esc(m.name)}">
       ${Campo.texto({valor: m.name, max: 24, attrs: `data-mname="${U.esc(m.id)}" aria-label="Nome"`, desativado: !this.pode})}
       ${multi ? `<input class="inp num" type="number" min="0" step="any" value="${U.esc(m.weight ?? 1)}" data-mweight="${U.esc(m.id)}" ${ro} aria-label="Peso de ${U.esc(m.name)}" title="${Math.round(rs[m.id])}%">` : "<span></span>"}
-      ${multi && this.pode ? Botao.html({texto: "✕", acao: "rmmember", tom: "danger", tam: "sm", dados: {id: m.id}, aria: `Remover ${m.name}`}) : "<span></span>"}</div>`).join("");
+      ${multi && this.pode ? Botao.html({texto: "✕", acao: "rmmember", tom: "danger", tam: "sm", dados: {id: m.id}, aria: `Remover ${m.name}`}) : "<span></span>"}</div>${this.ligacao(c, m)}`).join("");
+    if (this.app.repo.emServidor) corpo += `<div class="hint">Ligue cada pessoa ao login dela: assim a renda vem do perfil de cada um e os gastos desta carteira entram no saldo geral de cada pessoa, no computador e no celular.</div>`;
     if (c.tipo !== "individual" && this.pode && ms.length < 12) corpo += `<div class="row">${Campo.texto({id: "newMember", placeholder: `Ex.: ${U.pnum(ms.length + 1)}`, max: 24})}${Botao.html({texto: "Adicionar", acao: "addmember"})}</div>`;
     if (multi){
       corpo += Campo.rotulo("Divisão padrão de novos gastos", Seg.html({acao: "defsplit", opcoes: [["equal", Config.DIVISOES.equal], ["ratio", `${Config.DIVISOES.ratio} (${U.esc(c.rotuloRazao)})`]], valor: c.d.defaultSplit === "ratio" ? "ratio" : "equal", desativado: !this.pode}));
-      corpo += Campo.select({rotulo: "Neste aparelho, eu sou", id: "s-me", opcoes: ms.map(m => [m.id, m.name]), valor: c.meuId()});
+      if (!c.meuLigado() || !this.app.repo.emServidor) corpo += Campo.select({rotulo: this.app.repo.emServidor ? "Neste aparelho, eu sou" : "Eu sou (neste aparelho)", id: "s-me", opcoes: ms.map(m => [m.id, m.name]), valor: c.meuId()});
     }
     return Card.html({titulo: c.tipo === "individual" ? "Titular" : "Pessoas e razão de divisão", direita: multi ? Pill.html(`razão ${U.esc(c.rotuloRazao)}`) : "", corpo});
   }
@@ -75,10 +101,18 @@ class TelaAjustes extends Tela {
   secRenda(c){
     const ms = c.ativos();
     let corpo = `<div class="sub">As metas são percentuais da renda, então sem esse número elas não têm base. Se o salário cai no dia 5, ajuste o dia de início do mês para 5.</div>`;
-    corpo += ms.map(m => Campo.texto({rotulo: `Renda mensal${ms.length > 1 ? " de " + U.esc(m.name) : ""} (R$)`, valor: U.fmtInput(m.income || ""), placeholder: "Ex.: 5.000,00", modo: "decimal", classe: "num", attrs: `data-minc="${U.esc(m.id)}"`, desativado: !this.pode})).join("");
+    corpo += ms.map(m => this.campoRenda(c, m, ms.length > 1)).join("");
     if (ms.length > 1) corpo += Linha.html("Renda total da carteira", `<b>${U.money(c.renda())}</b>`, "sub");
     corpo += Campo.select({rotulo: "O mês financeiro começa no dia", id: "s-start", opcoes: Campo.DIAS_DO_MES, valor: c.diaInicio, desativado: !this.pode});
     return Card.html({titulo: "Renda e mês financeiro", id: "renda", corpo});
+  }
+  /** (V15) Renda de uma pessoa: do perfil (só leitura aqui), meu perfil (grava no perfil) ou digitada nesta carteira (pessoa sem login) */
+  campoRenda(c, m, varias){
+    const r = this.app.repo, de = varias ? " de " + U.esc(m.name) : "", pf = m.uid && Carteira.perfis.get(m.uid), eu = m.uid && m.uid === r.uid || (!m.uid && c.meuLigado() === m.id && !r.emServidor);
+    if (pf && pf.renda() > 0) return Linha.html(`Renda${de}`, `<b>${U.money(pf.renda())}</b> <span class="sub">do perfil${eu ? " (seu)" : ""}</span>${eu ? " " + Botao.html({texto: "Editar", acao: "meuperfil", tam: "sm"}) : ""}`);
+    if (eu) return Campo.texto({rotulo: `Sua renda (R$) — vai para o seu perfil e vale para todas as carteiras`, valor: U.fmtInput(m.income || ""), placeholder: "Ex.: 3.000,00", modo: "decimal", classe: "num", attrs: 'data-pf="salario"'});
+    const nota = m.uid ? ` — enquanto ${U.esc(m.name)} não preencher o perfil` : r.emServidor ? " — pessoa sem login: fica só nesta carteira" : "";
+    return Campo.texto({rotulo: `Renda mensal${de} (R$)${nota}`, valor: U.fmtInput(m.income || ""), placeholder: "Ex.: 5.000,00", modo: "decimal", classe: "num", attrs: `data-minc="${U.esc(m.id)}"`, desativado: !this.pode});
   }
   secRegra(c){
     const gp = c.percentuais(), soma = Config.GRUPOS.reduce((a, g) => a + (+gp[g.id] || 0), 0), renda = c.renda(), ok = Math.abs(soma - 100) <= .01;
@@ -141,6 +175,7 @@ class TelaAjustes extends Tela {
     const app = this.app;
     return {
       defsplit: el => app.salvarCarteira({defaultSplit: el.dataset.v}),
+      pfmigrar: async () => { const m = this.c.membro(this.c.meuLigado()); if (m && await app.salvarPerfil({salario: +m.income || 0})) app.aviso.mostrar("Renda copiada para o seu perfil. Agora ela vale para todas as carteiras."); },
       bmode: el => app.salvarCarteira({budgetMode: el.dataset.v}),
       addmember: async () => {
         const i = U.$("#newMember"), n = i.value.trim(); if (!n) return; i.blur();
@@ -214,7 +249,15 @@ class TelaAjustes extends Tela {
   /** Campos de Ajustes gravam quando a pessoa sai deles. Retorna true se tratou o campo. */
   mudou(t){
     const app = this.app, c = this.c, v = t.value, d = t.dataset;
-    if (t.id === "s-me"){ U.lsSet(`mam-me-${c.id}`, v); app.render(); return true; }
+    if (t.id === "s-me"){
+      U.lsSet(`mam-me-${c.id}`, v);
+      if (!app.repo.emServidor && this.pode && c.membros().some(m => m.uid)) return app.ligarMembro(v, app.repo.uid);   // sem servidor, "eu" fica gravado na carteira
+      app.sync.ouvirOutras(); app.render(); return true;
+    }
+    // (V15) meu perfil: grava mesmo sem permissão de escrita na carteira
+    if (d.pf){ const n = v.trim() ? U.parseMoney(v) : 0; if (isNaN(n) || n < 0){ app.aviso.mostrar("Valor inválido. Use números, como 3.000,00.", "bad"); return true; } return app.salvarPerfil({[d.pf]: n}).then(ok => ok && app.aviso.mostrar("Perfil salvo: vale para todas as suas carteiras.")); }
+    if (t.id === "pf-dia") return app.salvarPerfil({diaPagto: +v});
+    if (t.id === "pf-alerta") return app.salvarPerfil({alertaPct: +v});
     if (!this.pode) return false;
     const num = () => { const n = U.parseMoney(v); return n > 0 ? n : 0; };
     const editaLista = (chave, id, fn) => app.salvarCarteira({[chave]: (c.d[chave] || []).map(x => x.id === id ? fn({...x}) : {...x})});
@@ -223,6 +266,10 @@ class TelaAjustes extends Tela {
     if (t.id === "s-start") return app.salvarCarteira({monthStart: +v});
     if (t.id === "s-budget") return app.salvarCarteira({budgetTotal: num()});
     if (d.minc){ const n = v.trim() ? U.parseMoney(v) : 0; if (isNaN(n) || n < 0){ app.aviso.mostrar("Renda inválida. Use números, como 5.000,00.", "bad"); return true; } return app.patchMembros(ms => { const m = ms.find(x => x.id === d.minc); if (m) m.income = n; }); }
+    if (d.muid != null){
+      if (v && c.ativos().some(m => m.uid === v && m.id !== d.muid)){ app.aviso.mostrar("Esse login já está ligado a outra pessoa desta carteira.", "bad"); app.render(); return true; }
+      return app.ligarMembro(d.muid, v).then(ok => ok && app.aviso.mostrar(v ? "Pessoa ligada ao login." : "Ligação removida."));
+    }
     if (d.mname && v.trim()) return app.patchMembros(ms => { const m = ms.find(x => x.id === d.mname); if (m) m.name = v.trim(); });
     if (d.mcolor) return app.patchMembros(ms => { const m = ms.find(x => x.id === d.mcolor); if (m) m.color = v; });
     if (d.mweight){ const n = parseFloat(String(v).replace(",", ".")); return app.patchMembros(ms => { const m = ms.find(x => x.id === d.mweight); if (m) m.weight = n > 0 ? n : 1; }); }

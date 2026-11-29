@@ -99,3 +99,40 @@ class CardProjetos {
     return Card.html({titulo: "Projetos", direita: Pill.html("total geral", "muted"), corpo});
   }
 }
+
+/** (V15) Meu saldo geral: renda do perfil e o que cada carteira consumiu dela no mês pessoal */
+class CardSaldoGeral {
+  /** @param {App} app */
+  constructor(app){ this.app = app; this.k = app.consol; }
+  /** Botões "Sou eu" para ligar uma pessoa da carteira atual ao meu login */
+  static ligar(c){
+    const livres = c.ativos().filter(m => !m.uid); if (!livres.length) return "";
+    return `<div class="row" style="flex-wrap:wrap;gap:6px">${livres.map(m => Botao.html({texto: `Sou ${m.name}`, acao: "ligarme", tam: "sm", dados: {id: m.id}})).join("")}</div>`;
+  }
+  html(p){
+    const app = this.app, r = app.repo, c = app.S.carteira; if (!r.uid || !c) return "";
+    const minhas = this.k.minhas(), aqui = c.meuLigado();
+    if (!minhas.length) return r.podeGravar ? Card.html({titulo: "Meu saldo geral", classe: "saldo-geral", corpo:
+      `<div class="sub">Para juntar o seu salário com o que você gasta em cada carteira (individual, casal, grupo), diga quem é você nesta carteira:</div>${CardSaldoGeral.ligar(c)}`}) : "";
+    const s = this.k.resumo(p), tom = s.alerta, pctTxt = s.entradas ? `${Math.round(s.pct)}% da renda usada` : "";
+    const linhas = s.linhas.map(l => {
+      const v = l.despesas + l.aportes, nome = U.esc(l.w.nome), quem = l.w.multi ? " (sua parte)" : "";
+      return `<div class="kv"><span>${l.w.id === c.id ? "<b>" + nome + "</b>" : nome}${quem}${!l.ok ? ` <span class="sub">carregando…</span>` : ""}${l.aportes ? ` <span class="sub">· aportes ${U.money(l.aportes)}</span>` : ""}</span><span class="num c-bad">− ${U.money(v)}</span></div>`;
+    }).join("");
+    const entrada = s.renda > 0
+      ? `<div class="kv"><span>Renda do perfil${s.salarioLancado ? ` <span class="sub">(salário lançado ${U.money(s.salarioLancado)} já está aqui)</span>` : ""}</span><span class="num c-good">${U.money(s.renda)}</span></div>`
+      : `<div class="kv"><span>Renda <span class="sub">${s.salarioLancado ? "salário lançado nas carteiras" : "não informada"}</span></span><span class="num c-good">${U.money(s.salarioLancado)}</span></div>`;
+    const extras = s.extras ? `<div class="kv"><span>Outras receitas suas</span><span class="num c-good">+ ${U.money(s.extras)}</span></div>` : "";
+    const acerto = Math.abs(s.aReceber) >= .01 ? `<div class="kv sub"><span>${s.aReceber > 0 ? "A receber nos acertos" : "A pagar nos acertos"} <span class="sub">(pagou a mais / a menos que a sua parte)</span></span><span class="num">${U.money(Math.abs(s.aReceber))}</span></div>` : "";
+    const aviso = tom === "bad" ? `<div class="err">Seu saldo pessoal está negativo: as carteiras juntas gastaram mais do que a sua renda neste mês.</div>`
+      : tom === "warn" ? `<div class="warn-box">Atenção: você já usou ${Math.round(s.pct)}% da sua renda (alerta em ${s.pf.alertaPct}%).</div>` : "";
+    const semRenda = !s.renda && r.podeGravar ? `<div class="row">${Botao.html({texto: "Informar minha renda no perfil", acao: "meuperfil", tom: "primary", tam: "sm"})}</div>` : "";
+    const naoLigado = !aqui && r.podeGravar ? `<div class="hint">Você ainda não está ligado(a) a nenhuma pessoa desta carteira, então ela não entra no seu saldo.</div>${CardSaldoGeral.ligar(c)}` : "";
+    return Card.html({titulo: "Meu saldo geral", classe: "saldo-geral" + (tom ? " " + tom : ""), direita: Pill.html(`pessoal · ${U.esc(s.p.label)}`, "muted"), corpo:
+      `<div class="row" style="align-items:baseline;justify-content:space-between"><span class="sub">${s.sobra >= 0 ? "Sobra no mês" : "Falta no mês"}</span><span class="big num ${s.sobra < 0 ? "c-bad" : ""}">${U.money(s.sobra)}</span></div>
+       ${s.entradas ? Barra.html(Math.min(100, s.pct), tom) : ""}${pctTxt ? `<div class="sub" style="text-align:right">${pctTxt}</div>` : ""}
+       ${entrada}${extras}${linhas}${acerto}${aviso}${semRenda}${naoLigado}
+       <div class="hint">Junta todas as suas carteiras: um gasto no casal também diminui o que sobra para você.</div>
+       <div class="row">${Botao.html({texto: "Ver minhas finanças", acao: "minhas", tam: "sm"})}</div>`});
+  }
+}

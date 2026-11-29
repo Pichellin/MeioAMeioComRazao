@@ -235,3 +235,14 @@ textarea.inp{resize:vertical;min-height:64px;font:inherit;line-height:1.4}
 .dcal.selecionavel .dc{user-select:none;-webkit-user-select:none}
 .dcal .dc.arrastando{outline:2px dashed var(--accent);outline-offset:-2px;background:var(--accent-soft)}
 .dcal .dc.sel .dn{color:var(--accent)}
+
+/* ===== V15: saldo da pessoa ===== */
+.warn-box{padding:8px 10px;border-radius:10px;background:color-mix(in srgb, var(--warn, #c98a12) 14%, transparent);color:var(--warn, #c98a12);font-size:13px;font-weight:600}
+.card.saldo-geral{border-left:4px solid var(--accent)}
+.card.saldo-geral.warn{border-left-color:var(--warn, #c98a12)}
+.card.saldo-geral.bad{border-left-color:var(--bad)}
+.member-link{display:flex;align-items:center;gap:8px;margin:-2px 0 8px 36px;font-size:13px;color:var(--muted)}
+.member-link .inp{max-width:280px;padding:6px 8px;font-size:13px}
+.mf-bar{display:grid;grid-template-columns:44px 1fr 96px;gap:8px;align-items:center;font-size:13px}
+.mf-bar .trk{height:10px;border-radius:6px;background:var(--line);overflow:hidden;position:relative}
+.mf-bar .trk i{position:absolute;left:0;top:0;bottom:0;border-radius:6px}

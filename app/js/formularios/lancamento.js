@@ -216,15 +216,18 @@ class FormLancamento {
     app.janela.fechar(); app.render();
     const freq = (Config.FREQ[this.freq] || "repete").toLowerCase();
     if (doc.kind === "settle") return app.aviso.mostrar("Acerto registrado.");
-    if (doc.kind === "aporte") return app.aviso.mostrar(recorrente ? `Aporte recorrente criado (${freq}).` : "Aporte registrado.");
+    const pessoal = !recorrente && nParc === 1 && !this.id ? app.consol.avisoLancamento(doc, c) : null;   // (V15) quanto saiu do saldo pessoal
+    if (doc.kind === "aporte") return app.aviso.mostrar((recorrente ? `Aporte recorrente criado (${freq}).` : "Aporte registrado.") + (pessoal ? " " + pessoal.txt : ""), pessoal?.tom === "bad" ? "bad" : pessoal?.tom || "");
     if (doc.kind === "income") return app.aviso.mostrar(recorrente ? `Receita recorrente criada (${freq}).` : "Receita registrada.");
     if (nParc > 1) return app.aviso.mostrar(`${nParc} parcelas lançadas.`);
     if (doc.bill && !doc.paid) return app.aviso.mostrar(recorrente ? `Conta recorrente criada (${freq}). Aparece em Contas a pagar.` : "Conta a pagar registrada.");
-    setTimeout(() => this.avisarMetas(doc, recorrente ? `Recorrente criada (${freq}).` : "Lançamento salvo."), 350);
+    setTimeout(() => this.avisarMetas(doc, recorrente ? `Recorrente criada (${freq}).` : "Lançamento salvo.", pessoal), 350);
   }
   /** Depois de salvar uma despesa do mês: avisa se o grupo, a categoria ou o total passou ou chegou perto da meta */
-  avisarMetas(doc, padrao){
-    const app = this.app, c = app.S.carteira, fin = app.S.fin, p = c.periodo(0, "mes"), av = app.aviso;
+  avisarMetas(doc, padrao, pessoal){
+    const app = this.app, c = app.S.carteira, fin = app.S.fin, p = c.periodo(0, "mes");
+    // (V15) junta o aviso do saldo pessoal ("tira R$ X do seu saldo; sobram R$ Y") ao aviso de metas
+    const av = {mostrar: (m, tom = "") => app.aviso.mostrar(pessoal ? `${m} ${pessoal.txt}` : m, tom === "bad" || pessoal?.tom === "bad" ? "bad" : tom || pessoal?.tom || "")};
     if (doc.date < p.start || doc.date > p.end || doc.date > U.today()) return av.mostrar(padrao);
     const feitos = Financas.efetivos(Financas.noPeriodo(p, fin.despesas()));
     const g = c.grupoDe(doc.cat), gl = c.limiteGrupo(g), gs = Financas.soma(fin.noGrupo(feitos, g)), gn = Config.grupo(g).name;
