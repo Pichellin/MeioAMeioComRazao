@@ -100,14 +100,14 @@ class FormNovaCarteira extends JanelaBase {
       + Campo.texto({rotulo: "Nome da carteira", id: "nw-name", valor: this.nome, placeholder: ex, max: 40, attrs: "autofocus"})
       + Campo.rotulo(this.tipo === "individual" ? "Seu nome" : "Pessoas", this.nomes.map((x, i) => Campo.texto({valor: x, placeholder: i === 0 ? "Ex.: pessoa001 (você)" : "Ex.: " + U.pnum(i + 1), max: 24, attrs: `data-nwname="${i}"`})).join(""))
       + (this.tipo === "grupo" && n < 12 ? Botao.html({texto: "+ mais uma pessoa", acao: "nwmore", tam: "sm"}) : "")
-      + (this.app.repo.nuvem && this.app.repo.uid ? Campo.check({id: "nw-priv", marcado: this.privada, texto: "Privada: só eu vejo esta carteira"}) : "")
+      + ((this.app.repo.nuvem || this.app.repo.emServidor) && this.app.repo.uid ? Campo.check({id: "nw-priv", marcado: this.privada, texto: "Privada: só eu vejo esta carteira"}) : "")
       + (this.erro ? `<div class="err">${U.esc(this.erro)}</div>` : "")
       + Botao.html({texto: "Criar carteira", acao: "nwsave", tom: "primary"});
   }
   acoes(){
     const re = () => this.app.janela.desenhar();
     return {
-      nwtype: el => { this.tipo = el.dataset.v; this.privada = this.tipo === "individual" && this.app.repo.nuvem; re(); },
+      nwtype: el => { this.tipo = el.dataset.v; this.privada = this.tipo === "individual" && (this.app.repo.nuvem || this.app.repo.emServidor); re(); },
       nwmore: () => { this.nomes.push(""); re(); },
       nwsave: () => this.criar(),
     };

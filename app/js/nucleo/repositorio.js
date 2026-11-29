@@ -1,7 +1,8 @@
 /* Meio a Meio com Razão — js/nucleo/repositorio.js
    Camada de dados em POO. Repositorio escolhe o backend:
      - BancoNuvem: banco do claude.ai (claude.use("db")), compartilhado entre as pessoas do link
-     - BancoLocal: localStorage do navegador (arquivo aberto da pasta, Live Server, XAMPP)
+     - BancoServidor: servidor próprio no XAMPP (PHP + MySQL), com login — ver js/nucleo/servidor.js (V13)
+     - BancoLocal: localStorage do navegador ou do celular (sem servidor)
    Para trocar por uma API própria (PHP/MySQL), crie outra classe com a mesma interface:
      ouvir(colecao, aoReceber, aoErrar) → cancelar | gravar(caminho, dados) | atualizar(caminho, dados) | apagar(caminho) */
 "use strict";
@@ -38,10 +39,12 @@ class BancoNuvem {
 class Repositorio {
   constructor(){
     this.modo = "carregando"; this.uid = null; this.podeGravar = true; this.banco = null;
+    this.servidor = null; this.estadoServidor = null;   // (V13) ClienteServidor e resposta de "estado"
     /* ganchos que o App preenche */
-    this.aoPerderPermissao = () => {}; this.aoErrar = () => {};
+    this.aoPerderPermissao = () => {}; this.aoErrar = () => {}; this.aoSessaoExpirar = () => {}; this.aoMudarConexao = () => {};
   }
   get nuvem(){ return this.modo === "nuvem"; }
+  get emServidor(){ return this.modo === "servidor"; }
 
   async iniciar(){
     let cl = null;
@@ -58,8 +61,22 @@ class Repositorio {
         }
       } catch(e) {}
     }
-    if (db){ this.modo = "nuvem"; this.banco = new BancoNuvem(db); }
-    else { this.modo = "local"; this.uid = "local"; this.banco = new BancoLocal(); }
+    if (db){ this.modo = "nuvem"; this.banco = new BancoNuvem(db); return; }
+    // (V13) Servidor próprio: mesma pasta do XAMPP (navegador) ou endereço salvo (APK)
+    const base = Nativo.ativo ? U.lsGet("mam-servidor") : ClienteServidor.baseDaPagina();
+    if (base){
+      const cli = new ClienteServidor(base);
+      try { this.estadoServidor = await cli.estado(); this.modo = "servidor"; this.servidor = cli; return; } catch(e) {}
+    }
+    if (Nativo.ativo && U.lsGet("mam-somente-local") !== "1"){ this.modo = "servidor"; this.servidor = base ? new ClienteServidor(base) : null; return; }   // o APK pede o endereço do servidor
+    this.usarLocal();
+  }
+  usarLocal(){ this.modo = "local"; this.uid = "local"; this.banco = new BancoLocal(); }
+  /** Depois do login: passa a ler e gravar no servidor */
+  ativarServidor(){
+    this.banco = new BancoServidor(this.servidor); this.uid = this.servidor.usuario.id; this.podeGravar = true;
+    this.banco.aoSessaoExpirar = () => this.aoSessaoExpirar();
+    this.banco.aoMudarConexao = ok => this.aoMudarConexao(ok);
   }
 
   /** Remove campos só de tela (id, _base) e qualquer undefined antes de gravar */
@@ -70,6 +87,11 @@ class Repositorio {
     try { await fn(); return true; }
     catch(e){
       if (e?.code === "unavailable"){ await new Promise(r => setTimeout(r, 400 + Math.random() * 600)); try { await fn(); return true; } catch(e2){ e = e2; } }
+      if (this.emServidor){
+        if (e?.code === "unauthenticated") this.aoSessaoExpirar();
+        else this.aoErrar(e?.message || "Não foi possível salvar no servidor.");
+        console.error(e); return false;
+      }
       if (e?.code === "invalid_argument"){ this.podeGravar = false; this.aoPerderPermissao(); }
       else if (e?.code === "quota_exceeded") this.aoErrar("O banco de dados atingiu o limite. Exclua lançamentos antigos para continuar.");
       else this.aoErrar("Não foi possível salvar agora. Tente de novo em instantes.");

@@ -1,25 +1,8 @@
 /* Meio a Meio com Razão — js/app.js
    App: liga tudo. Cria o Repositorio, o Estado, o Sincronizador, as telas e as janelas; desenha a tela atual;
    recebe os cliques (data-act) e encaminha para quem trata: janela aberta → ações gerais → tela atual.
-   TelaEntrada: a tela de apresentação (futuro login). Carregar este arquivo por último. */
+   A tela inicial/login (TelaEntrada) fica em js/telas/entrada.js. Carregar este arquivo por último. */
 "use strict";
-
-class TelaEntrada {
-  /** Hoje o ENTRAR só abre o app. Futuro login: validar #sp-user / #sp-pass em entrar() antes de esconder a tela. */
-  constructor(el){ this.el = el; }
-  get visivel(){ return this.el && !this.el.hidden; }
-  ligar(){
-    document.body.classList.add("splash-on");
-    U.$("#sp-form").addEventListener("submit", ev => { ev.preventDefault(); this.entrar(); });
-    document.addEventListener("keydown", ev => { if (ev.key === "Enter" && this.visivel && !ev.target.closest?.("#sp-form")){ ev.preventDefault(); this.entrar(); } });
-  }
-  entrar(){
-    if (!this.visivel) return;
-    const fim = () => { this.el.hidden = true; this.el.classList.remove("leaving"); document.body.classList.remove("splash-on"); U.$("#walletBtn")?.focus({preventScroll: true}); };
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return fim();
-    this.el.classList.add("leaving"); setTimeout(fim, 340);
-  }
-}
 
 class App {
   constructor(){
@@ -28,11 +11,13 @@ class App {
     this.sync = new Sincronizador(this);
     this.aviso = new Aviso(U.$("#toast"));
     this.janela = new Janela(U.$("#scrim"), U.$("#sheet"));
-    this.entrada = new TelaEntrada(U.$("#splash"));
+    this.entrada = new TelaEntrada(this, U.$("#splash"));
     this.telas = {inicio: new TelaInicio(this), lancamentos: new TelaLancamentos(this), graficos: new TelaGraficos(this), ajustes: new TelaAjustes(this)};
     this.armados = {}; this.renderPendente = false;
     this.repo.aoPerderPermissao = () => { this.render(); this.aviso.mostrar("Você não tem permissão para alterar os dados desta página.", "bad"); };
     this.repo.aoErrar = msg => this.aviso.mostrar(msg, "bad");
+    this.repo.aoSessaoExpirar = () => { this.aviso.mostrar("Sua sessão expirou. Entre de novo.", "bad"); this.repo.servidor?.esquecer(); setTimeout(() => location.reload(), 1500); };
+    this.repo.aoMudarConexao = ok => { this.banner(ok ? "" : "Sem conexão com o servidor. O que você lançar agora não será salvo; confira o Wi-Fi e o XAMPP."); this.render(); };
   }
   static ABAS = ["inicio", "lancamentos", "graficos", "ajustes"];
   get tela(){ return this.telas[this.S.aba]; }
@@ -41,6 +26,7 @@ class App {
     this.aplicarTema(); this.entrada.ligar(); this.ligarEventos(); Nativo.ligarVoltar(this);
     const h = location.hash.replace("#", ""); if (App.ABAS.includes(h)) this.S.aba = h;
     await this.repo.iniciar();
+    await this.entrada.autenticar();   // (V13) com servidor: espera o login
     if (this.repo.modo === "local") this.banner(Nativo.ativo ? "Os dados ficam só neste celular por enquanto. A sincronização entre pessoas chega com o servidor próprio." : "Modo local: os dados ficam só neste navegador. Abra pelo link do claude.ai para sincronizar entre pessoas.");
     else if (!this.repo.podeGravar) this.banner("Você pode ver, mas não lançar. Peça ao dono acesso de Colaborador.");
     this.sync.ouvirCarteiras(); this.render();
@@ -60,8 +46,9 @@ class App {
     U.$("#unitSeg").innerHTML = Seg.html({acao: "unit", opcoes: Object.entries(Config.UNIDADES), valor: S.unidade}).replace(/^<div[^>]*>|<\/div>$/g, "");
     U.$("#unitSeg").hidden = S.aba === "ajustes";
     const sinc = U.$("#syncState"), r = this.repo;
-    sinc.textContent = r.nuvem ? (r.podeGravar ? "sincronizado" : "somente leitura") : r.modo === "local" ? "modo local" : "carregando…";
-    sinc.className = "pill " + (r.nuvem && r.podeGravar ? "" : "muted");
+    const offline = r.emServidor && r.banco?.falhas > 0;
+    sinc.textContent = r.nuvem ? (r.podeGravar ? "sincronizado" : "somente leitura") : r.emServidor ? (offline ? "sem conexão" : "servidor") : r.modo === "local" ? "modo local" : "carregando…";
+    sinc.className = "pill " + ((r.nuvem && r.podeGravar) || (r.emServidor && !offline) ? "" : offline ? "bad" : "muted");
     const c = S.carteira;
     U.$("#fab").hidden = !c || !r.podeGravar;
     if (!S.carregado) return;

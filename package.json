@@ -1,8 +1,8 @@
 {
   "name": "meio-a-meio-com-razao",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "private": true,
-  "description": "Meio a Meio com Razão — app Android (Capacitor) que empacota a pasta www",
+  "description": "Meio a Meio com Razão — app Android (Capacitor) que empacota a pasta app",
   "scripts": {
     "sync": "npx cap sync android",
     "abrir": "npx cap open android"

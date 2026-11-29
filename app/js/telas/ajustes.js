@@ -8,7 +8,33 @@ class TelaAjustes extends Tela {
 
   html(){
     const c = this.c;
-    return this.secCarteira(c) + this.secPessoas(c) + this.secProjetos(c) + this.secRenda(c) + this.secRegra(c) + this.secCategorias(c) + this.secRecorrentes(c) + this.secAparencia() + this.secCarteiras();
+    return this.secServidor() + this.secCarteira(c) + this.secPessoas(c) + this.secProjetos(c) + this.secRenda(c) + this.secRegra(c) + this.secCategorias(c) + this.secRecorrentes(c) + this.secAparencia() + this.secCarteiras();
+  }
+  /** (V13) Servidor do XAMPP: endereço, usuário conectado, senha e (para o administrador) os usuários */
+  secServidor(){
+    const r = this.app.repo;
+    if (!r.emServidor){
+      if (!Nativo.ativo) return "";
+      return Card.html({titulo: "Servidor", corpo: `<div class="sub">Os dados estão só neste celular. Conecte ao servidor do XAMPP para sincronizar com as outras pessoas.</div>${Botao.html({texto: "Conectar a um servidor", acao: "srvconectar", tom: "primary", classe: "self-start"})}`});
+    }
+    const cli = r.servidor, u = cli.usuario || {}, local = /localhost|127\.0\.0\.1/.test(cli.base);
+    let corpo = Linha.html("Endereço", `<b>${U.esc(cli.base)}</b>`)
+      + (local ? `<div class="hint">No celular use o IP do notebook no lugar de "localhost" (no Prompt de Comando: <b>ipconfig</b>, linha "Endereço IPv4"), por exemplo http://192.168.0.10/meioameio</div>` : "")
+      + Linha.html("Conectado como", `<b>${U.esc(u.nome || "")}</b> <span class="sub">(${U.esc(u.usuario || "")})</span>${u.admin ? " " + Pill.html("administrador") : ""}`)
+      + Botao.html({texto: "Sair deste aparelho", acao: "srvsair", tam: "sm", classe: "self-start"})
+      + `<div class="tree-group"><b>Trocar minha senha</b><div class="grid2">${Campo.texto({rotulo: "Senha atual", id: "srv-atual", attrs: 'type="password"'})}${Campo.texto({rotulo: "Nova senha (mínimo 6)", id: "srv-nova", attrs: 'type="password"'})}</div>${Botao.html({texto: "Trocar senha", acao: "srvsenha", tam: "sm", classe: "self-start"})}</div>`;
+    if (u.admin){
+      if (!this.usuarios && !this.carregandoUsuarios){ this.carregandoUsuarios = true; cli.usuarios().then(l => { this.usuarios = l; }).catch(e => this.app.aviso.mostrar(e.message, "bad")).finally(() => { this.carregandoUsuarios = false; this.app.render(); }); }
+      corpo += `<div class="tree-group"><b>Usuários do servidor</b>${(this.usuarios || []).map(x => `<div class="cat-row" style="grid-template-columns:1fr 120px auto">
+          <span><b>${U.esc(x.nome)}</b> <span class="sub">${U.esc(x.usuario)}</span>${x.admin ? " " + Pill.html("admin", "muted") : ""}</span>
+          ${Campo.texto({id: `srv-reset-${x.id}`, placeholder: "nova senha", attrs: 'type="password" aria-label="Nova senha"'})}
+          ${Botao.html({texto: "Redefinir", acao: "srvredef", tam: "sm", dados: {id: x.id}})}</div>`).join("") || `<div class="sub">Carregando…</div>`}
+        <div class="sub">Novo usuário (cada pessoa entra com o seu):</div>
+        <div class="grid2">${Campo.texto({rotulo: "Nome", id: "srv-nome", placeholder: "pessoa002"})}${Campo.texto({rotulo: "Usuário", id: "srv-user", placeholder: "pessoa002"})}</div>
+        <div class="grid2">${Campo.texto({rotulo: "Senha (mínimo 6)", id: "srv-pass", attrs: 'type="password"'})}${Campo.check({id: "srv-admin", marcado: false, texto: "Também é administrador"})}</div>
+        ${Botao.html({texto: "Criar usuário", acao: "srvnovo", tom: "primary", tam: "sm", classe: "self-start"})}</div>`;
+    }
+    return Card.html({titulo: "Servidor e usuários", id: "servidor", direita: Pill.html(r.banco?.falhas ? "sem conexão" : "conectado", r.banco?.falhas ? "bad" : ""), corpo});
   }
   secCarteira(c){
     return Card.html({titulo: "Carteira", corpo:
@@ -146,6 +172,22 @@ class TelaAjustes extends Tela {
       projarch: el => app.salvarCarteira({projects: this.c.projetos().map(p => p.id === el.dataset.id ? {...p, archived: !p.archived} : {...p})}),
       rmrec: el => app.confirmar(el, "rec" + el.dataset.id, async () => { if (await app.repo.del(`${this.c.caminho}/recurring/${el.dataset.id}`)) app.aviso.mostrar("Recorrência encerrada."); }),
       export: () => new ExportadorExcel(app).baixar(),
+      srvconectar: () => { U.lsSet("mam-somente-local", "0"); location.reload(); },
+      srvsair: el => app.confirmar(el, "srvsair", async () => { await app.repo.servidor.sair(); location.reload(); }),
+      srvsenha: async () => {
+        try { await app.repo.servidor.trocarSenha(U.$("#srv-atual").value, U.$("#srv-nova").value); U.$("#srv-atual").value = U.$("#srv-nova").value = ""; app.aviso.mostrar("Senha trocada."); }
+        catch(e){ app.aviso.mostrar(e.message, "bad"); }
+      },
+      srvnovo: async () => {
+        const dados = {nome: U.$("#srv-nome").value.trim(), usuario: U.$("#srv-user").value.trim().toLowerCase(), senha: U.$("#srv-pass").value, admin: U.$("#srv-admin").checked};
+        try { await app.repo.servidor.criarUsuario(dados); this.usuarios = null; app.aviso.mostrar(`Usuário ${dados.usuario} criado. Passe o usuário e a senha para a pessoa.`); U.$("#srv-nome").blur(); app.render(); }
+        catch(e){ app.aviso.mostrar(e.message, "bad"); }
+      },
+      srvredef: async el => {
+        const i = U.$(`#srv-reset-${CSS.escape(el.dataset.id)}`);
+        try { await app.repo.servidor.redefinirSenha(el.dataset.id, i.value); i.value = ""; app.aviso.mostrar("Senha redefinida. A pessoa precisa entrar de novo."); }
+        catch(e){ app.aviso.mostrar(e.message, "bad"); }
+      },
       theme: el => { U.lsSet("mam-theme", el.dataset.v); app.aplicarTema(); app.render(); },
       delwallet: el => app.confirmar(el, "delw", async () => {
         const c = this.c;
