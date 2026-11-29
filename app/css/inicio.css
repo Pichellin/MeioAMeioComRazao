@@ -69,3 +69,9 @@ body.splash-on{overflow:hidden}
 .sp-msg{margin:0;padding:8px 10px;border-radius:10px;background:rgba(240,113,106,.14);border:1px solid rgba(240,113,106,.4);color:#ffb4ae;font:500 13px/1.4 "IBM Plex Sans", system-ui, sans-serif}
 .sp-link{background:none;border:0;color:var(--sp-mint-2);font:500 13px "IBM Plex Sans", system-ui, sans-serif;text-decoration:underline;cursor:pointer;padding:4px;align-self:center}
 .sp-enter:disabled{opacity:.7;cursor:wait}
+
+/* ===== V14: login por e-mail + código ===== */
+.sp-info{margin:0;padding:8px 10px;border-radius:10px;background:rgba(74,140,247,.14);border:1px solid rgba(106,162,255,.45);color:#cfe0ff;font:500 13px/1.4 "IBM Plex Sans", system-ui, sans-serif;overflow-wrap:anywhere}
+.sp-links{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 14px}
+.sp-input input.sp-code{letter-spacing:.45em;font:600 18px "Sora", system-ui, sans-serif}
+.sp-input input.sp-code::placeholder{letter-spacing:.45em}

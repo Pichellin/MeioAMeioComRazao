@@ -1,6 +1,6 @@
-# Como instalar o servidor no XAMPP (V13)
+# Como instalar o servidor no XAMPP (V14 — login por e-mail)
 
-Com o servidor, o app guarda os dados no MySQL do notebook e todo mundo da casa usa os mesmos dados: pelo navegador do notebook, pelo navegador do celular ou pelo APK, cada pessoa com o seu usuário e senha.
+Com o servidor, o app guarda os dados no MySQL do notebook e todo mundo da casa usa os mesmos dados: pelo navegador do notebook, pelo navegador do celular ou pelo APK. Cada pessoa entra com o **seu e-mail** e a sua senha, e todo e-mail é validado com um **código de 6 números** enviado para ele.
 
 ## 1. Instalar e ligar o XAMPP (uma vez só)
 
@@ -12,38 +12,77 @@ Com o servidor, o app guarda os dados no MySQL do notebook e todo mundo da casa 
 
 Nesta pasta, dê duplo clique em **`copiar-para-xampp.bat`**. Ele copia o app e a API para `C:\xampp\htdocs\meioameio`.
 
-> Não precisa criar banco nem tabelas: no primeiro acesso a API cria o banco `meioameio` sozinha.
+- Os arquivos `config.php` e `config-email.php` que já estiverem lá **não são sobrescritos** (suas configurações ficam).
+- Não precisa criar banco nem tabelas: a API cria tudo sozinha.
+- **Vindo da V13:** no primeiro acesso as tabelas antigas (login por nome de usuário) são **renomeadas** para `usuarios_v13`, `sessoes_v13` e `documentos_v13` — nada é apagado — e a V14 começa do zero.
 
-## 3. Primeiro acesso (no notebook)
+## 3. Configurar o Gmail para enviar os códigos
 
-1. Abra **http://localhost/meioameio** no navegador.
-2. A tela inicial pede **"Primeiro acesso: crie o administrador"**: informe nome, usuário e senha (mínimo 6).
-3. Pronto: crie sua carteira normalmente.
+| # | Passo |
+|---|---|
+| 1 | Use uma conta Gmail para o app (pode ser uma criada só para isso, ex.: `meioameio.casa@gmail.com`). |
+| 2 | Nessa conta, ligue a **Verificação em duas etapas** (Conta Google › Segurança). |
+| 3 | Abra **https://myaccount.google.com/apppasswords**, crie uma senha de app com o nome "Meio a Meio" e copie os 16 caracteres. |
+| 4 | Abra `C:\xampp\htdocs\meioameio\api\config-email.php` no VS Code ou Bloco de Notas e preencha `gmail_usuario` e `gmail_senha_app`. Salve. |
+| 5 | Confira se o PHP do XAMPP tem o **openssl** ligado: em `C:\xampp\php\php.ini` a linha `extension=openssl` não pode começar com `;` (no XAMPP já vem ligado). Se mudar, reinicie o Apache. |
 
-## 4. Criar os usuários das outras pessoas
+> **Modo simulado:** enquanto o Gmail não estiver preenchido, nenhum e-mail sai. Cada código é anotado em `C:\xampp\htdocs\meioameio\api\privado\emails.log` (abra no Bloco de Notas). Serve para testar antes de configurar o Gmail. A pasta `privado` fica bloqueada para o navegador.
 
-Em **Ajustes › Servidor e usuários** (só o administrador vê esta parte): preencha nome, usuário e senha e toque em **Criar usuário**. Passe o usuário e a senha para a pessoa. Na mesma tela dá para redefinir a senha de alguém e trocar a sua.
+## 4. Primeiro acesso (no notebook)
 
-## 5. Usar no celular (mesma rede Wi-Fi)
+1. Abra **http://localhost/meioameio**.
+2. Tela **"Primeiro acesso: crie o administrador"**: nome, **e-mail** (obrigatório), senha e repetição da senha › **CRIAR E ENVIAR CÓDIGO**.
+3. Chega um e-mail com o código de 6 números (vale 24 horas). Digite na tela **"Confirme seu e-mail"** › **CONFIRMAR E ENTRAR**.
+
+## 5. Cadastrar as outras pessoas
+
+Em **Ajustes › Servidor e usuários** (só o administrador vê):
+
+| Etapa | Quem | O que faz |
+|---|---|---|
+| 1 | Administrador | Informa **nome e e-mail** › **Cadastrar e enviar convite** |
+| 2 | A pessoa | Recebe o e-mail de convite com o código |
+| 3 | A pessoa | Na tela de entrada toca em **"Tenho um código (convite)"**, informa e-mail, código e cria a senha › já entra |
+
+Na lista de usuários: **aguardando código** = ainda não ativou (botões *Reenviar convite* e *Remover*, útil se o e-mail foi digitado errado); **ativo** = já entra (botão *Enviar código de senha*).
+
+## 6. Esqueci minha senha
+
+Na tela de entrada: **Esqueci minha senha** › informe o e-mail › **ENVIAR CÓDIGO** › digite o código (vale 30 minutos) e a nova senha › entra. As sessões antigas daquele usuário são encerradas.
+
+## 7. Usar no celular (mesma rede Wi-Fi)
 
 1. No notebook, abra o **Prompt de Comando** e digite `ipconfig`. Anote o **Endereço IPv4** do Wi-Fi (ex.: `192.168.0.10`).
 2. No celular:
    - **Navegador:** abra `http://192.168.0.10/meioameio` e, se quiser, ⋮ › **Adicionar à tela inicial**.
    - **APK:** na primeira abertura ele pede o **Endereço do servidor**: digite `192.168.0.10/meioameio`.
-3. Entre com o seu usuário e senha.
+3. Entre com o seu e-mail e senha.
 
-> Dica: o IP do notebook pode mudar quando o roteador reinicia. Para evitar, reserve um IP fixo para o notebook no roteador (opção "DHCP reservado" / "IP fixo").
+> Dica: o IP do notebook pode mudar quando o roteador reinicia. Reserve um IP fixo para o notebook no roteador ("DHCP reservado").
+
+## Regras de segurança do código
+
+| Regra | Valor |
+|---|---|
+| Tamanho | 6 números, gerado ao acaso, guardado só como hash (SHA-256) |
+| Validade | Convite / validação: 24 h · Nova senha: 30 min (ajustável em `config-email.php`) |
+| Tentativas | 5 erros e o código é anulado — é preciso pedir outro |
+| Reenvio | No máximo 1 código por minuto para o mesmo e-mail |
+| Uso | Cada código serve uma vez só; pedir um novo anula o anterior |
+| "Esqueci minha senha" | Não revela se o e-mail está ou não cadastrado |
 
 ## Problemas comuns
 
 | O que aparece | O que fazer |
 |---|---|
 | "Não foi possível conectar ao MySQL" | Ligue o **MySQL** no XAMPP Control Panel |
+| "O Gmail recusou o login" | Confira o e-mail e a **senha de app** (não é a senha normal do Gmail) em `config-email.php` |
+| "Não consegui falar com o Gmail" | Internet do notebook; `extension=openssl` no `php.ini`; antivírus bloqueando a porta 587 |
+| O e-mail não chega | Veja a caixa de **Spam**; use *Reenviar código* (1 por minuto) |
+| "Esse código venceu" / "errado muitas vezes" | Toque em *Reenviar código* |
 | A página não abre no notebook | Ligue o **Apache**; confira se rodou o `copiar-para-xampp.bat` |
-| Abre no notebook mas não no celular | Celular no mesmo Wi-Fi; use o IP (não "localhost"); libere o Apache no firewall do Windows em "Redes privadas" |
-| "Sem conexão com o servidor" no topo | O notebook desligou, dormiu ou mudou de IP |
+| Abre no notebook mas não no celular | Mesmo Wi-Fi; use o IP (não "localhost"); libere o Apache no firewall em "Redes privadas" |
 | "Sua sessão expirou" | Entre de novo (o login vale 30 dias em cada aparelho) |
-| Esqueci a senha do administrador | Outro administrador redefine em Ajustes; se não houver, apague a linha do usuário na tabela `usuarios` pelo phpMyAdmin e crie de novo |
 
 ## Cópia de segurança
 
@@ -51,4 +90,4 @@ Em **Ajustes › Servidor e usuários** (só o administrador vê esta parte): pr
 
 ## Segurança
 
-O servidor foi feito para a **rede de casa**. O MySQL do XAMPP vem com o usuário `root` sem senha; por isso **não** deixe o notebook acessível pela internet (sem abrir portas no roteador). As senhas dos usuários do app são guardadas com criptografia (bcrypt). Se mudar a senha do MySQL, ajuste `C:\xampp\htdocs\meioameio\api\config.php`.
+O servidor foi feito para a **rede de casa**. O MySQL do XAMPP vem com o usuário `root` sem senha; por isso **não** deixe o notebook acessível pela internet (sem abrir portas no roteador). As senhas são guardadas com bcrypt, os códigos só como hash, e os arquivos `config*.php`, `lib/` e `privado/` ficam bloqueados para o navegador (arquivos `.htaccess`). A senha de app do Gmail fica só no `config-email.php` do notebook — não compartilhe esse arquivo.

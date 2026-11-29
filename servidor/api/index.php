@@ -3,16 +3,26 @@
    Guarda os mesmos documentos que o app usa no link do claude.ai (carteiras, lançamentos, recorrentes),
    cada um identificado por um caminho, como "wallets/abc123/expenses/xyz".
 
+   V14: o login passa a ser o E-MAIL. Todo e-mail é validado com um código (token) de 6 dígitos enviado
+   pelo Carteiro (Gmail ou modo simulado — veja config-email.php).
+     - Primeiro acesso: criarAdmin (nome, e-mail, senha) -> chega um código -> confirmarEmail -> entra.
+     - Admin cadastra (nome, e-mail) -> a pessoa recebe um convite com código -> definirSenha -> entra.
+     - Esqueci minha senha: enviarCodigo -> chega um código -> definirSenha -> entra.
+
    Todas as chamadas: POST api/index.php com JSON {"acao": "...", ...} e, depois do login, o cabeçalho X-Token.
-   Ações públicas: estado, criarAdmin (só quando não há usuários), entrar.
+   Ações públicas: estado, criarAdmin, entrar, confirmarEmail, enviarCodigo, definirSenha.
    Ações com login: eu, sair, trocarSenha, mudancas, gravar, atualizar, apagar.
-   Ações de administrador: usuarios, criarUsuario, redefinirSenha. */
+   Ações de administrador: usuarios, criarUsuario, reenviarUsuario, removerUsuario. */
 declare(strict_types=1);
 
-final class Api {
-  private PDO $db; private array $cfg; private ?array $usuario = null;
+require_once __DIR__ . '/carteiro.php';
 
-  public function __construct(array $cfg){ $this->cfg = $cfg; }
+final class Api {
+  private PDO $db; private array $cfg; private ?array $usuario = null; private Carteiro $carteiro;
+  private const MAX_TENTATIVAS = 5;          // erros de código antes de ele ser anulado
+  private const INTERVALO_REENVIO = 60000;   // ms entre dois envios para o mesmo e-mail
+
+  public function __construct(array $cfg, array $cfgEmail){ $this->cfg = $cfg + ['email' => $cfgEmail]; $this->carteiro = new Carteiro($cfgEmail); }
 
   /* ---------- entrada e saída ---------- */
   public function atender(): void {
@@ -26,12 +36,15 @@ final class Api {
       $this->conectar();
       $corpo = json_decode(file_get_contents('php://input') ?: '{}', true) ?: [];
       $acao = (string)($corpo['acao'] ?? ($_GET['acao'] ?? 'estado'));
-      $publicas = ['estado', 'criarAdmin', 'entrar'];
+      $publicas = ['estado', 'criarAdmin', 'entrar', 'confirmarEmail', 'enviarCodigo', 'definirSenha'];
       if (!in_array($acao, $publicas, true)) $this->autenticar();
       $metodo = 'acao' . ucfirst($acao);
       if (!method_exists($this, $metodo)) throw new ErroApi(400, 'Ação desconhecida.');
       $this->responder($this->$metodo($corpo));
-    } catch (ErroApi $e){ $this->responder(['erro' => $e->getMessage()], $e->status); }
+    } catch (ErroApi $e){
+      if ($this->db ?? null) { try { if ($this->db->inTransaction()) $this->db->rollBack(); } catch (Throwable $x) {} }
+      $this->responder(['erro' => $e->getMessage()] + ($e->motivo ? ['motivo' => $e->motivo] : []) + $e->extra, $e->status);
+    }
     catch (Throwable $e){ error_log('[meioameio] ' . $e); $this->responder(['erro' => 'Erro no servidor: ' . $e->getMessage()], 500); }
   }
   private function responder(array $dados, int $status = 200): void { http_response_code($status); echo json_encode($dados, JSON_UNESCAPED_UNICODE); }
@@ -49,12 +62,17 @@ final class Api {
       $tmp->exec("CREATE DATABASE IF NOT EXISTS `{$c['db_nome']}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
       $this->db = new PDO("$base;dbname={$c['db_nome']}", $c['db_usuario'], $c['db_senha'], $op);
     }
+    $this->guardarTabelasV13();
     $this->db->exec("CREATE TABLE IF NOT EXISTS usuarios (
-      id VARCHAR(32) PRIMARY KEY, usuario VARCHAR(60) NOT NULL UNIQUE, nome VARCHAR(80) NOT NULL,
-      senha VARCHAR(255) NOT NULL, admin TINYINT NOT NULL DEFAULT 0, criado BIGINT NOT NULL
+      id VARCHAR(32) PRIMARY KEY, email VARCHAR(190) NOT NULL UNIQUE, nome VARCHAR(80) NOT NULL,
+      senha VARCHAR(255) NULL, admin TINYINT NOT NULL DEFAULT 0, verificado TINYINT NOT NULL DEFAULT 0, criado BIGINT NOT NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $this->db->exec("CREATE TABLE IF NOT EXISTS sessoes (
       token CHAR(64) PRIMARY KEY, usuario_id VARCHAR(32) NOT NULL, expira BIGINT NOT NULL, INDEX (usuario_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $this->db->exec("CREATE TABLE IF NOT EXISTS codigos (
+      id INT AUTO_INCREMENT PRIMARY KEY, usuario_id VARCHAR(32) NOT NULL, tipo VARCHAR(10) NOT NULL,
+      hash CHAR(64) NOT NULL, expira BIGINT NOT NULL, tentativas INT NOT NULL DEFAULT 0, criado BIGINT NOT NULL, INDEX (usuario_id, tipo)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $this->db->exec("CREATE TABLE IF NOT EXISTS documentos (
       caminho VARCHAR(400) PRIMARY KEY, colecao VARCHAR(380) NOT NULL, dados LONGTEXT NOT NULL,
@@ -62,30 +80,51 @@ final class Api {
       INDEX idx_colecao (colecao, atualizado)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
   }
+  /** V13 -> V14 "começar do zero": as tabelas antigas (login por nome de usuário) não são apagadas,
+      só renomeadas para *_v13, e o V14 cria tabelas novas e vazias. */
+  private function guardarTabelasV13(): void {
+    $tem = $this->db->query("SHOW TABLES LIKE 'usuarios'")->fetchColumn();
+    if (!$tem || $this->db->query("SHOW COLUMNS FROM usuarios LIKE 'email'")->fetchColumn()) return;
+    $ren = [];
+    foreach (['usuarios', 'sessoes', 'documentos'] as $t){
+      if (!$this->db->query("SHOW TABLES LIKE '$t'")->fetchColumn()) continue;
+      $destino = $t . '_v13'; $n = 2; while ($this->db->query("SHOW TABLES LIKE '$destino'")->fetchColumn()) $destino = $t . '_v13_' . $n++;
+      $ren[] = "`$t` TO `$destino`";
+    }
+    if ($ren) $this->db->exec('RENAME TABLE ' . implode(', ', $ren));
+  }
 
   /* ---------- usuários e sessões ---------- */
   private function autenticar(): void {
     $t = $_SERVER['HTTP_X_TOKEN'] ?? '';
     if (!preg_match('/^[a-f0-9]{64}$/', $t)) throw new ErroApi(401, 'Faça login para continuar.');
-    $q = $this->db->prepare('SELECT u.id, u.usuario, u.nome, u.admin, s.expira FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id WHERE s.token = ?');
+    $q = $this->db->prepare('SELECT u.id, u.email, u.nome, u.admin, u.verificado, s.expira FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id WHERE s.token = ?');
     $q->execute([$t]); $u = $q->fetch();
     if (!$u || (int)$u['expira'] < self::agora()) throw new ErroApi(401, 'Sua sessão expirou. Entre de novo.');
     $this->usuario = $u;
   }
   private function exigirAdmin(): void { if (!(int)$this->usuario['admin']) throw new ErroApi(403, 'Só o administrador pode fazer isso.'); }
-  private static function publico(array $u): array { return ['id' => $u['id'], 'usuario' => $u['usuario'], 'nome' => $u['nome'], 'admin' => (bool)(int)$u['admin']]; }
-  private static function validarUsuario(string $usuario, string $senha, string $nome): void {
-    if (!preg_match('/^[a-z0-9._-]{3,60}$/', $usuario)) throw new ErroApi(400, 'Usuário: de 3 a 60 caracteres, só letras minúsculas, números, ponto, hífen ou sublinhado.');
-    if (mb_strlen($senha) < 6) throw new ErroApi(400, 'A senha precisa ter pelo menos 6 caracteres.');
-    if (trim($nome) === '') throw new ErroApi(400, 'Informe o nome.');
+  /** "usuario" continua existindo (= e-mail) para as telas antigas que mostravam o nome de usuário */
+  private static function publico(array $u): array {
+    return ['id' => $u['id'], 'email' => $u['email'], 'usuario' => $u['email'], 'nome' => $u['nome'], 'admin' => (bool)(int)$u['admin'],
+      'verificado' => (bool)(int)($u['verificado'] ?? 1), 'pendente' => !(int)($u['verificado'] ?? 1)];
   }
-  private function novoUsuario(string $usuario, string $senha, string $nome, bool $admin): array {
-    self::validarUsuario($usuario, $senha, $nome);
-    $existe = $this->db->prepare('SELECT 1 FROM usuarios WHERE usuario = ?'); $existe->execute([$usuario]);
-    if ($existe->fetch()) throw new ErroApi(409, 'Esse usuário já existe.');
-    $u = ['id' => 'u' . bin2hex(random_bytes(6)), 'usuario' => $usuario, 'nome' => trim($nome), 'admin' => $admin ? 1 : 0];
-    $this->db->prepare('INSERT INTO usuarios (id, usuario, nome, senha, admin, criado) VALUES (?,?,?,?,?,?)')
-      ->execute([$u['id'], $usuario, $u['nome'], password_hash($senha, PASSWORD_DEFAULT), $u['admin'], self::agora()]);
+  /** E-mail obrigatório e válido; sempre em minúsculas */
+  private static function email($valor): string {
+    $e = mb_strtolower(trim((string)$valor));
+    if ($e === '') throw new ErroApi(400, 'Informe o e-mail.');
+    if (strlen($e) > 190 || !filter_var($e, FILTER_VALIDATE_EMAIL) || !preg_match('/@[^@]+\.[a-z]{2,}$/', $e)) throw new ErroApi(400, 'E-mail inválido. Confira se está no formato nome@provedor.com.');
+    return $e;
+  }
+  private static function validarSenha(string $senha): void { if (mb_strlen($senha) < 6) throw new ErroApi(400, 'A senha precisa ter pelo menos 6 caracteres.'); }
+  private static function validarNome(string $nome): string { $n = trim($nome); if ($n === '') throw new ErroApi(400, 'Informe o nome.'); return mb_substr($n, 0, 80); }
+  private function buscarPorEmail(string $email): ?array { $q = $this->db->prepare('SELECT * FROM usuarios WHERE email = ?'); $q->execute([$email]); return $q->fetch() ?: null; }
+  private function buscarPorId(string $id): ?array { $q = $this->db->prepare('SELECT * FROM usuarios WHERE id = ?'); $q->execute([$id]); return $q->fetch() ?: null; }
+  private function novoUsuario(string $email, ?string $senha, string $nome, bool $admin): array {
+    if ($this->buscarPorEmail($email)) throw new ErroApi(409, 'Esse e-mail já está cadastrado.');
+    $u = ['id' => 'u' . bin2hex(random_bytes(6)), 'email' => $email, 'nome' => $nome, 'admin' => $admin ? 1 : 0, 'verificado' => 0];
+    $this->db->prepare('INSERT INTO usuarios (id, email, nome, senha, admin, verificado, criado) VALUES (?,?,?,?,?,0,?)')
+      ->execute([$u['id'], $email, $nome, $senha === null ? null : password_hash($senha, PASSWORD_DEFAULT), $u['admin'], self::agora()]);
     return $u;
   }
   private function novaSessao(array $u): array {
@@ -96,17 +135,104 @@ final class Api {
   }
   private function totalUsuarios(): int { return (int)$this->db->query('SELECT COUNT(*) FROM usuarios')->fetchColumn(); }
 
-  protected function acaoEstado(array $c): array { return ['ok' => true, 'temUsuarios' => $this->totalUsuarios() > 0, 'versao' => 'V13', 'agora' => self::agora()]; }
+  /* ---------- códigos (token de 6 dígitos) ---------- */
+  private static function hashCodigo(string $uid, string $codigo): string { return hash('sha256', $uid . '|' . $codigo); }
+  /** Gera um código novo (anula os anteriores do mesmo tipo) e manda por e-mail.
+      $tipo: "ativar" (validar e-mail / convite) ou "senha" (esqueci minha senha). $modelo: texto do e-mail. */
+  private function emitirCodigo(array $u, string $tipo, string $modelo, bool $respeitarIntervalo = true): void {
+    if ($respeitarIntervalo){
+      $q = $this->db->prepare('SELECT MAX(criado) FROM codigos WHERE usuario_id = ?'); $q->execute([$u['id']]);
+      $falta = (int)$q->fetchColumn() + self::INTERVALO_REENVIO - self::agora();
+      if ($falta > 0) throw new ErroApi(429, 'Um código acabou de ser enviado. Aguarde ' . (int)ceil($falta / 1000) . ' segundos para pedir outro.');
+    }
+    $min = (int)($this->cfg['email'][$tipo === 'senha' ? 'validade_senha_min' : 'validade_ativacao_min'] ?? ($tipo === 'senha' ? 30 : 1440));
+    $codigo = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+    $proprio = !$this->db->inTransaction(); if ($proprio) $this->db->beginTransaction();   // e-mail falhou = código não fica gravado
+    $this->db->prepare('DELETE FROM codigos WHERE usuario_id = ? AND tipo = ?')->execute([$u['id'], $tipo]);
+    $this->db->prepare('INSERT INTO codigos (usuario_id, tipo, hash, expira, criado) VALUES (?,?,?,?,?)')
+      ->execute([$u['id'], $tipo, self::hashCodigo($u['id'], $codigo), self::agora() + $min * 60000, self::agora()]);
+    $this->carteiro->enviarCodigo($u['email'], $u['nome'], $codigo, $modelo, $min);
+    if ($proprio) $this->db->commit();
+  }
+  /** Confere o código; se certo, ele é consumido. Aceita qualquer um dos tipos informados. */
+  private function conferirCodigo(array $u, array $tipos, $codigo): string {
+    $codigo = preg_replace('/\D/', '', (string)$codigo);
+    if (strlen($codigo) !== 6) throw new ErroApi(400, 'O código tem 6 números.');
+    $marcas = implode(',', array_fill(0, count($tipos), '?'));
+    $q = $this->db->prepare("SELECT * FROM codigos WHERE usuario_id = ? AND tipo IN ($marcas) ORDER BY criado DESC");
+    $q->execute(array_merge([$u['id']], $tipos)); $lista = $q->fetchAll();
+    if (!$lista) throw new ErroApi(400, 'Não há código válido para este e-mail. Peça um novo.', 'sem_codigo');
+    foreach ($lista as $c){
+      if ((int)$c['expira'] >= self::agora() && (int)$c['tentativas'] < self::MAX_TENTATIVAS && hash_equals($c['hash'], self::hashCodigo($u['id'], $codigo))){
+        $this->db->prepare('DELETE FROM codigos WHERE usuario_id = ? AND tipo = ?')->execute([$u['id'], $c['tipo']]);
+        return $c['tipo'];
+      }
+    }
+    $c = $lista[0];
+    if ((int)$c['expira'] < self::agora()) throw new ErroApi(400, 'Esse código venceu. Peça um novo.', 'sem_codigo');
+    $this->db->prepare('UPDATE codigos SET tentativas = tentativas + 1 WHERE id = ?')->execute([$c['id']]);
+    $resta = self::MAX_TENTATIVAS - (int)$c['tentativas'] - 1;
+    if ($resta <= 0){ $this->db->prepare('DELETE FROM codigos WHERE id = ?')->execute([$c['id']]); throw new ErroApi(400, 'Código errado muitas vezes. Peça um novo.', 'sem_codigo'); }
+    throw new ErroApi(400, "Código incorreto. Você ainda tem $resta tentativa" . ($resta > 1 ? 's' : '') . '.');
+  }
+  private function mensagemEnvio(string $email): string {
+    return $this->carteiro->modo() === 'simulado'
+      ? "Modo simulado (Gmail não configurado): o código para $email está no arquivo api/privado/emails.log do servidor."
+      : "Enviamos um código de 6 números para $email. Confira também a caixa de spam.";
+  }
+
+  /* ---------- ações públicas ---------- */
+  protected function acaoEstado(array $c): array { return ['ok' => true, 'temUsuarios' => $this->totalUsuarios() > 0, 'email' => $this->carteiro->modo(), 'versao' => 'V14', 'agora' => self::agora()]; }
+  /** Primeiro acesso: cria o administrador e manda o código para validar o e-mail */
   protected function acaoCriarAdmin(array $c): array {
-    if ($this->totalUsuarios() > 0) throw new ErroApi(403, 'O administrador já foi criado. Entre com usuário e senha.');
-    $u = $this->novoUsuario(strtolower(trim((string)($c['usuario'] ?? ''))), (string)($c['senha'] ?? ''), (string)($c['nome'] ?? ''), true);
-    return $this->novaSessao($u);
+    if ($this->totalUsuarios() > 0) throw new ErroApi(403, 'O administrador já foi criado. Entre com e-mail e senha.');
+    $email = self::email($c['email'] ?? ''); $nome = self::validarNome((string)($c['nome'] ?? '')); $senha = (string)($c['senha'] ?? ''); self::validarSenha($senha);
+    $this->db->beginTransaction();
+    $u = $this->novoUsuario($email, $senha, $nome, true);
+    $this->emitirCodigo($u, 'ativar', 'ativar', false);   // se o e-mail não sair, nada fica gravado
+    $this->db->commit();
+    return ['pendente' => true, 'email' => $email, 'mensagem' => $this->mensagemEnvio($email)];
   }
   protected function acaoEntrar(array $c): array {
-    $q = $this->db->prepare('SELECT * FROM usuarios WHERE usuario = ?'); $q->execute([strtolower(trim((string)($c['usuario'] ?? '')))]); $u = $q->fetch();
-    if (!$u || !password_verify((string)($c['senha'] ?? ''), $u['senha'])) throw new ErroApi(401, 'Usuário ou senha incorretos.');
+    $email = self::email($c['email'] ?? ($c['usuario'] ?? ''));
+    $u = $this->buscarPorEmail($email);
+    if ($u && $u['senha'] === null) throw new ErroApi(403, 'Este e-mail recebeu um convite. Toque em "Tenho um código" para criar sua senha.', 'convite');
+    if (!$u || !password_verify((string)($c['senha'] ?? ''), (string)$u['senha'])) throw new ErroApi(401, 'E-mail ou senha incorretos.');
+    if (!(int)$u['verificado']) throw new ErroApi(403, 'Seu e-mail ainda não foi validado. Digite o código que enviamos.', 'validar');
     return $this->novaSessao($u);
   }
+  /** Valida o e-mail de quem já tem senha (o administrador do primeiro acesso) e já entra */
+  protected function acaoConfirmarEmail(array $c): array {
+    $u = $this->buscarPorEmail(self::email($c['email'] ?? ''));
+    if (!$u || (int)$u['verificado']) throw new ErroApi(400, 'Este e-mail não está aguardando validação. Entre com e-mail e senha.');
+    if ($u['senha'] === null) throw new ErroApi(400, 'Use "Tenho um código" para criar sua senha.', 'convite');
+    $this->conferirCodigo($u, ['ativar'], $c['codigo'] ?? '');
+    $this->db->prepare('UPDATE usuarios SET verificado = 1 WHERE id = ?')->execute([$u['id']]); $u['verificado'] = 1;
+    return $this->novaSessao($u);
+  }
+  /** Pede um código por e-mail: convite/validação (quem ainda não validou) ou nova senha (quem já validou).
+      Não revela se o e-mail existe. */
+  protected function acaoEnviarCodigo(array $c): array {
+    $email = self::email($c['email'] ?? ''); $u = $this->buscarPorEmail($email);
+    if ($u){
+      if (!(int)$u['verificado']) $this->emitirCodigo($u, 'ativar', $u['senha'] === null ? 'convite' : 'ativar');
+      else $this->emitirCodigo($u, 'senha', 'senha');
+    }
+    return ['ok' => true, 'mensagem' => $u ? $this->mensagemEnvio($email) : "Se $email estiver cadastrado, um código de 6 números foi enviado para ele."];
+  }
+  /** Código + senha nova: ativa o convite ou troca a senha esquecida. Valida o e-mail e já entra. */
+  protected function acaoDefinirSenha(array $c): array {
+    $u = $this->buscarPorEmail(self::email($c['email'] ?? ''));
+    if (!$u) throw new ErroApi(400, 'Não há código válido para este e-mail. Peça um novo.', 'sem_codigo');
+    $senha = (string)($c['senha'] ?? ''); self::validarSenha($senha);
+    $this->conferirCodigo($u, ['ativar', 'senha'], $c['codigo'] ?? '');
+    $this->db->prepare('UPDATE usuarios SET senha = ?, verificado = 1 WHERE id = ?')->execute([password_hash($senha, PASSWORD_DEFAULT), $u['id']]);
+    $this->db->prepare('DELETE FROM sessoes WHERE usuario_id = ?')->execute([$u['id']]);
+    $u['verificado'] = 1;
+    return $this->novaSessao($u);
+  }
+
+  /* ---------- ações com login ---------- */
   protected function acaoEu(array $c): array { return ['usuario' => self::publico($this->usuario)]; }
   protected function acaoSair(array $c): array { $this->db->prepare('DELETE FROM sessoes WHERE token = ?')->execute([$_SERVER['HTTP_X_TOKEN'] ?? '']); return ['ok' => true]; }
   protected function acaoTrocarSenha(array $c): array {
@@ -116,20 +242,37 @@ final class Api {
     $this->db->prepare('UPDATE usuarios SET senha = ? WHERE id = ?')->execute([password_hash($nova, PASSWORD_DEFAULT), $this->usuario['id']]);
     return ['ok' => true];
   }
+
+  /* ---------- ações de administrador ---------- */
   protected function acaoUsuarios(array $c): array {
     $this->exigirAdmin();
-    return ['usuarios' => array_map([self::class, 'publico'], $this->db->query('SELECT id, usuario, nome, admin FROM usuarios ORDER BY criado')->fetchAll())];
+    return ['usuarios' => array_map([self::class, 'publico'], $this->db->query('SELECT id, email, nome, admin, verificado FROM usuarios ORDER BY criado')->fetchAll())];
   }
+  /** Cadastra nome + e-mail e envia o convite com o código; a própria pessoa cria a senha */
   protected function acaoCriarUsuario(array $c): array {
     $this->exigirAdmin();
-    return ['usuario' => self::publico($this->novoUsuario(strtolower(trim((string)($c['usuario'] ?? ''))), (string)($c['senha'] ?? ''), (string)($c['nome'] ?? ''), !empty($c['admin'])))];
+    $email = self::email($c['email'] ?? ''); $nome = self::validarNome((string)($c['nome'] ?? ''));
+    $this->db->beginTransaction();
+    $u = $this->novoUsuario($email, null, $nome, !empty($c['admin']));
+    $this->emitirCodigo($u, 'ativar', 'convite', false);
+    $this->db->commit();
+    return ['usuario' => self::publico($u), 'mensagem' => $this->mensagemEnvio($email)];
   }
-  protected function acaoRedefinirSenha(array $c): array {
+  /** Reenvia o convite (pendente) ou manda um código de nova senha (já ativo) */
+  protected function acaoReenviarUsuario(array $c): array {
     $this->exigirAdmin();
-    $nova = (string)($c['senha'] ?? ''); if (mb_strlen($nova) < 6) throw new ErroApi(400, 'A senha precisa ter pelo menos 6 caracteres.');
-    $q = $this->db->prepare('UPDATE usuarios SET senha = ? WHERE id = ?'); $q->execute([password_hash($nova, PASSWORD_DEFAULT), (string)($c['id'] ?? '')]);
-    if (!$q->rowCount()) throw new ErroApi(404, 'Usuário não encontrado.');
-    $this->db->prepare('DELETE FROM sessoes WHERE usuario_id = ?')->execute([(string)$c['id']]);
+    $u = $this->buscarPorId((string)($c['id'] ?? '')); if (!$u) throw new ErroApi(404, 'Usuário não encontrado.');
+    if (!(int)$u['verificado']) $this->emitirCodigo($u, 'ativar', $u['senha'] === null ? 'convite' : 'ativar');
+    else $this->emitirCodigo($u, 'senha', 'senha');
+    return ['ok' => true, 'mensagem' => $this->mensagemEnvio($u['email'])];
+  }
+  /** Remove um cadastro que ainda não foi ativado (ex.: e-mail digitado errado) */
+  protected function acaoRemoverUsuario(array $c): array {
+    $this->exigirAdmin();
+    $u = $this->buscarPorId((string)($c['id'] ?? '')); if (!$u) throw new ErroApi(404, 'Usuário não encontrado.');
+    if ((int)$u['verificado']) throw new ErroApi(400, 'Só dá para remover cadastros que ainda não foram ativados.');
+    $this->db->prepare('DELETE FROM codigos WHERE usuario_id = ?')->execute([$u['id']]);
+    $this->db->prepare('DELETE FROM usuarios WHERE id = ?')->execute([$u['id']]);
     return ['ok' => true];
   }
 
@@ -188,6 +331,11 @@ final class Api {
   }
 }
 
-final class ErroApi extends Exception { public int $status; public function __construct(int $status, string $msg){ parent::__construct($msg); $this->status = $status; } }
+/** Erro com status HTTP e, às vezes, um "motivo" que o app usa para mudar de tela (validar, convite, sem_codigo) */
+final class ErroApi extends Exception {
+  public int $status; public string $motivo; public array $extra;
+  public function __construct(int $status, string $msg, string $motivo = '', array $extra = []){ parent::__construct($msg); $this->status = $status; $this->motivo = $motivo; $this->extra = $extra; }
+}
 
-(new Api(require __DIR__ . '/config.php'))->atender();
+$cfgEmail = is_file(__DIR__ . '/config-email.php') ? require __DIR__ . '/config-email.php' : [];
+(new Api(require __DIR__ . '/config.php', is_array($cfgEmail) ? $cfgEmail : []))->atender();

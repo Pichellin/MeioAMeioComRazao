@@ -1,4 +1,4 @@
-# Como gerar o APK (V13)
+# Como gerar o APK (V14)
 
 Este projeto empacota o app (pasta `app`) num APK Android com o Capacitor. O APK funciona sem internet: gráficos, planilha e fontes vão dentro dele.
 
@@ -33,13 +33,13 @@ O `npm install` baixa o Capacitor e os plugins (pasta `node_modules`). O `cap sy
 1. Copie o `app-debug.apk` para o celular (cabo USB, Google Drive ou WhatsApp para você mesmo).
 2. Toque no arquivo e permita **"Instalar apps desconhecidos"** para o app que abriu o arquivo.
 3. O app aparece como **Meio a Meio**, com o ícone azul-marinho.
-4. Na primeira abertura ele pede o **Endereço do servidor** (ex.: `192.168.0.10/meioameio`, veja `COMO-INSTALAR-SERVIDOR.md`) e depois o seu usuário e senha. Sem servidor, toque em "Usar só neste celular".
+4. Na primeira abertura ele pede o **Endereço do servidor** (ex.: `192.168.0.10/meioameio`, veja `COMO-INSTALAR-SERVIDOR.md`) e depois o seu e-mail e senha (ou "Tenho um código", se recebeu um convite). Sem servidor, toque em "Usar só neste celular".
 
 ## Quando mudar o app
 
 Depois de alterar qualquer arquivo em `app`, rode de novo `npx cap sync android` e gere o APK outra vez.
 
-## Como o APK funciona na V13
+## Como o APK funciona na V14
 
 | Item | Situação |
 |---|---|

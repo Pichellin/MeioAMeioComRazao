@@ -10,7 +10,8 @@ class TelaAjustes extends Tela {
     const c = this.c;
     return this.secServidor() + this.secCarteira(c) + this.secPessoas(c) + this.secProjetos(c) + this.secRenda(c) + this.secRegra(c) + this.secCategorias(c) + this.secRecorrentes(c) + this.secAparencia() + this.secCarteiras();
   }
-  /** (V13) Servidor do XAMPP: endereço, usuário conectado, senha e (para o administrador) os usuários */
+  /** (V13) Servidor do XAMPP: endereço, usuário conectado, senha e (para o administrador) os usuários.
+      V14: usuários identificados pelo e-mail; o admin cadastra nome + e-mail e a pessoa recebe um convite com código. */
   secServidor(){
     const r = this.app.repo;
     if (!r.emServidor){
@@ -20,19 +21,22 @@ class TelaAjustes extends Tela {
     const cli = r.servidor, u = cli.usuario || {}, local = /localhost|127\.0\.0\.1/.test(cli.base);
     let corpo = Linha.html("Endereço", `<b>${U.esc(cli.base)}</b>`)
       + (local ? `<div class="hint">No celular use o IP do notebook no lugar de "localhost" (no Prompt de Comando: <b>ipconfig</b>, linha "Endereço IPv4"), por exemplo http://192.168.0.10/meioameio</div>` : "")
-      + Linha.html("Conectado como", `<b>${U.esc(u.nome || "")}</b> <span class="sub">(${U.esc(u.usuario || "")})</span>${u.admin ? " " + Pill.html("administrador") : ""}`)
+      + Linha.html("Conectado como", `<b>${U.esc(u.nome || "")}</b> <span class="sub">(${U.esc(u.email || u.usuario || "")})</span>${u.admin ? " " + Pill.html("administrador") : ""}`)
       + Botao.html({texto: "Sair deste aparelho", acao: "srvsair", tam: "sm", classe: "self-start"})
       + `<div class="tree-group"><b>Trocar minha senha</b><div class="grid2">${Campo.texto({rotulo: "Senha atual", id: "srv-atual", attrs: 'type="password"'})}${Campo.texto({rotulo: "Nova senha (mínimo 6)", id: "srv-nova", attrs: 'type="password"'})}</div>${Botao.html({texto: "Trocar senha", acao: "srvsenha", tam: "sm", classe: "self-start"})}</div>`;
     if (u.admin){
       if (!this.usuarios && !this.carregandoUsuarios){ this.carregandoUsuarios = true; cli.usuarios().then(l => { this.usuarios = l; }).catch(e => this.app.aviso.mostrar(e.message, "bad")).finally(() => { this.carregandoUsuarios = false; this.app.render(); }); }
-      corpo += `<div class="tree-group"><b>Usuários do servidor</b>${(this.usuarios || []).map(x => `<div class="cat-row" style="grid-template-columns:1fr 120px auto">
-          <span><b>${U.esc(x.nome)}</b> <span class="sub">${U.esc(x.usuario)}</span>${x.admin ? " " + Pill.html("admin", "muted") : ""}</span>
-          ${Campo.texto({id: `srv-reset-${x.id}`, placeholder: "nova senha", attrs: 'type="password" aria-label="Nova senha"'})}
-          ${Botao.html({texto: "Redefinir", acao: "srvredef", tam: "sm", dados: {id: x.id}})}</div>`).join("") || `<div class="sub">Carregando…</div>`}
-        <div class="sub">Novo usuário (cada pessoa entra com o seu):</div>
-        <div class="grid2">${Campo.texto({rotulo: "Nome", id: "srv-nome", placeholder: "pessoa002"})}${Campo.texto({rotulo: "Usuário", id: "srv-user", placeholder: "pessoa002"})}</div>
-        <div class="grid2">${Campo.texto({rotulo: "Senha (mínimo 6)", id: "srv-pass", attrs: 'type="password"'})}${Campo.check({id: "srv-admin", marcado: false, texto: "Também é administrador"})}</div>
-        ${Botao.html({texto: "Criar usuário", acao: "srvnovo", tom: "primary", tam: "sm", classe: "self-start"})}</div>`;
+      const simulado = r.estadoServidor?.email === "simulado";
+      corpo += `<div class="tree-group"><b>Usuários do servidor</b>
+        <div class="hint">E-mail: ${simulado ? `<b>modo simulado</b> — nenhum e-mail sai; os códigos ficam em api/privado/emails.log no notebook. Para enviar de verdade, preencha o Gmail em api/config-email.php.` : `<b>Gmail</b> — os códigos são enviados por e-mail.`}</div>
+        ${(this.usuarios || []).map(x => `<div class="cat-row" style="grid-template-columns:1fr auto auto">
+          <span><b>${U.esc(x.nome)}</b> <span class="sub">${U.esc(x.email || x.usuario)}</span>${x.admin ? " " + Pill.html("admin", "muted") : ""} ${x.pendente ? Pill.html("aguardando código", "bad") : Pill.html("ativo")}</span>
+          ${Botao.html({texto: x.pendente ? "Reenviar convite" : "Enviar código de senha", acao: "srvreenviar", tam: "sm", dados: {id: x.id}})}
+          ${x.pendente && x.id !== u.id ? Botao.html({texto: "Remover", acao: "srvremover", tam: "sm", tom: "danger", dados: {id: x.id}}) : "<span></span>"}</div>`).join("") || `<div class="sub">Carregando…</div>`}
+        <div class="sub">Novo usuário: informe o nome e o e-mail. A pessoa recebe um convite com um código de 6 números, toca em "Tenho um código" na tela de entrada e cria a própria senha.</div>
+        <div class="grid2">${Campo.texto({rotulo: "Nome", id: "srv-nome", placeholder: "pessoa002"})}${Campo.texto({rotulo: "E-mail (obrigatório)", id: "srv-email", placeholder: "pessoa002@email.com", attrs: 'type="email" inputmode="email" autocapitalize="off"'})}</div>
+        ${Campo.check({id: "srv-admin", marcado: false, texto: "Também é administrador"})}
+        ${Botao.html({texto: "Cadastrar e enviar convite", acao: "srvnovo", tom: "primary", tam: "sm", classe: "self-start"})}</div>`;
     }
     return Card.html({titulo: "Servidor e usuários", id: "servidor", direita: Pill.html(r.banco?.falhas ? "sem conexão" : "conectado", r.banco?.falhas ? "bad" : ""), corpo});
   }
@@ -178,16 +182,25 @@ class TelaAjustes extends Tela {
         try { await app.repo.servidor.trocarSenha(U.$("#srv-atual").value, U.$("#srv-nova").value); U.$("#srv-atual").value = U.$("#srv-nova").value = ""; app.aviso.mostrar("Senha trocada."); }
         catch(e){ app.aviso.mostrar(e.message, "bad"); }
       },
-      srvnovo: async () => {
-        const dados = {nome: U.$("#srv-nome").value.trim(), usuario: U.$("#srv-user").value.trim().toLowerCase(), senha: U.$("#srv-pass").value, admin: U.$("#srv-admin").checked};
-        try { await app.repo.servidor.criarUsuario(dados); this.usuarios = null; app.aviso.mostrar(`Usuário ${dados.usuario} criado. Passe o usuário e a senha para a pessoa.`); U.$("#srv-nome").blur(); app.render(); }
+      srvnovo: async el => {
+        const dados = {nome: U.$("#srv-nome").value.trim(), email: ClienteServidor.email(U.$("#srv-email").value), admin: U.$("#srv-admin").checked};
+        if (!dados.nome) return app.aviso.mostrar("Informe o nome.", "bad");
+        if (!ClienteServidor.emailValido(dados.email)) return app.aviso.mostrar("E-mail inválido. Confira se está no formato nome@provedor.com.", "bad");
+        el.disabled = true;
+        try { const r = await app.repo.servidor.criarUsuario(dados); this.usuarios = null; U.$("#srv-nome").value = U.$("#srv-email").value = ""; app.aviso.mostrar(`Convite enviado. ${r.mensagem || ""}`); U.$("#srv-nome").blur(); app.render(); }
         catch(e){ app.aviso.mostrar(e.message, "bad"); }
+        finally { el.disabled = false; }
       },
-      srvredef: async el => {
-        const i = U.$(`#srv-reset-${CSS.escape(el.dataset.id)}`);
-        try { await app.repo.servidor.redefinirSenha(el.dataset.id, i.value); i.value = ""; app.aviso.mostrar("Senha redefinida. A pessoa precisa entrar de novo."); }
+      srvreenviar: async el => {
+        el.disabled = true;
+        try { const r = await app.repo.servidor.reenviarUsuario(el.dataset.id); app.aviso.mostrar(r.mensagem || "Código enviado."); }
         catch(e){ app.aviso.mostrar(e.message, "bad"); }
+        finally { el.disabled = false; }
       },
+      srvremover: el => app.confirmar(el, "srvrm" + el.dataset.id, async () => {
+        try { await app.repo.servidor.removerUsuario(el.dataset.id); this.usuarios = null; app.aviso.mostrar("Cadastro removido."); app.render(); }
+        catch(e){ app.aviso.mostrar(e.message, "bad"); }
+      }),
       theme: el => { U.lsSet("mam-theme", el.dataset.v); app.aplicarTema(); app.render(); },
       delwallet: el => app.confirmar(el, "delw", async () => {
         const c = this.c;

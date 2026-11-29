@@ -1,6 +1,6 @@
 /* Meio a Meio com Razão — js/nucleo/servidor.js
    Conexão com o servidor próprio (PHP + MySQL no XAMPP).
-   ClienteServidor: chamadas à API (login, usuários e documentos).
+   ClienteServidor: chamadas à API (login por e-mail + código, usuários e documentos).
    BancoServidor: mesma interface de BancoLocal/BancoNuvem (ouvir, gravar, atualizar, apagar);
    busca as mudanças a cada 4 segundos (15 s com o app em segundo plano) e logo após cada gravação. */
 "use strict";
@@ -23,7 +23,7 @@ class ClienteServidor {
     } catch(e){ throw {code: "unavailable", message: "Sem conexão com o servidor. Confira o Wi-Fi e se o XAMPP (Apache e MySQL) está ligado."}; }
     finally { clearTimeout(t); }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw {code: r.status === 401 ? "unauthenticated" : r.status === 403 ? "forbidden" : r.status >= 500 ? "unavailable" : "invalid_argument", status: r.status, message: j.erro || `Erro ${r.status} no servidor.`};
+    if (!r.ok) throw {code: r.status === 401 ? "unauthenticated" : r.status === 403 ? "forbidden" : (r.status >= 500 && r.status !== 502) ? "unavailable" : "invalid_argument", status: r.status, motivo: j.motivo || "", message: j.erro || `Erro ${r.status} no servidor.`};
     return j;
   }
   estado(){ return this.chamar("estado", {}, {tempo: 4000}); }
@@ -35,13 +35,26 @@ class ClienteServidor {
     try { this.usuario = (await this.chamar("eu")).usuario; return this.usuario; }
     catch(e){ if (e.code === "unauthenticated") this.esquecer(); if (e.code === "unavailable") throw e; return null; }
   }
-  async entrar(usuario, senha){ return this.guardar(await this.chamar("entrar", {usuario, senha})); }
-  async criarAdmin(nome, usuario, senha){ return this.guardar(await this.chamar("criarAdmin", {nome, usuario, senha})); }
+  /* V14: o login é o e-mail, validado por um código de 6 números que chega por e-mail */
+  static email(v){ return String(v || "").trim().toLowerCase(); }
+  /** Confere o formato do e-mail antes de chamar o servidor (o servidor confere de novo) */
+  static emailValido(v){ return /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(String(v || "").trim()); }
+  async entrar(email, senha){ return this.guardar(await this.chamar("entrar", {email: ClienteServidor.email(email), senha})); }
+  /** Primeiro acesso: cria o admin; o servidor manda o código e responde {pendente, mensagem} (ainda sem login) */
+  criarAdmin(nome, email, senha){ return this.chamar("criarAdmin", {nome, email: ClienteServidor.email(email), senha}, {tempo: 30000}); }
+  async confirmarEmail(email, codigo){ return this.guardar(await this.chamar("confirmarEmail", {email: ClienteServidor.email(email), codigo})); }
+  /** Convite ou "esqueci minha senha": manda um código para o e-mail */
+  enviarCodigo(email){ return this.chamar("enviarCodigo", {email: ClienteServidor.email(email)}, {tempo: 30000}); }
+  async definirSenha(email, codigo, senha){ return this.guardar(await this.chamar("definirSenha", {email: ClienteServidor.email(email), codigo, senha})); }
   async sair(){ try { await this.chamar("sair"); } catch(e) {} this.esquecer(); }
   trocarSenha(atual, nova){ return this.chamar("trocarSenha", {atual, nova}); }
   async usuarios(){ return (await this.chamar("usuarios")).usuarios; }
-  criarUsuario(dados){ return this.chamar("criarUsuario", dados); }
-  redefinirSenha(id, senha){ return this.chamar("redefinirSenha", {id, senha}); }
+  /** Admin: {nome, email, admin} — a pessoa recebe o convite com o código e cria a própria senha */
+  criarUsuario(dados){ return this.chamar("criarUsuario", {...dados, email: ClienteServidor.email(dados.email)}, {tempo: 30000}); }
+  /** Admin: reenvia o convite (pendente) ou manda código de nova senha (ativo) */
+  reenviarUsuario(id){ return this.chamar("reenviarUsuario", {id}, {tempo: 30000}); }
+  /** Admin: remove um cadastro ainda não ativado */
+  removerUsuario(id){ return this.chamar("removerUsuario", {id}); }
 }
 
 class BancoServidor {
