@@ -1,4 +1,4 @@
-# Como gerar o APK (v1.17.0)
+# Como gerar o APK (v1.17.1)
 
 Este projeto empacota o app (pasta `app`) num APK Android com o Capacitor. O APK funciona sem internet: gráficos, planilha e fontes vão dentro dele.
 
@@ -39,7 +39,7 @@ O `npm install` baixa o Capacitor e os plugins (pasta `node_modules`). O `cap sy
 
 Depois de alterar qualquer arquivo em `app`, rode de novo `npx cap sync android` e gere o APK outra vez.
 
-## Como o APK funciona na v1.17.0
+## Como o APK funciona na v1.17.1
 
 | Item | Situação |
 |---|---|

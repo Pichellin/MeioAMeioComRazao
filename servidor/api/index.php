@@ -24,7 +24,7 @@ final class Api {
   private const MAX_TENTATIVAS = 5;          // erros de código antes de ele ser anulado
   private const INTERVALO_REENVIO = 60000;   // ms entre dois envios para o mesmo e-mail
 
-  public const VERSAO = '1.17.0';
+  public const VERSAO = '1.17.1';
   public function __construct(array $cfg, array $cfgEmail){
     $this->cfg = $cfg + ['email' => $cfgEmail, 'backup_dias' => 30, 'fuso' => 'America/Sao_Paulo'];
     @date_default_timezone_set((string)$this->cfg['fuso']);   // o XAMPP vem com o fuso da Alemanha: datas dos backups no horário de Brasília
@@ -70,7 +70,7 @@ final class Api {
       $tmp->exec("CREATE DATABASE IF NOT EXISTS `{$c['db_nome']}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
       $this->db = new PDO("$base;dbname={$c['db_nome']}", $c['db_usuario'], $c['db_senha'], $op);
     }
-    $this->guardarTabelasV13();
+    $this->organizarTabelas();
     $this->db->exec("CREATE TABLE IF NOT EXISTS usuarios (
       id VARCHAR(32) PRIMARY KEY, email VARCHAR(190) NOT NULL UNIQUE, nome VARCHAR(80) NOT NULL,
       senha VARCHAR(255) NULL, admin TINYINT NOT NULL DEFAULT 0, verificado TINYINT NOT NULL DEFAULT 0, criado BIGINT NOT NULL
@@ -87,19 +87,31 @@ final class Api {
       atualizado BIGINT NOT NULL, apagado TINYINT NOT NULL DEFAULT 0, autor VARCHAR(32) NULL,
       INDEX idx_colecao (colecao, atualizado)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $this->marcarEsquema();
   }
-  /** V13 -> V14 "começar do zero": as tabelas antigas (login por nome de usuário) não são apagadas,
-      só renomeadas para *_v13, e o V14 cria tabelas novas e vazias. */
-  private function guardarTabelasV13(): void {
-    $tem = $this->db->query("SHOW TABLES LIKE 'usuarios'")->fetchColumn();
-    if (!$tem || $this->db->query("SHOW COLUMNS FROM usuarios LIKE 'email'")->fetchColumn()) return;
-    $ren = [];
-    foreach (['usuarios', 'sessoes', 'documentos'] as $t){
-      if (!$this->db->query("SHOW TABLES LIKE '$t'")->fetchColumn()) continue;
-      $destino = $t . '_v13'; $n = 2; while ($this->db->query("SHOW TABLES LIKE '$destino'")->fetchColumn()) $destino = $t . '_v13_' . $n++;
-      $ren[] = "`$t` TO `$destino`";
-    }
-    if ($ren) $this->db->exec('RENAME TABLE ' . implode(', ', $ren));
+  /** (v1.17.1) Banco sem tabelas repetidas: nada de cópias "_v13". O esquema tem versão na tabela meta e,
+      quando mudar, muda no lugar (ALTER), sem duplicar tabela. Tabelas antigas encontradas são salvas num
+      arquivo .sql em privado/backups (se tiverem dados) e apagadas. */
+  private function organizarTabelas(): void {
+    $backup = $this->backup();
+    // 1) banco ainda no formato da V13 (login por nome de usuário): salva e apaga as tabelas antigas
+    if ($this->db->query("SHOW TABLES LIKE 'usuarios'")->fetchColumn() && !$this->db->query("SHOW COLUMNS FROM usuarios LIKE 'email'")->fetchColumn())
+      $this->aposentar(array_values(array_filter(['usuarios', 'sessoes', 'documentos'], fn($t) => (bool)$this->db->query("SHOW TABLES LIKE '$t'")->fetchColumn())), 'v13', $backup);
+    // 2) cópias "_v13" deixadas pela V14–V16
+    $velhas = array_values(array_filter($this->db->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN), fn($t) => (bool)preg_match('/^(usuarios|sessoes|documentos|codigos)_v\d+(_\d+)?$/', (string)$t)));
+    if ($velhas) $this->aposentar($velhas, 'v13', $backup);
+  }
+  /** Salva (se houver algum dado) e apaga tabelas que não são mais usadas */
+  private function aposentar(array $tabelas, string $rotulo, Backup $backup): void {
+    if (!$tabelas) return;
+    $linhas = 0; foreach ($tabelas as $t) $linhas += (int)$this->db->query("SELECT COUNT(*) FROM `$t`")->fetchColumn();
+    if ($linhas > 0) $backup->salvarTabelas($tabelas, $rotulo);   // se não conseguir salvar, lança erro e não apaga nada
+    $this->db->exec('DROP TABLE IF EXISTS ' . implode(', ', array_map(fn($t) => "`$t`", $tabelas)));
+  }
+  /** Versão do esquema do banco (tabela meta) */
+  private function marcarEsquema(): void {
+    $this->db->exec("CREATE TABLE IF NOT EXISTS meta (chave VARCHAR(40) PRIMARY KEY, valor VARCHAR(255) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $this->db->prepare("REPLACE INTO meta (chave, valor) VALUES ('esquema', ?)")->execute([self::VERSAO]);
   }
 
   /* ---------- usuários e sessões ---------- */

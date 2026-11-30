@@ -10,13 +10,23 @@ declare(strict_types=1);
 
 final class Backup {
   /** Tabelas com dados no backup; as outras vão só com a estrutura */
-  private const COM_DADOS = ['usuarios', 'documentos'];
+  private const COM_DADOS = ['usuarios', 'documentos', 'meta'];
   private const SO_ESTRUTURA = ['sessoes', 'codigos'];
   private const LOTE = 200;   // linhas por INSERT
 
   public function __construct(private PDO $db, private string $pasta, private int $dias = 30){}
 
-  public static function nomeValido(string $n): bool { return (bool)preg_match('/^meioameio-\d{4}-\d{2}-\d{2}(-\d{6})?\.sql$/', $n); }
+  public static function nomeValido(string $n): bool { return (bool)preg_match('/^meioameio-(antigas-[a-z0-9]+-)?\d{4}-\d{2}-\d{2}(-\d{6})?\.sql$/', $n); }
+  /** Só os backups comuns (diários e "agora") entram na limpeza dos 30 dias; os de tabelas antigas ficam guardados */
+  private static function rotativo(string $n): bool { return (bool)preg_match('/^meioameio-\d{4}-\d{2}-\d{2}(-\d{6})?\.sql$/', $n); }
+
+  /** (v1.17.1) Salva tabelas específicas (com dados) num arquivo próprio — usado antes de apagar tabelas antigas */
+  public function salvarTabelas(array $tabelas, string $rotulo): string {
+    if (!is_dir($this->pasta) && !@mkdir($this->pasta, 0775, true)) throw new RuntimeException('Não consegui criar a pasta de backups.');
+    $nome = 'meioameio-antigas-' . preg_replace('/[^a-z0-9]/', '', strtolower($rotulo)) . '-' . date('Y-m-d-His') . '.sql';
+    $this->gerar($nome, $tabelas, []);
+    return $nome;
+  }
 
   /** Faz o backup do dia se ainda não existe. Nunca derruba a requisição: falha vira log. */
   public function diario(): void {
@@ -53,21 +63,23 @@ final class Backup {
   /** Mantém só os backups diários dos últimos N dias (os feitos "agora" contam junto) */
   private function limpar(): void {
     $lista = $this->listar();
+    $lista = array_values(array_filter($lista, fn($b) => self::rotativo($b['nome'])));
     foreach (array_slice($lista, max(1, $this->dias)) as $b) @unlink($this->pasta . '/' . $b['nome']);
   }
 
   /** Escreve o .sql em um arquivo temporário e só renomeia no fim (nunca fica um backup pela metade) */
-  private function gerar(string $nome): void {
+  private function gerar(string $nome, ?array $comDados = null, ?array $soEstrutura = null): void {
+    $comDados ??= self::COM_DADOS; $soEstrutura ??= self::SO_ESTRUTURA;
     $tmp = $this->pasta . '/' . $nome . '.tmp'; $f = fopen($tmp, 'w'); if (!$f) throw new RuntimeException('Não consegui gravar o backup.');
     try {
       $banco = (string)$this->db->query('SELECT DATABASE()')->fetchColumn();
       fwrite($f, "-- Meio a Meio com Razão — backup do banco `$banco`\n-- Gerado em " . date('d/m/Y H:i:s') . "\n-- Para restaurar: phpMyAdmin › banco $banco › Importar › escolha este arquivo.\n-- ATENÇÃO: restaurar substitui os dados atuais.\n\n");
       fwrite($f, "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\n\n");
-      foreach (array_merge(self::COM_DADOS, self::SO_ESTRUTURA) as $t){
+      foreach (array_merge($comDados, $soEstrutura) as $t){
         if (!$this->db->query("SHOW TABLES LIKE " . $this->db->quote($t))->fetchColumn()) continue;
         $criar = $this->db->query("SHOW CREATE TABLE `$t`")->fetch(PDO::FETCH_NUM)[1];
         fwrite($f, "DROP TABLE IF EXISTS `$t`;\n$criar;\n\n");
-        if (!in_array($t, self::COM_DADOS, true)) continue;
+        if (!in_array($t, $comDados, true)) continue;
         $q = $this->db->query("SELECT * FROM `$t`"); $linhas = [];
         while ($r = $q->fetch(PDO::FETCH_ASSOC)){
           $linhas[] = '(' . implode(',', array_map(fn($v) => $v === null ? 'NULL' : $this->db->quote((string)$v), $r)) . ')';

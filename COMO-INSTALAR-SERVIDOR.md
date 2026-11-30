@@ -1,4 +1,4 @@
-# Como instalar o servidor no XAMPP (v1.17.0 — login por e-mail, saldo da pessoa, backup e senha do MySQL)
+# Como instalar o servidor no XAMPP (v1.17.1 — login por e-mail, saldo da pessoa, backup, senha do MySQL e banco organizado)
 
 Com o servidor, o app guarda os dados no MySQL do notebook e todo mundo da casa usa os mesmos dados: pelo navegador do notebook, pelo navegador do celular ou pelo APK. Cada pessoa entra com o **seu e-mail** e a sua senha, e todo e-mail é validado com um **código de 6 números** enviado para ele.
 
@@ -129,6 +129,24 @@ O XAMPP vem com o usuário `root` **sem senha**. O `criar-usuario-mysql.bat` cri
 - O `root` e o phpMyAdmin continuam como estavam.
 - Fica uma cópia do config anterior: `config.php.antes-usuario-mysql.bak`. Para voltar atrás, renomeie a cópia para `config.php`.
 - Pode rodar de novo quando quiser: ele gera uma senha nova e atualiza o `config.php`.
+
+## Banco organizado, sem tabelas repetidas (v1.17.1)
+
+| Situação | O que acontece |
+|---|---|
+| Tabelas `usuarios_v13`, `sessoes_v13`, `documentos_v13` (deixadas pela V14–V16) | No primeiro acesso da v1.17.1 elas são **apagadas sozinhas**. Se tiverem algum dado, antes ele é salvo em `api\privado\backups\meioameio-antigas-v13-….sql` |
+| Mudanças futuras no banco | Feitas no lugar, sem criar cópias com versão no nome. A versão do esquema fica na tabela `meta` |
+| Quer **apagar tudo e recomeçar** | Rode o **`zerar-banco.bat`** (pasta da versão). Ele pede para digitar `APAGAR`, faz um backup completo em `api\privado\backups\meioameio-antigas-zerar-….sql` e só então apaga e recria o banco vazio. Ao abrir o app, ele cria as tabelas e pede o administrador. Nos celulares, é preciso entrar de novo |
+
+Tabelas do banco a partir desta versão:
+
+| Tabela | Guarda |
+|---|---|
+| `usuarios` | Pessoas com login (e-mail, nome, senha criptografada, admin) |
+| `sessoes` | Logins ativos em cada aparelho (temporário) |
+| `codigos` | Códigos de 6 números enviados por e-mail (temporário) |
+| `documentos` | Carteiras, lançamentos, recorrentes e perfis |
+| `meta` | Versão do esquema do banco |
 
 ## Segurança
 
