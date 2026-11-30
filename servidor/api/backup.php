@@ -10,8 +10,11 @@ declare(strict_types=1);
 
 final class Backup {
   /** Tabelas com dados no backup; as outras vão só com a estrutura */
-  private const COM_DADOS = ['usuarios', 'documentos', 'meta'];
-  private const SO_ESTRUTURA = ['sessoes', 'codigos'];
+  /** (v2.0.0) Tabelas mmr_; sessões e códigos de e-mail só com a estrutura (são temporários). As visões mmr_vw_ são recriadas pela API. */
+  private const COM_DADOS = ['mmr_usuario', 'mmr_meta', 'mmr_sequencia', 'mmr_perfil_renda', 'mmr_carteira', 'mmr_carteira_membro', 'mmr_categoria', 'mmr_projeto',
+    'mmr_conta_banco', 'mmr_movimentacao', 'mmr_entrada', 'mmr_saida', 'mmr_saida_divisao', 'mmr_investimento', 'mmr_transferencia', 'mmr_acerto',
+    'mmr_recorrencia', 'mmr_sincronizacao'];
+  private const SO_ESTRUTURA = ['mmr_sessao', 'mmr_codigo'];
   private const LOTE = 200;   // linhas por INSERT
 
   public function __construct(private PDO $db, private string $pasta, private int $dias = 30){}
@@ -74,7 +77,7 @@ final class Backup {
     try {
       $banco = (string)$this->db->query('SELECT DATABASE()')->fetchColumn();
       fwrite($f, "-- Meio a Meio com Razão — backup do banco `$banco`\n-- Gerado em " . date('d/m/Y H:i:s') . "\n-- Para restaurar: phpMyAdmin › banco $banco › Importar › escolha este arquivo.\n-- ATENÇÃO: restaurar substitui os dados atuais.\n\n");
-      fwrite($f, "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\n\n");
+      fwrite($f, "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\n-- Depois de importar, abra o app: ele recria as visões de saldo (mmr_vw_...).\n\n");
       foreach (array_merge($comDados, $soEstrutura) as $t){
         if (!$this->db->query("SHOW TABLES LIKE " . $this->db->quote($t))->fetchColumn()) continue;
         $criar = $this->db->query("SHOW CREATE TABLE `$t`")->fetch(PDO::FETCH_NUM)[1];

@@ -1,0 +1,68 @@
+# Banco de dados — Meio a Meio com Razão (v2.0.0)
+
+Banco `meioameio` (MySQL/MariaDB do XAMPP). Todas as tabelas têm o prefixo **`mmr_`**. O código que cria as tabelas, migra os dados antigos e faz a tradução para o app está em `servidor/api/financeiro.php`.
+
+## Regras
+
+| Regra | Como o banco garante |
+|---|---|
+| Toda movimentação financeira passa por **`mmr_movimentacao`** | Entrada, saída, aporte, acerto e transferência sempre geram uma linha nela. As tabelas de detalhe são 1 para 1 com ela e são apagadas junto (`ON DELETE CASCADE`) |
+| O usuário é o dono da informação | Carteira privada: `mmr_carteira.privada = 1` e `dono_usuario_id`; só o dono lê e grava. Conta pessoal: `mmr_conta_banco.usuario_id`; só o dono vê |
+| Individual, casal e grupo não se misturam | Cada movimentação pertence a **uma** carteira (`carteira_id`). Nada é copiado de uma carteira para outra |
+| O efeito no saldo se comunica | As visões `mmr_vw_` somam o efeito por pessoa e por conta, juntando todas as carteiras: a minha parte de um gasto do casal (`mmr_saida_divisao`) entra no meu saldo pessoal, e a conta de onde saiu o dinheiro diminui |
+| Pendente não conta | Data futura ou conta a pagar ainda não paga ficam fora dos saldos |
+| Pronto para sincronizar offline (v2.1.0) | Registros com `id` gerado no aparelho, `versao` (conta as alterações), `seq` (ordem do servidor, de `mmr_sequencia`), `apagado` (marca de exclusão) e `autor_usuario_id`. Cada gravação fica em `mmr_sincronizacao` |
+| Sem tabelas repetidas | Mudanças futuras alteram as tabelas no lugar; a versão do banco fica em `mmr_meta` (chave `esquema`) |
+
+## Tabelas
+
+| Tabela | Guarda | Chave | Liga com |
+|---|---|---|---|
+| `mmr_usuario` | Login: e-mail, nome, senha (bcrypt), admin, e-mail validado | `id` | — |
+| `mmr_sessao` | Logins ativos em cada aparelho (temporário) | `token` | `mmr_usuario` |
+| `mmr_codigo` | Códigos de 6 números enviados por e-mail (temporário, só o hash) | `id` | `mmr_usuario` |
+| `mmr_perfil_renda` | Renda da pessoa: salário, outras rendas, dia do pagamento, % do alerta, conta padrão | `usuario_id` | `mmr_usuario` |
+| `mmr_carteira` | Carteira individual, casal ou grupo; privada ou compartilhada; dia de início do mês; divisão padrão; metas (`config`) | `id` | dono → `mmr_usuario` |
+| `mmr_carteira_membro` | Pessoas da carteira: nome, cor, peso da divisão, renda digitada, login ligado (`usuario_id`), arquivada | `carteira_id + id` | FK `mmr_carteira` |
+| `mmr_categoria` | Categorias e subcategorias (`pai_id`), grupo 50/30/20 | `carteira_id + id` | FK `mmr_carteira` |
+| `mmr_projeto` | Etiquetas de projeto (viagem, reforma) | `carteira_id + id` | FK `mmr_carteira` |
+| `mmr_conta_banco` | Contas: nome, banco, tipo, saldo inicial. **Pessoal** (`usuario_id`) ou **conjunta** (`carteira_id`) | `id` | `mmr_usuario` ou `mmr_carteira` |
+| **`mmr_movimentacao`** | **Toda** movimentação: tipo (`entrada`, `saida`, `investimento`, `acerto`, `transferencia`), valor, data, descrição, categoria, projeto, **conta**, pessoa, recorrência de origem | `id` | FK `mmr_carteira` |
+| `mmr_entrada` | Receita: quem recebeu, fonte (salário, extra, reembolso…) | `movimentacao_id` | FK `mmr_movimentacao` |
+| `mmr_saida` | Despesa: quem pagou, forma de pagamento, modo de divisão, parcela (grupo, n de N), conta a pagar, paga, vencimento | `movimentacao_id` | FK `mmr_movimentacao` |
+| `mmr_saida_divisao` | **Parte de cada pessoa** em cada despesa (% e R$; a soma das partes é igual ao total) | `movimentacao_id + membro_id` | FK `mmr_saida` |
+| `mmr_investimento` | Aporte em reserva ou investimento: quem aportou | `movimentacao_id` | FK `mmr_movimentacao` |
+| `mmr_acerto` | Acerto entre pessoas: de quem, para quem | `movimentacao_id` | FK `mmr_movimentacao` |
+| `mmr_transferencia` | Dinheiro entre contas: origem e destino (pronta para uso futuro) | `movimentacao_id` | FK `mmr_movimentacao` |
+| `mmr_recorrencia` | Modelos que se repetem (aluguel, salário): frequência, início, fim, gerado até; o resto do modelo em JSON | `id` | FK `mmr_carteira` |
+| `mmr_sequencia` | Contador da ordem das mudanças (`seq`) | `id` | — |
+| `mmr_sincronizacao` | Registro de cada gravação: quem, o quê, quando, `seq` (histórico e base da sincronização offline) | `id` | — |
+| `mmr_meta` | Versão do banco e resultado da migração (`migracao_v2`) | `chave` | — |
+
+Campos de controle presentes nas tabelas sincronizadas: `seq`, `versao`, `apagado`, `autor_usuario_id`, `criado`, `atualizado` (ms). Colunas `extra`/`config`/`modelo` (JSON) guardam campos do app que não têm coluna própria (cores, metas, campos de versões antigas), para nada se perder.
+
+## Visões de saldo
+
+| Visão | Mostra | Fórmula |
+|---|---|---|
+| `mmr_vw_saldo_conta` | Saldo atual de cada conta bancária | saldo inicial + entradas − saídas − aportes − acertos − transferências de saída + transferências de entrada |
+| `mmr_vw_saldo_pessoal` | Por pessoa, carteira e mês (calendário) | salário lançado, outras entradas, **minha parte** das saídas, meus aportes |
+| `mmr_vw_saldo_pessoal_mes` | Por pessoa e mês, juntando todas as carteiras | renda do perfil (ou o salário lançado, se não houver renda) + outras entradas − minha parte − meus aportes = **sobra** |
+| `mmr_vw_acerto` | Quem deve a quem em cada carteira | pagou − sua parte + acertos pagos − acertos recebidos |
+
+## Consultas úteis (phpMyAdmin › SQL)
+
+```sql
+-- Saldo das contas
+SELECT nome, tipo, saldo_inicial, saldo_atual FROM mmr_vw_saldo_conta;
+
+-- Quanto sobrou para cada pessoa em cada mês (todas as carteiras juntas)
+SELECT u.nome, v.mes, v.renda_perfil, v.minha_parte_saidas, v.meus_aportes, v.sobra
+FROM mmr_vw_saldo_pessoal_mes v JOIN mmr_usuario u ON u.id = v.usuario_id ORDER BY v.mes DESC;
+
+-- Lançamentos de uma carteira com a parte de cada pessoa
+SELECT m.data, m.descricao, m.valor, mb.nome AS pessoa, d.percentual, d.valor AS parte
+FROM mmr_movimentacao m JOIN mmr_saida_divisao d ON d.movimentacao_id = m.id
+JOIN mmr_carteira_membro mb ON mb.carteira_id = m.carteira_id AND mb.id = d.membro_id
+WHERE m.apagado = 0 ORDER BY m.data DESC;
+```

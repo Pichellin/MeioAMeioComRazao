@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-REM Meio a Meio com Razão (v1.17.1) — copia o app e a API para o XAMPP (C:\xampp\htdocs\meioameio)
+REM Meio a Meio com Razão (v2.0.0) — copia o app e a API para o XAMPP (C:\xampp\htdocs\meioameio)
 REM Rode com duplo clique. Pode rodar de novo sempre que houver versão nova:
 REM config.php, config-email.php e a pasta privado (códigos do modo simulado) já existentes são mantidos.
 set "DEST=C:\xampp\htdocs\meioameio"

@@ -17,6 +17,7 @@ class Estado {
     this.lancPorCarteira = new Map();   // (V15) lançamentos das minhas outras carteiras (saldo pessoal)
     this.pessoas = null;                // (V15) usuários do servidor para ligar às pessoas da carteira
     this.okPerfis = false;
+    this.contas = [];                   // (v2.0.0) contas bancárias que eu enxergo (pessoais e conjuntas)
   }
   get carregado(){ return this.okCompartilhadas && this.okPrivadas; }
   carteiras(){ return [...this.compartilhadas, ...this.privadas].sort((a, b) => a.criadaEm - b.criadaEm); }
@@ -59,6 +60,8 @@ class Sincronizador {
       Carteira.perfis = new Map(docs.map(d => [d.id, new Perfil(d, d.id)])); this.S.okPerfis = true; this.app.render();
     }, () => { this.S.okPerfis = true; }));
     if (this.repo.emServidor) this.atualizarPessoas();
+    // (v2.0.0) contas bancárias
+    this.cancelarCarteiras.push(this.repo.ouvir("contas", docs => { this.S.contas = docs; this.app.render(); }, () => {}));
   }
   atualizarPessoas(){ this.repo.servidor?.pessoas().then(l => { this.S.pessoas = l; this.app.render(); }).catch(() => {}); }
   /** (V15) Ouve os lançamentos das minhas outras carteiras, para o saldo pessoal juntar tudo */

@@ -246,3 +246,11 @@ textarea.inp{resize:vertical;min-height:64px;font:inherit;line-height:1.4}
 .mf-bar{display:grid;grid-template-columns:44px 1fr 96px;gap:8px;align-items:center;font-size:13px}
 .mf-bar .trk{height:10px;border-radius:6px;background:var(--line);overflow:hidden;position:relative}
 .mf-bar .trk i{position:absolute;left:0;top:0;bottom:0;border-radius:6px}
+
+/* ===== v2.0.0: contas bancárias ===== */
+.conta-row{display:flex;flex-direction:column;gap:4px;padding:8px 0;border-bottom:1px solid var(--line)}
+.conta-row.arq{opacity:.55}
+.conta-l1{display:flex;align-items:center;gap:10px}
+.conta-l1 .inp{flex:1;min-width:0}
+.conta-saldo{font-weight:700;white-space:nowrap}
+.conta-l2{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}

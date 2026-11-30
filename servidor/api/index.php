@@ -1,7 +1,7 @@
 <?php
 /* Meio a Meio com Razão — API do servidor próprio (PHP + MySQL/MariaDB do XAMPP)
-   Guarda os mesmos documentos que o app usa no link do claude.ai (carteiras, lançamentos, recorrentes),
-   cada um identificado por um caminho, como "wallets/abc123/expenses/xyz".
+   v2.0.0: os dados financeiros ficam em tabelas relacionais com prefixo mmr_ (veja financeiro.php e BANCO-DE-DADOS.md).
+   O app continua pedindo e gravando por caminhos, como "wallets/abc123/expenses/xyz"; o Financeiro traduz para as tabelas.
 
    V14: o login passa a ser o E-MAIL. Todo e-mail é validado com um código (token) de 6 dígitos enviado
    pelo Carteiro (Gmail ou modo simulado — veja config-email.php).
@@ -18,13 +18,14 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/carteiro.php';
 require_once __DIR__ . '/backup.php';   // (v1.17.0) backup diário automático
+require_once __DIR__ . '/financeiro.php';   // (v2.0.0) tabelas financeiras mmr_
 
 final class Api {
-  private PDO $db; private array $cfg; private ?array $usuario = null; private Carteiro $carteiro;
+  private PDO $db; private array $cfg; private ?array $usuario = null; private Carteiro $carteiro; private Financeiro $fin;
   private const MAX_TENTATIVAS = 5;          // erros de código antes de ele ser anulado
   private const INTERVALO_REENVIO = 60000;   // ms entre dois envios para o mesmo e-mail
 
-  public const VERSAO = '1.17.1';
+  public const VERSAO = '2.0.0';
   public function __construct(array $cfg, array $cfgEmail){
     $this->cfg = $cfg + ['email' => $cfgEmail, 'backup_dias' => 30, 'fuso' => 'America/Sao_Paulo'];
     @date_default_timezone_set((string)$this->cfg['fuso']);   // o XAMPP vem com o fuso da Alemanha: datas dos backups no horário de Brasília
@@ -71,23 +72,26 @@ final class Api {
       $this->db = new PDO("$base;dbname={$c['db_nome']}", $c['db_usuario'], $c['db_senha'], $op);
     }
     $this->organizarTabelas();
-    $this->db->exec("CREATE TABLE IF NOT EXISTS usuarios (
+    $this->renomearLegado();
+    $this->db->exec("CREATE TABLE IF NOT EXISTS mmr_usuario (
       id VARCHAR(32) PRIMARY KEY, email VARCHAR(190) NOT NULL UNIQUE, nome VARCHAR(80) NOT NULL,
       senha VARCHAR(255) NULL, admin TINYINT NOT NULL DEFAULT 0, verificado TINYINT NOT NULL DEFAULT 0, criado BIGINT NOT NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-    $this->db->exec("CREATE TABLE IF NOT EXISTS sessoes (
+    $this->db->exec("CREATE TABLE IF NOT EXISTS mmr_sessao (
       token CHAR(64) PRIMARY KEY, usuario_id VARCHAR(32) NOT NULL, expira BIGINT NOT NULL, INDEX (usuario_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-    $this->db->exec("CREATE TABLE IF NOT EXISTS codigos (
+    $this->db->exec("CREATE TABLE IF NOT EXISTS mmr_codigo (
       id INT AUTO_INCREMENT PRIMARY KEY, usuario_id VARCHAR(32) NOT NULL, tipo VARCHAR(10) NOT NULL,
       hash CHAR(64) NOT NULL, expira BIGINT NOT NULL, tentativas INT NOT NULL DEFAULT 0, criado BIGINT NOT NULL, INDEX (usuario_id, tipo)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-    $this->db->exec("CREATE TABLE IF NOT EXISTS documentos (
-      caminho VARCHAR(400) PRIMARY KEY, colecao VARCHAR(380) NOT NULL, dados LONGTEXT NOT NULL,
-      atualizado BIGINT NOT NULL, apagado TINYINT NOT NULL DEFAULT 0, autor VARCHAR(32) NULL,
-      INDEX idx_colecao (colecao, atualizado)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-    $this->marcarEsquema();
+    // (v2.0.0) banco financeiro relacional: cria as tabelas mmr_ e, se ainda existir, migra a antiga "documentos"
+    $this->fin = new Financeiro($this->db);
+    if (!$this->esquemaEm(self::VERSAO)){
+      $this->fin->criarEsquema();
+      $mig = $this->fin->migrarDocumentos($this->backup());
+      if ($mig !== null) $this->db->prepare("REPLACE INTO mmr_meta (chave, valor) VALUES ('migracao_v2', ?)")->execute([json_encode($mig + ['quando' => date('Y-m-d H:i:s')])]);
+      $this->marcarEsquema();
+    }
   }
   /** (v1.17.1) Banco sem tabelas repetidas: nada de cópias "_v13". O esquema tem versão na tabela meta e,
       quando mudar, muda no lugar (ALTER), sem duplicar tabela. Tabelas antigas encontradas são salvas num
@@ -108,17 +112,30 @@ final class Api {
     if ($linhas > 0) $backup->salvarTabelas($tabelas, $rotulo);   // se não conseguir salvar, lança erro e não apaga nada
     $this->db->exec('DROP TABLE IF EXISTS ' . implode(', ', array_map(fn($t) => "`$t`", $tabelas)));
   }
-  /** Versão do esquema do banco (tabela meta) */
+  /** (v2.0.0) Prefixo mmr_ também nas tabelas de login: só muda o nome, os dados ficam */
+  private function renomearLegado(): void {
+    $ren = [];
+    foreach (['usuarios' => 'mmr_usuario', 'sessoes' => 'mmr_sessao', 'codigos' => 'mmr_codigo', 'meta' => 'mmr_meta'] as $de => $para)
+      if ($this->db->query("SHOW TABLES LIKE '$de'")->fetchColumn() && !$this->db->query("SHOW TABLES LIKE '$para'")->fetchColumn()) $ren[] = "`$de` TO `$para`";
+    if ($ren) $this->db->exec('RENAME TABLE ' . implode(', ', $ren));
+  }
+  /** O banco já está nesta versão? (evita recriar visões e conferir a migração a cada pedido) */
+  private function esquemaEm(string $v): bool {
+    if (!$this->db->query("SHOW TABLES LIKE 'mmr_meta'")->fetchColumn() || !$this->db->query("SHOW TABLES LIKE 'mmr_movimentacao'")->fetchColumn()) return false;
+    if ($this->db->query("SHOW TABLES LIKE 'documentos'")->fetchColumn()) return false;
+    return $this->db->query("SELECT valor FROM mmr_meta WHERE chave = 'esquema'")->fetchColumn() === $v;
+  }
+  /** Versão do esquema do banco (tabela mmr_meta) */
   private function marcarEsquema(): void {
-    $this->db->exec("CREATE TABLE IF NOT EXISTS meta (chave VARCHAR(40) PRIMARY KEY, valor VARCHAR(255) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-    $this->db->prepare("REPLACE INTO meta (chave, valor) VALUES ('esquema', ?)")->execute([self::VERSAO]);
+    $this->db->exec("CREATE TABLE IF NOT EXISTS mmr_meta (chave VARCHAR(40) PRIMARY KEY, valor VARCHAR(255) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $this->db->prepare("REPLACE INTO mmr_meta (chave, valor) VALUES ('esquema', ?)")->execute([self::VERSAO]);
   }
 
   /* ---------- usuários e sessões ---------- */
   private function autenticar(): void {
     $t = $_SERVER['HTTP_X_TOKEN'] ?? '';
     if (!preg_match('/^[a-f0-9]{64}$/', $t)) throw new ErroApi(401, 'Faça login para continuar.');
-    $q = $this->db->prepare('SELECT u.id, u.email, u.nome, u.admin, u.verificado, s.expira FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id WHERE s.token = ?');
+    $q = $this->db->prepare('SELECT u.id, u.email, u.nome, u.admin, u.verificado, s.expira FROM mmr_sessao s JOIN mmr_usuario u ON u.id = s.usuario_id WHERE s.token = ?');
     $q->execute([$t]); $u = $q->fetch();
     if (!$u || (int)$u['expira'] < self::agora()) throw new ErroApi(401, 'Sua sessão expirou. Entre de novo.');
     $this->usuario = $u;
@@ -138,22 +155,22 @@ final class Api {
   }
   private static function validarSenha(string $senha): void { if (mb_strlen($senha) < 6) throw new ErroApi(400, 'A senha precisa ter pelo menos 6 caracteres.'); }
   private static function validarNome(string $nome): string { $n = trim($nome); if ($n === '') throw new ErroApi(400, 'Informe o nome.'); return mb_substr($n, 0, 80); }
-  private function buscarPorEmail(string $email): ?array { $q = $this->db->prepare('SELECT * FROM usuarios WHERE email = ?'); $q->execute([$email]); return $q->fetch() ?: null; }
-  private function buscarPorId(string $id): ?array { $q = $this->db->prepare('SELECT * FROM usuarios WHERE id = ?'); $q->execute([$id]); return $q->fetch() ?: null; }
+  private function buscarPorEmail(string $email): ?array { $q = $this->db->prepare('SELECT * FROM mmr_usuario WHERE email = ?'); $q->execute([$email]); return $q->fetch() ?: null; }
+  private function buscarPorId(string $id): ?array { $q = $this->db->prepare('SELECT * FROM mmr_usuario WHERE id = ?'); $q->execute([$id]); return $q->fetch() ?: null; }
   private function novoUsuario(string $email, ?string $senha, string $nome, bool $admin): array {
     if ($this->buscarPorEmail($email)) throw new ErroApi(409, 'Esse e-mail já está cadastrado.');
     $u = ['id' => 'u' . bin2hex(random_bytes(6)), 'email' => $email, 'nome' => $nome, 'admin' => $admin ? 1 : 0, 'verificado' => 0];
-    $this->db->prepare('INSERT INTO usuarios (id, email, nome, senha, admin, verificado, criado) VALUES (?,?,?,?,?,0,?)')
+    $this->db->prepare('INSERT INTO mmr_usuario (id, email, nome, senha, admin, verificado, criado) VALUES (?,?,?,?,?,0,?)')
       ->execute([$u['id'], $email, $nome, $senha === null ? null : password_hash($senha, PASSWORD_DEFAULT), $u['admin'], self::agora()]);
     return $u;
   }
   private function novaSessao(array $u): array {
     $token = bin2hex(random_bytes(32));
-    $this->db->prepare('INSERT INTO sessoes (token, usuario_id, expira) VALUES (?,?,?)')->execute([$token, $u['id'], self::agora() + $this->cfg['sessao_dias'] * 86400000]);
-    $this->db->prepare('DELETE FROM sessoes WHERE expira < ?')->execute([self::agora()]);
+    $this->db->prepare('INSERT INTO mmr_sessao (token, usuario_id, expira) VALUES (?,?,?)')->execute([$token, $u['id'], self::agora() + $this->cfg['sessao_dias'] * 86400000]);
+    $this->db->prepare('DELETE FROM mmr_sessao WHERE expira < ?')->execute([self::agora()]);
     return ['token' => $token, 'usuario' => self::publico($u)];
   }
-  private function totalUsuarios(): int { return (int)$this->db->query('SELECT COUNT(*) FROM usuarios')->fetchColumn(); }
+  private function totalUsuarios(): int { return (int)$this->db->query('SELECT COUNT(*) FROM mmr_usuario')->fetchColumn(); }
 
   /* ---------- códigos (token de 6 dígitos) ---------- */
   private static function hashCodigo(string $uid, string $codigo): string { return hash('sha256', $uid . '|' . $codigo); }
@@ -161,15 +178,15 @@ final class Api {
       $tipo: "ativar" (validar e-mail / convite) ou "senha" (esqueci minha senha). $modelo: texto do e-mail. */
   private function emitirCodigo(array $u, string $tipo, string $modelo, bool $respeitarIntervalo = true): void {
     if ($respeitarIntervalo){
-      $q = $this->db->prepare('SELECT MAX(criado) FROM codigos WHERE usuario_id = ?'); $q->execute([$u['id']]);
+      $q = $this->db->prepare('SELECT MAX(criado) FROM mmr_codigo WHERE usuario_id = ?'); $q->execute([$u['id']]);
       $falta = (int)$q->fetchColumn() + self::INTERVALO_REENVIO - self::agora();
       if ($falta > 0) throw new ErroApi(429, 'Um código acabou de ser enviado. Aguarde ' . (int)ceil($falta / 1000) . ' segundos para pedir outro.');
     }
     $min = (int)($this->cfg['email'][$tipo === 'senha' ? 'validade_senha_min' : 'validade_ativacao_min'] ?? ($tipo === 'senha' ? 30 : 1440));
     $codigo = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
     $proprio = !$this->db->inTransaction(); if ($proprio) $this->db->beginTransaction();   // e-mail falhou = código não fica gravado
-    $this->db->prepare('DELETE FROM codigos WHERE usuario_id = ? AND tipo = ?')->execute([$u['id'], $tipo]);
-    $this->db->prepare('INSERT INTO codigos (usuario_id, tipo, hash, expira, criado) VALUES (?,?,?,?,?)')
+    $this->db->prepare('DELETE FROM mmr_codigo WHERE usuario_id = ? AND tipo = ?')->execute([$u['id'], $tipo]);
+    $this->db->prepare('INSERT INTO mmr_codigo (usuario_id, tipo, hash, expira, criado) VALUES (?,?,?,?,?)')
       ->execute([$u['id'], $tipo, self::hashCodigo($u['id'], $codigo), self::agora() + $min * 60000, self::agora()]);
     $this->carteiro->enviarCodigo($u['email'], $u['nome'], $codigo, $modelo, $min);
     if ($proprio) $this->db->commit();
@@ -179,20 +196,20 @@ final class Api {
     $codigo = preg_replace('/\D/', '', (string)$codigo);
     if (strlen($codigo) !== 6) throw new ErroApi(400, 'O código tem 6 números.');
     $marcas = implode(',', array_fill(0, count($tipos), '?'));
-    $q = $this->db->prepare("SELECT * FROM codigos WHERE usuario_id = ? AND tipo IN ($marcas) ORDER BY criado DESC");
+    $q = $this->db->prepare("SELECT * FROM mmr_codigo WHERE usuario_id = ? AND tipo IN ($marcas) ORDER BY criado DESC");
     $q->execute(array_merge([$u['id']], $tipos)); $lista = $q->fetchAll();
     if (!$lista) throw new ErroApi(400, 'Não há código válido para este e-mail. Peça um novo.', 'sem_codigo');
     foreach ($lista as $c){
       if ((int)$c['expira'] >= self::agora() && (int)$c['tentativas'] < self::MAX_TENTATIVAS && hash_equals($c['hash'], self::hashCodigo($u['id'], $codigo))){
-        $this->db->prepare('DELETE FROM codigos WHERE usuario_id = ? AND tipo = ?')->execute([$u['id'], $c['tipo']]);
+        $this->db->prepare('DELETE FROM mmr_codigo WHERE usuario_id = ? AND tipo = ?')->execute([$u['id'], $c['tipo']]);
         return $c['tipo'];
       }
     }
     $c = $lista[0];
     if ((int)$c['expira'] < self::agora()) throw new ErroApi(400, 'Esse código venceu. Peça um novo.', 'sem_codigo');
-    $this->db->prepare('UPDATE codigos SET tentativas = tentativas + 1 WHERE id = ?')->execute([$c['id']]);
+    $this->db->prepare('UPDATE mmr_codigo SET tentativas = tentativas + 1 WHERE id = ?')->execute([$c['id']]);
     $resta = self::MAX_TENTATIVAS - (int)$c['tentativas'] - 1;
-    if ($resta <= 0){ $this->db->prepare('DELETE FROM codigos WHERE id = ?')->execute([$c['id']]); throw new ErroApi(400, 'Código errado muitas vezes. Peça um novo.', 'sem_codigo'); }
+    if ($resta <= 0){ $this->db->prepare('DELETE FROM mmr_codigo WHERE id = ?')->execute([$c['id']]); throw new ErroApi(400, 'Código errado muitas vezes. Peça um novo.', 'sem_codigo'); }
     throw new ErroApi(400, "Código incorreto. Você ainda tem $resta tentativa" . ($resta > 1 ? 's' : '') . '.');
   }
   private function mensagemEnvio(string $email): string {
@@ -231,7 +248,7 @@ final class Api {
     if (!$u || (int)$u['verificado']) throw new ErroApi(400, 'Este e-mail não está aguardando validação. Entre com e-mail e senha.');
     if ($u['senha'] === null) throw new ErroApi(400, 'Use "Tenho um código" para criar sua senha.', 'convite');
     $this->conferirCodigo($u, ['ativar'], $c['codigo'] ?? '');
-    $this->db->prepare('UPDATE usuarios SET verificado = 1 WHERE id = ?')->execute([$u['id']]); $u['verificado'] = 1;
+    $this->db->prepare('UPDATE mmr_usuario SET verificado = 1 WHERE id = ?')->execute([$u['id']]); $u['verificado'] = 1;
     return $this->novaSessao($u);
   }
   /** Pede um código por e-mail: convite/validação (quem ainda não validou) ou nova senha (quem já validou).
@@ -250,33 +267,33 @@ final class Api {
     if (!$u) throw new ErroApi(400, 'Não há código válido para este e-mail. Peça um novo.', 'sem_codigo');
     $senha = (string)($c['senha'] ?? ''); self::validarSenha($senha);
     $this->conferirCodigo($u, ['ativar', 'senha'], $c['codigo'] ?? '');
-    $this->db->prepare('UPDATE usuarios SET senha = ?, verificado = 1 WHERE id = ?')->execute([password_hash($senha, PASSWORD_DEFAULT), $u['id']]);
-    $this->db->prepare('DELETE FROM sessoes WHERE usuario_id = ?')->execute([$u['id']]);
+    $this->db->prepare('UPDATE mmr_usuario SET senha = ?, verificado = 1 WHERE id = ?')->execute([password_hash($senha, PASSWORD_DEFAULT), $u['id']]);
+    $this->db->prepare('DELETE FROM mmr_sessao WHERE usuario_id = ?')->execute([$u['id']]);
     $u['verificado'] = 1;
     return $this->novaSessao($u);
   }
 
   /* ---------- ações com login ---------- */
   protected function acaoEu(array $c): array { return ['usuario' => self::publico($this->usuario)]; }
-  protected function acaoSair(array $c): array { $this->db->prepare('DELETE FROM sessoes WHERE token = ?')->execute([$_SERVER['HTTP_X_TOKEN'] ?? '']); return ['ok' => true]; }
+  protected function acaoSair(array $c): array { $this->db->prepare('DELETE FROM mmr_sessao WHERE token = ?')->execute([$_SERVER['HTTP_X_TOKEN'] ?? '']); return ['ok' => true]; }
   protected function acaoTrocarSenha(array $c): array {
-    $q = $this->db->prepare('SELECT senha FROM usuarios WHERE id = ?'); $q->execute([$this->usuario['id']]);
+    $q = $this->db->prepare('SELECT senha FROM mmr_usuario WHERE id = ?'); $q->execute([$this->usuario['id']]);
     if (!password_verify((string)($c['atual'] ?? ''), (string)$q->fetchColumn())) throw new ErroApi(400, 'A senha atual não confere.');
     $nova = (string)($c['nova'] ?? ''); if (mb_strlen($nova) < 6) throw new ErroApi(400, 'A nova senha precisa ter pelo menos 6 caracteres.');
-    $this->db->prepare('UPDATE usuarios SET senha = ? WHERE id = ?')->execute([password_hash($nova, PASSWORD_DEFAULT), $this->usuario['id']]);
+    $this->db->prepare('UPDATE mmr_usuario SET senha = ? WHERE id = ?')->execute([password_hash($nova, PASSWORD_DEFAULT), $this->usuario['id']]);
     return ['ok' => true];
   }
 
   /** (V15) Pessoas com login ativo, para ligar cada pessoa da carteira ao seu usuário */
   protected function acaoPessoas(array $c): array {
     return ['pessoas' => array_map(fn($u) => ['id' => $u['id'], 'nome' => $u['nome'], 'email' => $u['email']],
-      $this->db->query('SELECT id, nome, email FROM usuarios WHERE verificado = 1 ORDER BY nome')->fetchAll())];
+      $this->db->query('SELECT id, nome, email FROM mmr_usuario WHERE verificado = 1 ORDER BY nome')->fetchAll())];
   }
 
   /* ---------- ações de administrador ---------- */
   protected function acaoUsuarios(array $c): array {
     $this->exigirAdmin();
-    return ['usuarios' => array_map([self::class, 'publico'], $this->db->query('SELECT id, email, nome, admin, verificado FROM usuarios ORDER BY criado')->fetchAll())];
+    return ['usuarios' => array_map([self::class, 'publico'], $this->db->query('SELECT id, email, nome, admin, verificado FROM mmr_usuario ORDER BY criado')->fetchAll())];
   }
   /** Cadastra nome + e-mail e envia o convite com o código; a própria pessoa cria a senha */
   protected function acaoCriarUsuario(array $c): array {
@@ -318,65 +335,63 @@ final class Api {
     $this->exigirAdmin();
     $u = $this->buscarPorId((string)($c['id'] ?? '')); if (!$u) throw new ErroApi(404, 'Usuário não encontrado.');
     if ((int)$u['verificado']) throw new ErroApi(400, 'Só dá para remover cadastros que ainda não foram ativados.');
-    $this->db->prepare('DELETE FROM codigos WHERE usuario_id = ?')->execute([$u['id']]);
-    $this->db->prepare('DELETE FROM usuarios WHERE id = ?')->execute([$u['id']]);
+    $this->db->prepare('DELETE FROM mmr_codigo WHERE usuario_id = ?')->execute([$u['id']]);
+    $this->db->prepare('DELETE FROM mmr_usuario WHERE id = ?')->execute([$u['id']]);
     return ['ok' => true];
   }
 
-  /* ---------- documentos ---------- */
+  /* ---------- dados financeiros (v2.0.0: tabelas mmr_, via Financeiro) ---------- */
   /** Caminho válido e permitido: "wallets/…" para todos; "data/users/<id>/…" só para o próprio usuário;
-      (V15) "perfis/<id>": todos leem (renda usada na divisão do casal), só o próprio usuário grava. */
+      "perfis/<id>": todos leem (renda usada na divisão do casal), só o próprio usuário grava;
+      "contas/<id>": cada um vê as próprias contas e as conjuntas das carteiras que enxerga (regra no Financeiro). */
   private function checarCaminho(string $p, bool $documento, bool $escrita = false): void {
     $seg = explode('/', $p);
     if (strlen($p) > 380 || !$seg || count($seg) > 16) throw new ErroApi(400, 'Caminho inválido.');
     foreach ($seg as $s) if (!preg_match('/^[A-Za-z0-9_\-.~:@+]{1,120}$/', $s) || $s === '.' || $s === '..') throw new ErroApi(400, 'Caminho inválido.');
     if ($documento !== (count($seg) % 2 === 0)) throw new ErroApi(400, 'Caminho inválido.');
-    if ($seg[0] === 'wallets') return;
+    if ($seg[0] === 'wallets' || $seg[0] === 'contas') return;
     if ($seg[0] === 'perfis' && count($seg) <= 2){ if (!$escrita || ($seg[1] ?? '') === $this->usuario['id']) return; throw new ErroApi(403, 'Só dá para alterar o próprio perfil.'); }
     if ($seg[0] === 'data' && ($seg[1] ?? '') === 'users' && ($seg[2] ?? '') === $this->usuario['id']) return;
     throw new ErroApi(403, 'Sem permissão para este dado.');
   }
-  private static function colecaoDe(string $p): string { return substr($p, 0, (int)strrpos($p, '/')); }
-  private static function idDe(string $p): string { return substr($p, (int)strrpos($p, '/') + 1); }
-  private function ler(string $p): ?array {
-    $q = $this->db->prepare('SELECT dados FROM documentos WHERE caminho = ? AND apagado = 0'); $q->execute([$p]); $d = $q->fetchColumn();
-    return $d === false ? null : json_decode($d, true);
+  /** Registra cada gravação em mmr_sincronizacao (histórico e base da sincronização offline da v2.1.0) */
+  private function registrar(string $acao, string $p, int $seq, array $c): void {
+    $this->db->prepare('INSERT INTO mmr_sincronizacao (usuario_id, acao, caminho, seq, op_id, dispositivo, recebido) VALUES (?,?,?,?,?,?,?)')
+      ->execute([$this->usuario['id'], $acao, $p, $seq, isset($c['op']) ? mb_substr((string)$c['op'], 0, 64) : null, isset($c['dispositivo']) ? mb_substr((string)$c['dispositivo'], 0, 64) : null, self::agora()]);
   }
-  private function escrever(string $p, array $dados, int $apagado = 0): void {
-    $json = json_encode($dados, JSON_UNESCAPED_UNICODE);
-    if (strlen($json) > 262144) throw new ErroApi(400, 'Documento grande demais.');
-    $this->db->prepare('REPLACE INTO documentos (caminho, colecao, dados, atualizado, apagado, autor) VALUES (?,?,?,?,?,?)')
-      ->execute([$p, self::colecaoDe($p), $json, self::agora(), $apagado, $this->usuario['id']]);
+  /** Executa uma gravação inteira ou nada (movimentação + detalhes + registro) */
+  private function transacao(callable $fn){
+    $this->db->beginTransaction();
+    try { $r = $fn(); $this->db->commit(); return $r; } catch (Throwable $e){ if ($this->db->inTransaction()) $this->db->rollBack(); throw $e; }
   }
   protected function acaoGravar(array $c): array {
     $p = (string)($c['caminho'] ?? ''); $this->checarCaminho($p, true, true);
     if (!is_array($c['dados'] ?? null)) throw new ErroApi(400, 'Dados inválidos.');
-    $this->escrever($p, $c['dados']); return ['ok' => true];
+    if (strlen(json_encode($c['dados'])) > 262144) throw new ErroApi(400, 'Documento grande demais.');
+    $this->transacao(function() use ($p, $c){ $seq = $this->fin->gravar($p, $c['dados'], $this->usuario['id']); $this->registrar('gravar', $p, $seq, $c); });
+    return ['ok' => true];
   }
   /** Atualiza só os campos enviados (o documento precisa existir) */
   protected function acaoAtualizar(array $c): array {
     $p = (string)($c['caminho'] ?? ''); $this->checarCaminho($p, true, true);
-    $atual = $this->ler($p); if ($atual === null) throw new ErroApi(404, 'Documento não encontrado.');
     if (!is_array($c['dados'] ?? null)) throw new ErroApi(400, 'Dados inválidos.');
-    $this->escrever($p, array_merge($atual, $c['dados'])); return ['ok' => true];
+    $this->transacao(function() use ($p, $c){ $seq = $this->fin->atualizar($p, $c['dados'], $this->usuario['id']); $this->registrar('atualizar', $p, $seq, $c); });
+    return ['ok' => true];
   }
-  /** Apagar marca o documento como apagado, para os outros aparelhos ficarem sabendo */
+  /** Apagar marca o registro como apagado, para os outros aparelhos ficarem sabendo */
   protected function acaoApagar(array $c): array {
     $p = (string)($c['caminho'] ?? ''); $this->checarCaminho($p, true, true);
-    $this->escrever($p, [], 1); return ['ok' => true];
+    $this->transacao(function() use ($p, $c){ $seq = $this->fin->apagar($p, $this->usuario['id']); $this->registrar('apagar', $p, $seq, $c); });
+    return ['ok' => true];
   }
-  /** Mudanças desde o último pedido, por coleção: {"colecoes": {"wallets": 0, "wallets/x/expenses": 1732…}} */
+  /** Mudanças desde o último pedido, por coleção: {"colecoes": {"wallets": 0, "wallets/x/expenses": 152}} — o número é a sequência do servidor */
   protected function acaoMudancas(array $c): array {
-    $agora = self::agora(); $saida = []; $erros = [];
+    $agora = $this->fin->seqAtual(); $saida = []; $erros = [];
     foreach ((array)($c['colecoes'] ?? []) as $col => $desde){
-      $col = (string)$col; $desde = (int)$desde;
+      $col = (string)$col;
       // (V16) uma coleção recusada não derruba as outras: vai em "erros" e o resto sincroniza normalmente
-      try { $this->checarCaminho($col, false); } catch (ErroApi $e){ $erros[$col] = $e->getMessage(); continue; }
-      $q = $desde > 0
-        ? $this->db->prepare('SELECT caminho, dados, apagado, atualizado FROM documentos WHERE colecao = ? AND atualizado > ?')
-        : $this->db->prepare('SELECT caminho, dados, apagado, atualizado FROM documentos WHERE colecao = ? AND apagado = 0');
-      $q->execute($desde > 0 ? [$col, $desde - 3000] : [$col]);   // 3 s de folga para não perder gravações simultâneas
-      $saida[$col] = array_map(fn($r) => ['id' => self::idDe($r['caminho']), 'apagado' => (bool)(int)$r['apagado'], 'dados' => (int)$r['apagado'] ? null : json_decode($r['dados'], true)], $q->fetchAll());
+      try { $this->checarCaminho($col, false); $saida[$col] = $this->fin->mudancas($col, (int)$desde, $this->usuario['id']); }
+      catch (ErroApi $e){ $erros[$col] = $e->getMessage(); }
     }
     return ['agora' => $agora, 'colecoes' => $saida] + ($erros ? ['erros' => $erros] : []);
   }

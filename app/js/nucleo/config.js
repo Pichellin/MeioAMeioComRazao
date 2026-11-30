@@ -14,6 +14,9 @@ class Config {
   static PAGAMENTOS = [["pix","Pix"],["debito","Débito"],["credito","Crédito"],["dinheiro","Dinheiro"],["boleto","Boleto"],["outro","Outro"]].map(([id, name]) => ({id, name}));
   static CORES_PAGAMENTO = {pix:"#2f9fc4", debito:"#4467d6", credito:"#9b4fd0", dinheiro:"#2f9e6e", boleto:"#c9932b", outro:"#5d6b7a"};
   static CATS_RECEITA = [["salario","Salário","#2f855a"],["extra","Renda extra","#3d8f8f"],["reembolso","Reembolso","#2f9fc4"],["outras","Outras receitas","#6e8a2e"]].map(([id, name, color]) => ({id, name, color}));
+  /** (v2.0.0) Tipos de conta bancária */
+  static TIPOS_CONTA = [["corrente", "Conta corrente"], ["poupanca", "Poupança"], ["dinheiro", "Dinheiro / carteira"], ["cartao", "Cartão de crédito"], ["investimento", "Investimento"], ["digital", "Conta digital / Pix"]];
+  static tipoConta(id){ return (Config.TIPOS_CONTA.find(t => t[0] === id) || ["", "Conta"])[1]; }
   static GRUPOS = [
   {id: "nec", name: "Necessidades", short: "Necessidades", def: 50, color: "#1f63d6"},
   {id: "des", name: "Desejos", short: "Desejos", def: 30, color: "#d0633f"},

@@ -1,4 +1,4 @@
-# Como instalar o servidor no XAMPP (v1.17.1 — login por e-mail, saldo da pessoa, backup, senha do MySQL e banco organizado)
+# Como instalar o servidor no XAMPP (v2.0.0 — banco financeiro mmr_, contas bancárias, login por e-mail, saldo da pessoa e backup)
 
 Com o servidor, o app guarda os dados no MySQL do notebook e todo mundo da casa usa os mesmos dados: pelo navegador do notebook, pelo navegador do celular ou pelo APK. Cada pessoa entra com o **seu e-mail** e a sua senha, e todo e-mail é validado com um **código de 6 números** enviado para ele.
 
@@ -138,15 +138,31 @@ O XAMPP vem com o usuário `root` **sem senha**. O `criar-usuario-mysql.bat` cri
 | Mudanças futuras no banco | Feitas no lugar, sem criar cópias com versão no nome. A versão do esquema fica na tabela `meta` |
 | Quer **apagar tudo e recomeçar** | Rode o **`zerar-banco.bat`** (pasta da versão). Ele pede para digitar `APAGAR`, faz um backup completo em `api\privado\backups\meioameio-antigas-zerar-….sql` e só então apaga e recria o banco vazio. Ao abrir o app, ele cria as tabelas e pede o administrador. Nos celulares, é preciso entrar de novo |
 
-Tabelas do banco a partir desta versão:
+A partir da **v2.0.0** as tabelas são as do banco financeiro `mmr_` (veja `BANCO-DE-DADOS.md`).
 
-| Tabela | Guarda |
+## Atualizar para a v2.0.0 (banco financeiro mmr_)
+
+| # | O que acontece | Você faz |
+|---|---|---|
+| 1 | — | Rode o `copiar-para-xampp.bat` da pasta v2.0.0 e abra o app com **Ctrl+F5** |
+| 2 | Backup completo do banco antigo em `api\privado\backups\meioameio-antigas-antesv2-….sql` | nada |
+| 3 | `usuarios`, `sessoes`, `codigos` e `meta` passam a se chamar `mmr_usuario`, `mmr_sessao`, `mmr_codigo` e `mmr_meta` (mesmos dados) | nada |
+| 4 | Cria as tabelas financeiras `mmr_` e as visões de saldo `mmr_vw_` | nada |
+| 5 | Copia cada carteira, pessoa, categoria, lançamento, recorrente e perfil da tabela `documentos` para as tabelas novas e **confere documento por documento** e a soma de cada carteira | nada |
+| 6 | Só se tudo conferir, apaga `documentos`. Se algo não bater, desfaz a cópia, nada é apagado e o app mostra o motivo | se aparecer erro, me mande a mensagem |
+
+- Lançamentos de carteiras que já tinham sido apagadas não são copiados; ficam em `meioameio-antigas-naomigrados-….sql`.
+- O resultado fica registrado na tabela `mmr_meta` (chave `migracao_v2`).
+- O APK e as páginas já abertas continuam funcionando (mesma forma de conversar com o servidor), mas só o APK da v2.0.0 tem o campo **Conta**.
+
+## Contas bancárias (v2.0.0)
+
+| Onde | O que fazer |
 |---|---|
-| `usuarios` | Pessoas com login (e-mail, nome, senha criptografada, admin) |
-| `sessoes` | Logins ativos em cada aparelho (temporário) |
-| `codigos` | Códigos de 6 números enviados por e-mail (temporário) |
-| `documentos` | Carteiras, lançamentos, recorrentes e perfis |
-| `meta` | Versão do esquema do banco |
+| Ajustes › **Minhas contas** | Cadastre nome, tipo (corrente, poupança, dinheiro, cartão, investimento, conta digital), banco e o **saldo de hoje**. Escolha se é **pessoal** (só você vê) ou **conjunta** da carteira (todos da carteira veem) |
+| Lançamento | Campo **Saiu da conta / Entrou na conta**. Vem escolhida a conta **padrão** |
+| Aba **Eu** | Saldo de cada conta = saldo de hoje + entradas − saídas, aportes e acertos lançados com ela, em todas as suas carteiras |
+| phpMyAdmin | A visão `mmr_vw_saldo_conta` mostra o mesmo saldo calculado no banco |
 
 ## Segurança
 

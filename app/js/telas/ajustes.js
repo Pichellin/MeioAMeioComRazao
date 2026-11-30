@@ -8,7 +8,7 @@ class TelaAjustes extends Tela {
 
   html(){
     const c = this.c;
-    return this.secServidor() + this.secPerfil(c) + this.secCarteira(c) + this.secPessoas(c) + this.secProjetos(c) + this.secRenda(c) + this.secRegra(c) + this.secCategorias(c) + this.secRecorrentes(c) + this.secAparencia() + this.secCarteiras();
+    return this.secServidor() + this.secPerfil(c) + this.secContas(c) + this.secCarteira(c) + this.secPessoas(c) + this.secProjetos(c) + this.secRenda(c) + this.secRegra(c) + this.secCategorias(c) + this.secRecorrentes(c) + this.secAparencia() + this.secCarteiras();
   }
   /** (V13) Servidor do XAMPP: endereço, usuário conectado, senha e (para o administrador) os usuários.
       V14: usuários identificados pelo e-mail; o admin cadastra nome + e-mail e a pessoa recebe um convite com código. */
@@ -73,6 +73,27 @@ class TelaAjustes extends Tela {
       : `<div class="sub">Você ainda não está ligado(a) a nenhuma pessoa das carteiras. Faça isso em <b>Pessoas</b>, logo abaixo.</div>`;
     if (!r.emServidor) corpo += `<div class="hint">Sem servidor, o perfil fica só neste aparelho. Com o servidor do XAMPP ele sincroniza entre o computador e o celular.</div>`;
     return Card.html({titulo: "Meu perfil", id: "perfil", direita: Pill.html("vale para todas as carteiras", "muted"), corpo});
+  }
+  /** (v2.0.0) Minhas contas bancárias: pessoais (só eu vejo) e conjuntas da carteira (todos da carteira veem) */
+  secContas(c){
+    const r = this.app.repo, k = this.app.consol; if (!r.uid) return "";
+    const saldos = new Map(k.saldosContas().map(x => [x.conta.id, x])), padrao = k.perfil().d.contaPadrao, lista = k.minhasContas();
+    let corpo = `<div class="sub">Cadastre de onde o dinheiro sai e para onde entra. Ao lançar, escolha a conta: o saldo de cada uma é calculado com os lançamentos de <b>todas</b> as suas carteiras. Conta <b>pessoal</b> é só sua; <b>conjunta</b> é da carteira (todos dela veem).</div>`;
+    corpo += lista.length ? `<div class="list">${lista.map(ct => { const x = saldos.get(ct.id), dono = ct.carteira ? `conjunta · ${U.esc(this.S.carteiras().find(w => w.id === ct.carteira)?.nome || "carteira")}` : "pessoal";
+      return `<div class="conta-row${ct.arquivada ? " arq" : ""}">
+        <div class="conta-l1">${Campo.texto({valor: ct.nome || "", max: 40, attrs: `data-ctnome="${U.esc(ct.id)}" aria-label="Nome da conta"`})}
+          <span class="num conta-saldo ${(x?.saldo || 0) < 0 ? "c-bad" : ""}">${U.money(x?.saldo || 0)}</span></div>
+        <div class="conta-l2"><span class="sub">${U.esc(Config.tipoConta(ct.tipo))}${ct.banco ? " · " + U.esc(ct.banco) : ""} · ${dono}${ct.arquivada ? " · arquivada" : ""} · inicial ${U.money(ct.saldoInicial || 0)}</span>
+          <span class="row" style="gap:6px">${ct.arquivada ? "" : ct.id === padrao ? Pill.html("padrão") : Botao.html({texto: "Padrão", acao: "ctpadrao", tam: "sm", dados: {id: ct.id}, titulo: "Vem escolhida nos lançamentos novos"})}
+          ${Botao.html({texto: ct.arquivada ? "Reativar" : "Arquivar", acao: "ctarq", tam: "sm", dados: {id: ct.id}})}</span></div></div>`; }).join("")}</div>` : `<div class="sub">Nenhuma conta ainda.</div>`;
+    const donos = [["eu", "Minha (pessoal)"], ...(c.multi ? [["carteira", `Conjunta: ${c.nome}`]] : [])];
+    corpo += `<div class="tree-group"><b>Nova conta</b>
+      <div class="grid2">${Campo.texto({rotulo: "Nome", id: "ct-nome", placeholder: "Ex.: Nubank, Carteira, Itaú CC", max: 40})}${Campo.select({rotulo: "Tipo", id: "ct-tipo", opcoes: Config.TIPOS_CONTA, valor: "corrente"})}</div>
+      <div class="grid2">${Campo.texto({rotulo: "Banco (opcional)", id: "ct-banco", max: 40})}${Campo.texto({rotulo: "Saldo de hoje (R$)", id: "ct-saldo", placeholder: "0,00", modo: "decimal", classe: "num"})}</div>
+      ${Campo.select({rotulo: "De quem é", id: "ct-dono", opcoes: donos, valor: "eu"})}
+      ${Botao.html({texto: "Adicionar conta", acao: "ctnova", tom: "primary", tam: "sm", classe: "self-start"})}</div>
+      <div class="hint">O saldo de hoje vira o saldo inicial: a partir daí entram os lançamentos feitos com a conta. Lançamentos antigos ficam sem conta.</div>`;
+    return Card.html({titulo: "Minhas contas", id: "contas", direita: Pill.html(`${lista.filter(x => !x.arquivada).length} ativa${lista.filter(x => !x.arquivada).length === 1 ? "" : "s"}`, "muted"), corpo});
   }
   /** (V15) Ligação de uma pessoa da carteira com um login do servidor */
   ligacao(c, m){
@@ -193,6 +214,22 @@ class TelaAjustes extends Tela {
     const app = this.app;
     return {
       defsplit: el => app.salvarCarteira({defaultSplit: el.dataset.v}),
+      ctnova: async () => {
+        const nome = U.$("#ct-nome").value.trim(), saldoTxt = U.$("#ct-saldo").value.trim(), saldo = saldoTxt ? U.parseMoney(saldoTxt) : 0, dono = U.$("#ct-dono").value;
+        if (!nome) return app.aviso.mostrar("Dê um nome à conta.", "bad");
+        if (isNaN(saldo)) return app.aviso.mostrar("Saldo inválido. Use números, como 1.250,00 (negativo com -).", "bad");
+        const doc = {nome, tipo: U.$("#ct-tipo").value, banco: U.$("#ct-banco").value.trim() || null, saldoInicial: saldo, dono: dono === "eu" ? app.repo.uid : null, carteira: dono === "carteira" ? this.c.id : null, criado: Date.now()};
+        if (!doc.banco) delete doc.banco; if (!doc.dono) delete doc.dono; if (!doc.carteira) delete doc.carteira;
+        const id = U.uid();
+        if (await app.repo.set(`contas/${id}`, doc)){
+          this.S.contas = [...(this.S.contas || []), {...doc, id}];
+          if (!app.consol.perfil().d.contaPadrao) await app.salvarPerfil({contaPadrao: id});
+          app.aviso.mostrar("Conta adicionada."); app.render();
+        }
+      },
+      ctpadrao: async el => { if (await app.salvarPerfil({contaPadrao: el.dataset.id})) app.aviso.mostrar("Conta padrão: vem escolhida nos lançamentos novos."); },
+      ctarq: async el => { const k = (this.S.contas || []).find(x => x.id === el.dataset.id); if (!k) return;
+        if (await app.repo.upd(`contas/${k.id}`, {arquivada: !k.arquivada})){ this.S.contas = this.S.contas.map(x => x.id === k.id ? {...x, arquivada: !k.arquivada} : x); app.render(); } },
       pfmigrar: async () => { const m = this.c.membro(this.c.meuLigado()); if (m && await app.salvarPerfil({salario: +m.income || 0})) app.aviso.mostrar("Renda copiada para o seu perfil. Agora ela vale para todas as carteiras."); },
       bmode: el => app.salvarCarteira({budgetMode: el.dataset.v}),
       addmember: async () => {
@@ -287,6 +324,8 @@ class TelaAjustes extends Tela {
     // (V15) meu perfil: grava mesmo sem permissão de escrita na carteira
     if (d.pf){ const n = v.trim() ? U.parseMoney(v) : 0; if (isNaN(n) || n < 0){ app.aviso.mostrar("Valor inválido. Use números, como 3.000,00.", "bad"); return true; } return app.salvarPerfil({[d.pf]: n}).then(ok => ok && app.aviso.mostrar("Perfil salvo: vale para todas as suas carteiras.")); }
     if (t.id === "pf-dia") return app.salvarPerfil({diaPagto: +v});
+    // (v2.0.0) contas: nome e saldo editáveis na própria lista
+    if (d.ctnome != null){ if (!v.trim()) return true; return app.repo.upd(`contas/${d.ctnome}`, {nome: v.trim()}); }
     if (t.id === "pf-alerta") return app.salvarPerfil({alertaPct: +v});
     if (!this.pode) return false;
     const num = () => { const n = U.parseMoney(v); return n > 0 ? n : 0; };

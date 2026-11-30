@@ -10,8 +10,10 @@ class FormLancamento {
     Object.assign(this, {kind: tipo, id: null, amount: "", desc: "", note: "", cat: c.catPadrao(tipo), incCat: "salario", date: U.today(), paidBy: me,
       splitMode: c.multi ? (c.d.defaultSplit === "ratio" ? "ratio" : "equal") : "solo", custom: {}, freq: "none",
       pay: U.lsGet("mam-pay") || "", project: "", inst: 1, instMode: "total", bill: false, paid: false, newProj: null,
-      phrase: "", phraseStatus: "", phraseBusy: false, from: me, to: c.ativos().find(m => m.id !== me)?.id, error: ""}, extra);
+      phrase: "", phraseStatus: "", phraseBusy: false, from: me, to: c.ativos().find(m => m.id !== me)?.id, error: "", conta: FormLancamento.contaPadrao(app, c)}, extra);
   }
+  /** (v2.0.0) Conta padrão do perfil, se ela puder ser usada nesta carteira */
+  static contaPadrao(app, c){ const id = app.consol.perfil().d.contaPadrao; return id && app.consol.contasDisponiveis(c).some(k => k.id === id) ? id : ""; }
   /** Abre um lançamento existente para edição */
   static editar(app, e){
     const t = Financas.tipo(e), c = app.S.carteira, custom = {};
@@ -19,7 +21,7 @@ class FormLancamento {
     return new FormLancamento(app, t, {id: e.id, amount: U.fmtInput(e.amount), desc: e.desc || "", note: e.note || "",
       cat: (t === "expense" || t === "aporte") ? e.cat : c.catPadrao("expense"), incCat: t === "income" ? e.cat : "salario", date: e.date,
       paidBy: t === "income" ? e.receivedBy : e.paidBy, from: e.from, to: e.to, pay: e.pay || "", project: e.project || "", bill: !!e.bill, paid: !!e.paid, due: e.due,
-      installment: e.installment, splitMode: e.splitMode === "solo" ? "equal" : (e.splitMode || "equal"), custom, createdAt: e.createdAt, recurringId: e.recurringId});
+      installment: e.installment, splitMode: e.splitMode === "solo" ? "equal" : (e.splitMode || "equal"), custom, createdAt: e.createdAt, recurringId: e.recurringId, conta: e.conta || ""});
   }
   get c(){ return this.app.S.carteira; }
   get editando(){ return !!this.id; }
@@ -46,9 +48,18 @@ class FormLancamento {
     if (this.installment) h += `<div style="align-self:flex-start">${Pill.html(`Parcela ${this.installment.n} de ${this.installment.of}`, "muted")}</div>`;
     h += `<input class="inp amount num" id="f-amount" inputmode="decimal" placeholder="R$ 0,00" value="${U.esc(this.amount)}" ${ed ? "" : "autofocus"} aria-label="Valor">`;
     h += k === "settle" ? this.htmlAcerto() : k === "aporte" ? this.htmlAporte() : k === "income" ? this.htmlReceita() : this.htmlDespesa();
+    h += this.htmlConta();
     if (this.error) h += `<div class="err">${U.esc(this.error)}</div>`;
     const apagar = ed ? `<div class="row" style="flex-wrap:wrap">${Botao.html({texto: this.installment ? "Excluir esta parcela" : "Excluir", acao: "fdelete", tom: "danger"})}${this.installment ? Botao.html({texto: "Excluir todas", acao: "fdelall", tom: "danger"}) : ""}</div>` : "<span></span>";
     return h + `<div class="row" style="justify-content:space-between;flex-wrap:wrap">${apagar}${Botao.html({texto: ed ? "Salvar alterações" : "Salvar", acao: "fsave", tom: "primary"})}</div>`;
+  }
+  /** (v2.0.0) De qual conta bancária saiu (ou em qual entrou) o dinheiro */
+  htmlConta(){
+    const contas = this.app.consol.contasDisponiveis(this.c), atual = this.conta && !contas.some(k => k.id === this.conta) ? [[this.conta, this.app.consol.nomeConta(this.conta) || "conta arquivada"]] : [];
+    if (!contas.length && !atual.length) return this.app.repo.uid ? `<div class="hint">Dica: cadastre suas contas em Ajustes › Minhas contas para saber o saldo de cada uma.</div>` : "";
+    const rot = this.kind === "income" ? "Entrou na conta" : this.kind === "settle" ? "Pago com a conta" : "Saiu da conta";
+    const ops = [["", "— sem conta —"], ...contas.map(k => [k.id, `${k.nome || Config.tipoConta(k.tipo)}${k.carteira ? " (conjunta)" : ""}`]), ...atual];
+    return Campo.select({rotulo: rot, id: "f-conta", opcoes: ops, valor: this.conta || ""});
   }
   htmlFrase(){
     const k = this.kind, multi = this.c.multi;
@@ -192,6 +203,7 @@ class FormLancamento {
       if (this.bill){ doc.bill = true; doc.paid = !!this.paid; doc.due = this.due || this.date; }
     }
     if (this.recurringId && this.kind !== "settle") doc.recurringId = this.recurringId;
+    if (this.conta) doc.conta = this.conta;   // (v2.0.0)
     if (this.kind !== "settle" && this.note.trim()) doc.note = this.note.trim();
     return doc;
   }
@@ -305,6 +317,7 @@ class FormLancamento {
     else if (t.id === "f-inst"){ this.inst = +t.value; if (this.inst > 1){ this.freq = "none"; this.bill = false; } re(); }
     else if (t.id === "f-bill"){ this.bill = t.checked; re(); }
     else if (t.id === "f-paidchk"){ this.paid = t.checked; re(); }
+    else if (t.id === "f-conta") this.conta = t.value;
   }
   /** Enter: na frase preenche; no novo projeto cria; nos demais campos salva */
   enter(t){

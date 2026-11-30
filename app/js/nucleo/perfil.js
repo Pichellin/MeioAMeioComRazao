@@ -113,6 +113,23 @@ class Consolidado {
     return out;
   }
 
+  /* ---------- (v2.0.0) contas bancárias ---------- */
+  /** Contas que posso usar nesta carteira: as minhas pessoais + as conjuntas desta carteira */
+  contasDisponiveis(w){ return (this.S.contas || []).filter(k => !k.arquivada && (k.dono === this.eu || (w && k.carteira === w.id))); }
+  /** Todas as contas que eu vejo: minhas pessoais + conjuntas das minhas carteiras */
+  minhasContas(){ const ids = new Set(this.S.carteiras().map(w => w.id)); return (this.S.contas || []).filter(k => k.dono === this.eu || (k.carteira && ids.has(k.carteira))); }
+  nomeConta(id){ const k = (this.S.contas || []).find(x => x.id === id); return k ? k.nome || Config.tipoConta(k.tipo) : ""; }
+  /** Efeito de um lançamento na conta: entrada soma; saída, aporte e acerto diminuem (pendente não conta) */
+  static efeitoConta(e){ if (Financas.pendente(e)) return 0; const v = +e.amount || 0; return Financas.tipo(e) === "income" ? v : -v; }
+  /** Saldo de cada conta: saldo inicial + lançamentos de todas as carteiras que eu acompanho */
+  saldosContas(){
+    const contas = this.minhasContas(), mapa = new Map(contas.map(k => [k.id, {conta: k, saldo: +k.saldoInicial || 0, mov: 0}]));
+    const vistas = new Set(), carteiras = [...this.minhas().map(x => x.w), ...this.S.carteiras().filter(w => w.id === this.S.wid)];
+    for (const w of carteiras){ if (vistas.has(w.id)) continue; vistas.add(w.id);
+      for (const e of this.lancDe(w)){ const x = e.conta && mapa.get(e.conta); if (!x) continue; const ef = Consolidado.efeitoConta(e); if (ef){ x.saldo += ef; x.mov++; } } }
+    return [...mapa.values()].sort((a, b) => (a.conta.arquivada ? 1 : 0) - (b.conta.arquivada ? 1 : 0) || String(a.conta.nome).localeCompare(String(b.conta.nome)));
+  }
+
   /** Texto do aviso depois de salvar uma despesa ou aporte: quanto saiu do meu saldo e quanto sobra */
   avisoLancamento(doc, w){
     const mid = w?.meuLigado();

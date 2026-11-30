@@ -23,7 +23,7 @@ class TelaMinhas extends Tela {
     if (s.alerta === "bad") h += `<div class="err" style="margin:0 2px 10px">Saldo pessoal negativo: somando as carteiras, você gastou mais do que entrou neste mês.</div>`;
     else if (s.alerta === "warn") h += `<div class="warn-box" style="margin:0 2px 10px">Você já usou ${Math.round(s.pct)}% da sua renda (alerta em ${pf.alertaPct}%, ajuste em Ajustes › Meu perfil).</div>`;
     if (!s.renda && this.pode) h += Card.html({titulo: "Informe a sua renda", corpo: `<div class="sub">A renda fica no seu perfil e vale para todas as carteiras. Sem ela, o app só consegue usar o salário que você lançar como receita.</div>${Botao.html({texto: "Ir para Meu perfil", acao: "meuperfil", tom: "primary", classe: "self-start"})}`});
-    h += this.cardCarteiras(s) + this.cardRegra(p, s) + this.cardCategorias(p) + this.cardHistorico();
+    h += this.cardCarteiras(s) + this.cardContas() + this.cardRegra(p, s) + this.cardCategorias(p) + this.cardHistorico();
     return h;
   }
   cardCarteiras(s){
@@ -33,6 +33,17 @@ class TelaMinhas extends Tela {
       <span class="item-amt num c-bad">− ${U.money(l.despesas + l.aportes)}</span></div>`).join("");
     return Card.html({titulo: "Quanto cada carteira tirou da sua renda", corpo: `<div class="list">${linhas}</div>
       <div class="hint">"Pagou" é o que saiu do seu bolso; a diferença para a sua parte vira "a receber / a pagar" e se resolve no acerto.</div>`});
+  }
+  /** (v2.0.0) Saldo de cada conta bancária (pessoal ou conjunta), juntando todas as carteiras */
+  cardContas(){
+    const l = this.k.saldosContas().filter(x => !x.conta.arquivada);
+    if (!l.length) return Card.html({titulo: "Minhas contas", corpo: `<div class="sub">Cadastre suas contas (corrente, poupança, cartão, dinheiro) para ver o saldo de cada uma.</div>${Botao.html({texto: "Cadastrar contas", acao: "minhascontas", tam: "sm", classe: "self-start"})}`});
+    const total = l.reduce((t, x) => t + x.saldo, 0);
+    return Card.html({titulo: "Minhas contas", direita: Pill.html(`total ${U.money(total)}`, total < 0 ? "bad" : "muted"), corpo: `<div class="list">${l.map(x => `<div class="item" style="cursor:default">
+        <span class="grow"><div class="item-title">${U.esc(x.conta.nome || Config.tipoConta(x.conta.tipo))} ${x.conta.carteira ? Pill.html("conjunta", "muted") : ""}</div>
+        <div class="sub">${U.esc(Config.tipoConta(x.conta.tipo))}${x.conta.banco ? " · " + U.esc(x.conta.banco) : ""} · ${x.mov} lançamento${x.mov === 1 ? "" : "s"}</div></span>
+        <span class="item-amt num ${x.saldo < 0 ? "c-bad" : ""}">${U.money(x.saldo)}</span></div>`).join("")}</div>
+      <div class="hint">Saldo = saldo inicial + entradas − saídas, aportes e acertos feitos com a conta, em todas as carteiras. Previstos e contas não pagas ainda não contam.</div>`});
   }
   cardRegra(p, s){
     const g = this.k.porGrupo(p), gp = {nec: 50, des: 30, inv: 20, ...(s.pf.d.grupos || {})}, base = s.entradas;
@@ -57,5 +68,5 @@ class TelaMinhas extends Tela {
       <span class="num ${x.sobra < 0 ? "c-bad" : ""}" style="text-align:right">${U.money(x.sobra)}</span></div>`).join("");
     return Card.html({titulo: "Últimos 6 meses", direita: Pill.html("entradas × saídas · sobra", "muted"), corpo: linhas});
   }
-  acoes(){ return {}; }
+  acoes(){ return {minhascontas: () => { location.hash = "ajustes"; this.S.aba = "ajustes"; this.app.render(); setTimeout(() => U.$("#contas")?.scrollIntoView({block: "start"}), 60); }}; }
 }
