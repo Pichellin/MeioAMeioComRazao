@@ -31,14 +31,17 @@ class TelaLancamentos extends Tela {
     let lista = this.filtrar([...Financas.noPeriodo(p, S.lancamentos), ...this.fin.previstos(p)]);
     const modo = this.temCalendario ? S.modoLista : "lista";
     let h = this.temCalendario ? Seg.html({acao: "mode", atributo: "mode", opcoes: [["lista", "Lista"], ["calendario", "Calendário"]], valor: modo}) : "";
-    h += `<div class="grid2">${Campo.texto({id: "search", valor: S.busca, placeholder: "Buscar", max: 80, attrs: 'type="search" aria-label="Buscar"'})}
+    const simples = this.app.simples;   // (v2.1.0) modo simples: só a busca (o filtro aparece se já estiver em uso)
+    h += simples && !S.filtro ? Campo.texto({id: "search", valor: S.busca, placeholder: "Buscar", max: 80, attrs: 'type="search" aria-label="Buscar"'})
+      : `<div class="grid2">${Campo.texto({id: "search", valor: S.busca, placeholder: "Buscar", max: 80, attrs: 'type="search" aria-label="Buscar"'})}
       ${Campo.select({id: "filter", opcoes: this.opcoesFiltro(), valor: S.filtro, attrs: 'aria-label="Filtrar"'})}</div>`;
     if (modo === "calendario"){
       const cal = new Calendario({periodo: p, lancamentos: lista, acao: "calsel", selecionados: S.diasSel});
       if (cal.anual){
         return h + Card.html({corpo: `<div class="row" style="align-items:baseline"><span class="big num" style="font-size:24px">${U.money(cal.totalDespesas)}</span><span class="sub">de saídas no ano</span></div>${cal.html()}<div class="hint" style="text-align:right">${cal.dica()}</div>`});
       }
-      h += Card.html({corpo: `${this.barraSelecao(lista)}${cal.html()}${cal.estatisticasHTML()}`});
+      h += Card.html({corpo: simples ? `${S.diasSel.size ? `<div class="row" style="justify-content:flex-end">${Botao.html({texto: "Limpar seleção", acao: "calclear", tam: "sm"})}</div>` : ""}${cal.html()}`
+        : `${this.barraSelecao(lista)}${cal.html()}${cal.estatisticasHTML()}`});
       if (S.diasSel.size) lista = lista.filter(e => S.diasSel.has(e.date));
     }
     const titulo = modo === "calendario" && S.diasSel.size ? `<div class="card-head" style="padding-top:8px"><h2>${SelecaoCalendario.resumo(S.diasSel)}</h2>${Botao.html({texto: "Ver período todo", acao: "calclear", tam: "sm"})}</div>` : "";

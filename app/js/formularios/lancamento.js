@@ -9,9 +9,11 @@ class FormLancamento {
     this.app = app; const c = app.S.carteira, me = c.meuId();
     Object.assign(this, {kind: tipo, id: null, amount: "", desc: "", note: "", cat: c.catPadrao(tipo), incCat: "salario", date: U.today(), paidBy: me,
       splitMode: c.multi ? (c.d.defaultSplit === "ratio" ? "ratio" : "equal") : "solo", custom: {}, freq: "none",
-      pay: U.lsGet("mam-pay") || "", project: "", inst: 1, instMode: "total", bill: false, paid: false, newProj: null,
-      phrase: "", phraseStatus: "", phraseBusy: false, from: me, to: c.ativos().find(m => m.id !== me)?.id, error: "", conta: FormLancamento.contaPadrao(app, c)}, extra);
+      pay: app.simples ? "" : (U.lsGet("mam-pay") || ""), project: "", inst: 1, instMode: "total", bill: false, paid: false, newProj: null,
+      phrase: "", phraseStatus: "", phraseBusy: false, from: me, to: c.ativos().find(m => m.id !== me)?.id, error: "", conta: FormLancamento.contaPadrao(app, c), mais: false}, extra);
   }
+  /** (v2.1.0) No modo simples só os campos essenciais aparecem; o resto fica em "Mais opções" */
+  get completo(){ return !this.app.simples || this.mais; }
   /** (v2.0.0) Conta padrão do perfil, se ela puder ser usada nesta carteira */
   static contaPadrao(app, c){ const id = app.consol.perfil().d.contaPadrao; return id && app.consol.contasDisponiveis(c).some(k => k.id === id) ? id : ""; }
   /** Abre um lançamento existente para edição */
@@ -21,7 +23,9 @@ class FormLancamento {
     return new FormLancamento(app, t, {id: e.id, amount: U.fmtInput(e.amount), desc: e.desc || "", note: e.note || "",
       cat: (t === "expense" || t === "aporte") ? e.cat : c.catPadrao("expense"), incCat: t === "income" ? e.cat : "salario", date: e.date,
       paidBy: t === "income" ? e.receivedBy : e.paidBy, from: e.from, to: e.to, pay: e.pay || "", project: e.project || "", bill: !!e.bill, paid: !!e.paid, due: e.due,
-      installment: e.installment, splitMode: e.splitMode === "solo" ? "equal" : (e.splitMode || "equal"), custom, createdAt: e.createdAt, recurringId: e.recurringId, conta: e.conta || ""});
+      installment: e.installment, splitMode: e.splitMode === "solo" ? "equal" : (e.splitMode || "equal"), custom, createdAt: e.createdAt, recurringId: e.recurringId, conta: e.conta || "",
+      // abre "Mais opções" sozinho quando o lançamento usa algum campo avançado
+      mais: !!(e.note || e.installment || e.bill || e.project || e.pay || (c.multi && e.splitMode && e.splitMode !== (c.d.defaultSplit === "ratio" ? "ratio" : "equal")))});
   }
   get c(){ return this.app.S.carteira; }
   get editando(){ return !!this.id; }
@@ -43,12 +47,13 @@ class FormLancamento {
     let h = Janela.cabecalho(ed ? "Editar lançamento" : "Novo lançamento");
     if (!ed){
       const tipos = [["expense", "Despesa"], ["income", "Receita"], ["aporte", "Aporte"]]; if (c.multi) tipos.push(["settle", "Acerto"]);
-      h += Seg.html({acao: "fkind", opcoes: tipos, valor: k}) + this.htmlFrase();
+      h += Seg.html({acao: "fkind", opcoes: tipos, valor: k}) + (this.completo ? this.htmlFrase() : "");
     }
     if (this.installment) h += `<div style="align-self:flex-start">${Pill.html(`Parcela ${this.installment.n} de ${this.installment.of}`, "muted")}</div>`;
     h += `<input class="inp amount num" id="f-amount" inputmode="decimal" placeholder="R$ 0,00" value="${U.esc(this.amount)}" ${ed ? "" : "autofocus"} aria-label="Valor">`;
     h += k === "settle" ? this.htmlAcerto() : k === "aporte" ? this.htmlAporte() : k === "income" ? this.htmlReceita() : this.htmlDespesa();
     h += this.htmlConta();
+    if (this.app.simples && k !== "settle") h += `<button class="link-linha" data-act="fmais" style="align-self:flex-start">${this.mais ? "Menos opções ▴" : "Mais opções ▾ <span class=\"sub\">(observação, repetir, parcelas, forma de pagamento, divisão…)</span>"}</button>`;
     if (this.error) h += `<div class="err">${U.esc(this.error)}</div>`;
     const apagar = ed ? `<div class="row" style="flex-wrap:wrap">${Botao.html({texto: this.installment ? "Excluir esta parcela" : "Excluir", acao: "fdelete", tom: "danger"})}${this.installment ? Botao.html({texto: "Excluir todas", acao: "fdelall", tom: "danger"}) : ""}</div>` : "<span></span>";
     return h + `<div class="row" style="justify-content:space-between;flex-wrap:wrap">${apagar}${Botao.html({texto: ed ? "Salvar alterações" : "Salvar", acao: "fsave", tom: "primary"})}</div>`;
@@ -81,6 +86,9 @@ class FormLancamento {
       + `<div class="grid2">${this.campoData()}${Campo.texto({rotulo: "Observação", id: "f-desc", valor: this.desc, placeholder: "Pix, dinheiro…"})}</div>`;
   }
   htmlAporte(){
+    if (!this.completo) return this.campoItem("Ex.: Reserva do mês, CDB 110%")
+      + `<div class="f"><span>Destino</span>${new SeletorCategoria(this.c, this.cat).html(["inv"])}</div>` + this.campoData()
+      + (this.c.multi ? this.pessoas("Quem aportou", "fpaid", this.paidBy) : "");
     return this.campoItem("Ex.: Reserva do mês, CDB 110%") + this.campoNota("Ex.: Aplicado no banco X, resgate em 2027")
       + `<div class="f"><span>Destino (20% Reserva e investimento)</span>${new SeletorCategoria(this.c, this.cat).html(["inv"])}</div>`
       + `<div class="grid2">${this.campoData()}${this.campoRepetir()}</div>`
@@ -88,6 +96,9 @@ class FormLancamento {
       + `<div class="hint">Aporte é dinheiro guardado ou investido: conta para a meta de 20%, sai do saldo em conta e não entra como despesa.</div>`;
   }
   htmlReceita(){
+    if (!this.completo) return this.campoItem("Ex.: Salário, Freela, Reembolso")
+      + Campo.rotulo("Tipo de receita", Chips.html({acao: "fincat", itens: Config.CATS_RECEITA, selecionado: this.incCat})) + this.campoData()
+      + (this.c.multi ? this.pessoas("Recebido por", "fpaid", this.paidBy) : "");
     return this.campoItem("Ex.: Salário, Freela, Reembolso") + this.campoNota("Ex.: Salário de novembro, já com descontos")
       + Campo.rotulo("Tipo de receita", Chips.html({acao: "fincat", itens: Config.CATS_RECEITA, selecionado: this.incCat}))
       + `<div class="grid2">${this.campoData()}${this.campoRepetir()}</div>`
@@ -95,6 +106,9 @@ class FormLancamento {
   }
   htmlDespesa(){
     const c = this.c, amt = U.parseMoney(this.amount), podeParcelar = !this.editando && this.freq === "none" && !this.bill;
+    if (!this.completo) return this.campoItem("Ex.: Arroz 5 kg, Conta de luz")
+      + `<div class="f"><span>Categoria</span>${new SeletorCategoria(c, this.cat).html(["nec", "des"])}</div>` + this.campoData()
+      + (c.multi ? this.pessoas("Pago por", "fpaid", this.paidBy) + this.htmlDivisao(amt) : "");
     let h = this.campoItem("Ex.: Arroz 5 kg, Conta de luz") + this.campoNota("Ex.: Compra do mês no atacado, dividida com pessoa002")
       + `<div class="f"><span>Categoria</span>${new SeletorCategoria(c, this.cat).html(["nec", "des"])}</div>`
       + `<div class="grid2">${this.campoData(this.bill && !this.paid ? "Vencimento" : podeParcelar && this.inst > 1 ? "1ª parcela em" : "Data")}${this.campoRepetir(this.inst > 1)}</div>`
@@ -262,6 +276,7 @@ class FormLancamento {
       fcat: el => { this.cat = el.dataset.v; re(); },
       fincat: el => { this.incCat = el.dataset.v; re(); },
       fpaid: el => { this.paidBy = el.dataset.v; re(); },
+      fmais: () => { this.mais = !this.mais; re(); },
       ffrom: el => { this.from = el.dataset.v; re(); },
       fto: el => { this.to = el.dataset.v; re(); },
       fpay: el => { this.pay = this.pay === el.dataset.v ? "" : el.dataset.v; re(); },

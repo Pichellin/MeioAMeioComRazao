@@ -254,3 +254,13 @@ textarea.inp{resize:vertical;min-height:64px;font:inherit;line-height:1.4}
 .conta-l1 .inp{flex:1;min-width:0}
 .conta-saldo{font-weight:700;white-space:nowrap}
 .conta-l2{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+
+/* ===== v2.1.0: modo simples ===== */
+body.simples .hint{display:none}
+.saldo-simples .big{font-size:34px;margin:2px 0 6px}
+.saldo-simples .es{justify-content:space-between;margin-top:6px;font-size:14px}
+.link-linha{background:none;border:0;padding:4px 0;color:var(--accent);font:inherit;font-size:14px;font-weight:600;cursor:pointer;text-align:left}
+.meta-l{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;margin-top:8px}
+.ajs-item{display:flex;width:100%;justify-content:space-between;align-items:center;padding:15px 16px;margin:0 0 8px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font:inherit;font-size:15px;font-weight:600;cursor:pointer;text-align:left}
+.ajs-item span:last-child{color:var(--muted);font-size:20px}
+.ajs-fechar{background:none;border:0;padding:6px 4px;margin:4px 0;color:var(--accent);font:inherit;font-weight:700;cursor:pointer}

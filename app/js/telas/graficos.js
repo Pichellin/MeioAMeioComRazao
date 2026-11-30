@@ -16,6 +16,9 @@ class TelaGraficos extends Tela {
     if (!this.S.okLancamentos) return Tela.carregando();
     const {desp, ap} = this.dados(p), c = this.c, n = Config.TENDENCIA_N[p.unit];
     const nome = {dia: "dias", semana: "semanas", mes: "meses", ano: "anos"}[p.unit];
+    if (this.app.simples)   // (v2.1.0) modo simples: só categorias e tendência
+      return Card.html({titulo: "Por categoria", direita: `<span class="sub num">${U.money(Financas.soma(desp))}</span>`, corpo: desp.length ? this.caixa("chCat", "Gastos por categoria") : Vazio.html("Sem gastos neste período.")})
+        + Card.html({titulo: `Últimos ${n} ${nome}`, corpo: this.caixa("chTrend", "Tendência")});
     return (desp.length || ap.length ? Card.html({titulo: "Regra 50/30/20 na prática", corpo: this.caixa("chGrp", "Distribuição por grupo")}) : "")
       + Card.html({titulo: "Por categoria", direita: `<span class="sub num">${U.money(Financas.soma(desp))}</span>`, corpo: desp.length ? this.caixa("chCat", "Gastos por categoria") : Vazio.html("Sem gastos neste período.")})
       + (desp.some(e => e.pay) ? Card.html({titulo: "Por forma de pagamento", corpo: this.caixa("chPay", "Gastos por forma de pagamento")}) : "")

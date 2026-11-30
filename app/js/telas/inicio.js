@@ -22,6 +22,7 @@ class Tela {
 class TelaInicio extends Tela {
   html(p){
     if (!this.S.okLancamentos) return Tela.carregando();
+    if (this.app.simples) return this.htmlSimples(p);   // (v2.1.0)
     const {c, fin} = this, palavra = Tela.palavra(p);
     const desp = Financas.efetivos(Financas.noPeriodo(p, fin.despesas())), rec = Financas.efetivos(Financas.noPeriodo(p, fin.receitas()));
     const despesas = Financas.soma(desp), receitas = Financas.soma(rec), resultado = receitas - despesas;
@@ -56,8 +57,43 @@ class TelaInicio extends Tela {
     h += new CardProjetos(c, fin, p, palavra).html();
     return h;
   }
+  /** (v2.1.0) Início no modo simples: saldo do mês, calendário e metas 50/30/20 */
+  htmlSimples(p){
+    const {c, fin} = this, app = this.app, k = app.consol;
+    const desp = Financas.efetivos(Financas.noPeriodo(p, fin.despesas())), rec = Financas.efetivos(Financas.noPeriodo(p, fin.receitas()));
+    const ap = Financas.efetivos(Financas.noPeriodo(p, fin.aportes()));
+    let h = `<div class="greet"><h2>${U.greeting()}, ${U.esc(c.membro(c.meuId())?.name || "tudo certo")}!</h2></div>`;
+    // saldo: o pessoal (todas as carteiras) quando der; senão, o desta carteira
+    const pessoal = app.repo.uid && k.minhas().length && p.unit === "mes" ? k.resumo(k.periodoDaTela()) : null;
+    let titulo, valor, entra, sai, barra = "";
+    if (pessoal && pessoal.entradas){
+      titulo = pessoal.sobra >= 0 ? "Sobra no mês" : "Falta no mês"; valor = pessoal.sobra; entra = pessoal.entradas; sai = pessoal.saidas;
+      barra = Barra.html(Math.min(100, pessoal.pct), pessoal.alerta) + `<div class="sub" style="text-align:right">${Math.round(pessoal.pct)}% da renda</div>`;
+    } else {
+      entra = Financas.soma(rec); sai = Financas.soma(desp) + Financas.soma(ap); valor = entra - sai; titulo = `Resultado ${Tela.palavra(p)}`;
+    }
+    const linhas = [];
+    const contas = fin.contasAVencer(), atrasadas = contas.filter(b => U.daysBetween(U.today(), b.due || b.date) < 0).length;
+    if (contas.length) linhas.push(`<button class="link-linha" data-act="vercontas">${atrasadas ? `⚠ ${atrasadas} conta${atrasadas > 1 ? "s" : ""} atrasada${atrasadas > 1 ? "s" : ""}` : `${contas.length} conta${contas.length > 1 ? "s" : ""} a pagar nos próximos dias`} ›</button>`);
+    if (c.multi){ const d = Financas.simplificar(fin.saldos())[0]; if (d) linhas.push(`<span class="sub">${U.esc(c.nomeDe(d.from))} deve <b class="num">${U.money(d.amount)}</b> a ${U.esc(c.nomeDe(d.to))}</span> ${this.pode ? Botao.html({texto: "Acertar", acao: "settle", tam: "sm", dados: {from: d.from, to: d.to, amount: d.amount}}) : ""}`); }
+    if (!c.renda() && this.pode) linhas.push(`<button class="link-linha" data-act="setup">Informe sua renda para ver as metas ›</button>`);
+    h += Card.html({classe: "saldo-simples", corpo: `<div class="sub">${titulo}</div><div class="big num ${valor < 0 ? "c-bad" : ""}">${U.money(valor)}</div>${barra}
+      <div class="row es"><span>Entradas <b class="num c-good">${U.money(entra)}</b></span><span>Saídas <b class="num c-bad">${U.money(sai)}</b></span></div>
+      ${linhas.map(l => `<div class="row" style="justify-content:space-between;gap:8px">${l}</div>`).join("")}`});
+    if (p.unit !== "dia"){
+      const cal = new Calendario({periodo: p, lancamentos: Financas.noPeriodo(p, this.S.lancamentos), acao: "daysheet"});
+      h += Card.html({titulo: U.esc(p.label), corpo: cal.html()});
+    } else {
+      const l = [...Financas.noPeriodo(p, this.S.lancamentos), ...fin.previstos(p)].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      h += Card.html({titulo: "Hoje", corpo: l.length ? ItemLancamento.lista(c, l) : Vazio.html("Nada lançado neste dia.")});
+    }
+    h += new CardRegra(c, fin, p).htmlSimples();
+    h += `<div class="row" style="justify-content:center;margin:6px 0 10px">${Botao.html({texto: "Mostrar tudo (modo completo)", acao: "modo", tam: "sm", dados: {v: "completo"}})}</div>`;
+    return h;
+  }
   acoes(){
     return {
+      vercontas: () => { this.S.filtro = "bill"; location.hash = "lancamentos"; },
       daysheet: el => this.app.janela.abrir(new JanelaDia(this.app, el.dataset.day)),
       catsheet: el => this.app.janela.abrir(new JanelaCategoria(this.app, el.dataset.id)),
       project: el => this.app.janela.abrir(new JanelaProjeto(this.app, el.dataset.id)),

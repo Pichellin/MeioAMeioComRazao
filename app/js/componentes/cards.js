@@ -71,6 +71,20 @@ class CardRegra {
   }
 }
 
+/** (v2.1.0) Regra 50/30/20 resumida: só as três barras */
+CardRegra.prototype.htmlSimples = function(){
+  const {c, fin, p} = this, f = Carteira.fatorMeta(p), renda = c.renda(), gp = c.percentuais(), base = renda && f ? renda * f : 0;
+  const desp = Financas.efetivos(Financas.noPeriodo(p, fin.despesas())), ap = Financas.efetivos(Financas.noPeriodo(p, fin.aportes()));
+  const val = {nec: Financas.soma(fin.noGrupo(desp, "nec")), des: Financas.soma(fin.noGrupo(desp, "des")), inv: Financas.soma(ap)}, tot = val.nec + val.des + val.inv;
+  if (!base && !tot) return "";
+  const linhas = Config.GRUPOS.map(g => {
+    const v = val[g.id], lim = base * (+gp[g.id] || 0) / 100, pct = lim ? v / lim * 100 : (tot ? v / tot * 100 : 0);
+    const tom = g.id === "inv" ? (lim && v >= lim ? "good" : "") : Financas.estadoMeta(v, lim);
+    return `<div class="meta-l"><span>${Ponto.html(g.color)} ${g.short || g.name}</span><span class="num">${U.money(v)}${lim ? ` <span class="sub">/ ${U.money(lim)}</span>` : ""}</span></div>${Barra.html(pct, tom, g.color)}`;
+  }).join("");
+  return Card.html({titulo: `Metas ${gp.nec}/${gp.des}/${gp.inv}`, corpo: linhas});
+};
+
 /** Por pessoa: pagou, parte e recebeu no período */
 class CardPessoas {
   constructor(c, fin, p, palavra){ this.c = c; this.fin = fin; this.p = p; this.palavra = palavra; }

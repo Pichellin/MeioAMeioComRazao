@@ -14,6 +14,14 @@ class TelaMinhas extends Tela {
       <div class="hint">Nas outras carteiras, faça o mesmo em Ajustes › Pessoas.</div>`});
     const s = this.k.resumo(p), pf = s.pf;
     let h = `<div class="greet"><h2>Minhas finanças</h2><p>${minhas.length} carteira${minhas.length > 1 ? "s" : ""} juntas · mês pessoal começa no dia ${pf.diaPagto}</p></div>`;
+    if (this.app.simples){   // (v2.1.0) modo simples: o número que importa, as carteiras e as contas
+      h = `<div class="greet"><h2>Minhas finanças</h2></div>`;
+      h += Card.html({classe: "saldo-simples", corpo: `<div class="sub">${s.sobra >= 0 ? "Sobra no mês" : "Falta no mês"} · ${U.esc(s.p.label)}</div><div class="big num ${s.sobra < 0 ? "c-bad" : ""}">${U.money(s.sobra)}</div>
+        ${s.entradas ? Barra.html(Math.min(100, s.pct), s.alerta) : ""}
+        <div class="row es"><span>Entradas <b class="num c-good">${U.money(s.entradas)}</b></span><span>Saídas <b class="num c-bad">${U.money(s.saidas)}</b></span></div>
+        ${!s.renda && this.pode ? `<button class="link-linha" data-act="meuperfil">Informe sua renda no perfil ›</button>` : ""}`});
+      return h + this.cardCarteiras(s) + this.cardContas();
+    }
     h += `<div class="tiles">
       ${Indicador.html({titulo: "Entradas", valor: U.money(s.entradas), tom: "c-good", info: "Renda do perfil + receitas que você recebeu nas carteiras (o salário lançado como receita não é contado duas vezes).", sub: s.renda ? `renda ${U.money(s.renda)}` : "renda não informada"})}
       ${Indicador.html({titulo: "Minhas despesas", valor: U.money(s.despesas), tom: "c-bad", info: "A sua parte nas despesas de todas as carteiras: 100% na individual e a sua parte da divisão no casal ou grupo."})}
@@ -68,5 +76,5 @@ class TelaMinhas extends Tela {
       <span class="num ${x.sobra < 0 ? "c-bad" : ""}" style="text-align:right">${U.money(x.sobra)}</span></div>`).join("");
     return Card.html({titulo: "Últimos 6 meses", direita: Pill.html("entradas × saídas · sobra", "muted"), corpo: linhas});
   }
-  acoes(){ return {minhascontas: () => { location.hash = "ajustes"; this.S.aba = "ajustes"; this.app.render(); setTimeout(() => U.$("#contas")?.scrollIntoView({block: "start"}), 60); }}; }
+  acoes(){ return {minhascontas: () => { this.S.ajusteAberto = "contas"; location.hash = "ajustes"; this.S.aba = "ajustes"; this.app.render(); setTimeout(() => U.$("#contas")?.scrollIntoView({block: "start"}), 60); }}; }
 }

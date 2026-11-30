@@ -8,7 +8,26 @@ class TelaAjustes extends Tela {
 
   html(){
     const c = this.c;
-    return this.secServidor() + this.secPerfil(c) + this.secContas(c) + this.secCarteira(c) + this.secPessoas(c) + this.secProjetos(c) + this.secRenda(c) + this.secRegra(c) + this.secCategorias(c) + this.secRecorrentes(c) + this.secAparencia() + this.secCarteiras();
+    const secoes = [["perfil", "Meu perfil", () => this.secPerfil(c)], ["contas", "Minhas contas", () => this.secContas(c)],
+      ["pessoas", c.tipo === "individual" ? "Titular" : "Pessoas e divisão", () => this.secPessoas(c)], ["renda", "Renda e mês financeiro", () => this.secRenda(c)],
+      ["regra", "Regra 50/30/20", () => this.secRegra(c)], ["categorias", "Categorias", () => this.secCategorias(c)],
+      ["recorrentes", "Recorrentes", () => this.secRecorrentes(c)], ["projetos", "Projetos", () => this.secProjetos(c)],
+      ["carteira", "Carteira", () => this.secCarteira(c) + this.secCarteiras()], ["servidor", "Servidor e usuários", () => this.secServidor()],
+      ["aparencia", "Exportar e tema", () => this.secAparencia()]];
+    if (!this.app.simples) return this.secModo() + secoes.map(([, , fn]) => fn()).join("");
+    // (v2.1.0) modo simples: uma lista de seções; só a escolhida fica aberta
+    const aberta = this.S.ajusteAberto;
+    return this.secModo() + secoes.map(([id, titulo, fn]) => {
+      if (id === aberta){ const h = fn(); if (h) return `<button class="ajs-fechar" data-act="ajsec" data-id="">▴ ${U.esc(titulo)}</button>${h}`; }
+      if (id === "servidor" && !this.app.repo.emServidor && !Nativo.ativo) return "";
+      if ((id === "perfil" || id === "contas") && !this.app.repo.uid) return "";
+      return id === aberta ? "" : `<button class="ajs-item" data-act="ajsec" data-id="${id}"><span>${U.esc(titulo)}</span><span aria-hidden="true">›</span></button>`;
+    }).join("");
+  }
+  /** (v2.1.0) Modo simples ou completo (guardado neste aparelho) */
+  secModo(){
+    return Card.html({titulo: "Modo de exibição", corpo: Seg.html({acao: "modo", opcoes: [["simples", "Simples"], ["completo", "Completo"]], valor: this.app.simples ? "simples" : "completo"})
+      + `<div class="hint">Simples mostra só o essencial em cada tela. Completo mostra todos os detalhes, metas e explicações.</div>`});
   }
   /** (V13) Servidor do XAMPP: endereço, usuário conectado, senha e (para o administrador) os usuários.
       V14: usuários identificados pelo e-mail; o admin cadastra nome + e-mail e a pessoa recebe um convite com código. */
@@ -213,6 +232,7 @@ class TelaAjustes extends Tela {
   acoes(){
     const app = this.app;
     return {
+      ajsec: el => { this.S.ajusteAberto = el.dataset.id || null; app.render(); if (el.dataset.id) setTimeout(() => window.scrollTo({top: Math.max(0, (U.$(`[data-act=ajsec][data-id=""]`)?.getBoundingClientRect().top || 0) + window.scrollY - 90)}), 30); },
       defsplit: el => app.salvarCarteira({defaultSplit: el.dataset.v}),
       ctnova: async () => {
         const nome = U.$("#ct-nome").value.trim(), saldoTxt = U.$("#ct-saldo").value.trim(), saldo = saldoTxt ? U.parseMoney(saldoTxt) : 0, dono = U.$("#ct-dono").value;

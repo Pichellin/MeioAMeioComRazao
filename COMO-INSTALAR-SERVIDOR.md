@@ -1,4 +1,4 @@
-# Como instalar o servidor no XAMPP (v2.0.0 — banco financeiro mmr_, contas bancárias, login por e-mail, saldo da pessoa e backup)
+# Como instalar o servidor no XAMPP (v2.1.0 — interface simples, banco financeiro mmr_, contas bancárias, login por e-mail, saldo da pessoa e backup)
 
 Com o servidor, o app guarda os dados no MySQL do notebook e todo mundo da casa usa os mesmos dados: pelo navegador do notebook, pelo navegador do celular ou pelo APK. Cada pessoa entra com o **seu e-mail** e a sua senha, e todo e-mail é validado com um **código de 6 números** enviado para ele.
 
@@ -139,6 +139,14 @@ O XAMPP vem com o usuário `root` **sem senha**. O `criar-usuario-mysql.bat` cri
 | Quer **apagar tudo e recomeçar** | Rode o **`zerar-banco.bat`** (pasta da versão). Ele pede para digitar `APAGAR`, faz um backup completo em `api\privado\backups\meioameio-antigas-zerar-….sql` e só então apaga e recria o banco vazio. Ao abrir o app, ele cria as tabelas e pede o administrador. Nos celulares, é preciso entrar de novo |
 
 A partir da **v2.0.0** as tabelas são as do banco financeiro `mmr_` (veja `BANCO-DE-DADOS.md`).
+
+## Atualizar para a v2.1.0 (interface simples)
+
+| Passo | O que fazer |
+|---|---|
+| 1 | Rode o `copiar-para-xampp.bat` da pasta v2.1.0 e abra o app com **Ctrl+F5** |
+| 2 | Nada muda no banco: as tabelas `mmr_` da v2.0.0 continuam iguais |
+| 3 | O app abre no **modo simples**; para ver tudo, toque em "Mostrar tudo" no Início ou em Ajustes → Simples/Completo |
 
 ## Atualizar para a v2.0.0 (banco financeiro mmr_)
 

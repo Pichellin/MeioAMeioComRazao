@@ -36,7 +36,10 @@ class App {
 
   /* ================= desenho ================= */
   banner(msg){ U.$("#banner").textContent = msg || ""; }
-  aplicarTema(){ const t = U.lsGet("mam-theme") || "auto", r = document.documentElement; r.classList.toggle("force-light", t === "light"); r.classList.toggle("force-dark", t === "dark"); }
+  aplicarTema(){ const t = U.lsGet("mam-theme") || "auto", r = document.documentElement; r.classList.toggle("force-light", t === "light"); r.classList.toggle("force-dark", t === "dark"); document.body.classList.toggle("simples", this.simples); }
+  /** (v2.1.0) Modo simples (padrão) mostra só o essencial; o completo mostra tudo. Escolha guardada neste aparelho. */
+  get simples(){ return (U.lsGet("mam-modo") || "simples") !== "completo"; }
+  mudarModo(modo){ U.lsSet("mam-modo", modo); this.aplicarTema(); this.render(); this.aviso.mostrar(modo === "completo" ? "Modo completo: tudo à mostra." : "Modo simples: só o essencial."); }
   render(){
     const S = this.S, v = U.$("#view");
     // não redesenha Ajustes enquanto a pessoa digita num campo (redesenha ao sair dele)
@@ -133,7 +136,8 @@ class App {
       editrec: () => this.aviso.mostrar("Lançamento previsto de uma recorrente. Para parar de repetir, vá em Ajustes."),
       info: el => this.aviso.mostrar(el.dataset.txt),
       minhas: () => { location.hash = "minhas"; },
-      meuperfil: () => { location.hash = "ajustes"; this.S.aba = "ajustes"; this.render(); setTimeout(() => U.$("#perfil")?.scrollIntoView({block: "start"}), 60); },
+      modo: el => this.mudarModo(el.dataset.v),
+      meuperfil: () => { this.S.ajusteAberto = "perfil"; location.hash = "ajustes"; this.S.aba = "ajustes"; this.render(); setTimeout(() => U.$("#perfil")?.scrollIntoView({block: "start"}), 60); },
       ligarme: async el => { if (await this.ligarMembro(el.dataset.id, this.repo.uid)) this.aviso.mostrar("Pronto: esta pessoa agora é você em todos os aparelhos."); },
     };
   }
