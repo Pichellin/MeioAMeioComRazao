@@ -4,3 +4,15 @@ android/build/
 android/.gradle/
 android/app/src/main/assets/public/
 servidor/api/privado/emails.log
+
+# Não enviar ao GitHub (migrar-para-git.ps1)
+CONVERSA.txt
+CONVERSA.md
+conversaChat.md
+VERSAO.md
+*.keystore
+*.jks
+node_modules/
+.gradle/
+.idea/
+build/

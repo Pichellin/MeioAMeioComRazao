@@ -1,0 +1,174 @@
+# Meio a Meio com Razão
+
+App web de despesas para uso individual, casal ou grupo (república), inspirado no Balance – Despesas do Casal.
+
+## Versões
+
+> V01 a V16: numeração antiga (V16 = 1.16.0). Das próximas em diante: versionamento semântico, em `versoes\` (veja a seção abaixo).
+
+| Versão | Data | Publicado em | Resumo |
+|---|---|---|---|
+| V01 - Meio a Meio com Razão | 2026-11-22 | https://claude.ai/artifact/Hk3TGGXCz81kHSDeAJSyYw | Carteiras (individual/casal/grupo, privada ou compartilhada), divisão igual/por razão/personalizada, saldo "quem deve a quem" e acertos, orçamentos com alertas 80%/100%, lista + calendário, recorrentes, gráficos (categoria, pessoas, 6 meses), início do mês 1–28, exportação Excel, tema claro/escuro |
+| V02 - Arquivos separados | 2026-11-22 | (não publicada; código igual à V01) | Mesmo funcionamento da V01, com HTML, CSS e JS em arquivos separados e configuração do VS Code |
+| V03 - Pacote Brasil | 2026-11-24 | (substituída pela V04 no link) | Compra parcelada, forma de pagamento, contas a pagar, visões dia/semana/mês/ano, projetos e etiquetas, lançar por frase (IA no link, leitor local fora dele), receitas e sobra do mês |
+| V04 - Tela inicial | 2026-11-25 | (substituída pela V05 no link) | Tela de apresentação com a marca (logotipo e símbolo 60:40). Campos Usuário e Senha visíveis e desativados; botão ENTRAR abre o app. Base da futura tela de login |
+| V05 - Painel e renda | 2026-11-25 | (substituída pela V06 no link) | Renda mensal por pessoa e dia de início do mês; metas em % da renda (ou R$, mantido para carteiras antigas); cor geral azul; janela de lançamento vermelha (despesa) e verde (receita); campos Item - Produto e Descritivo; Preencher com IA em despesa, receita e acerto; Início no modelo de painel (4 indicadores + calendário com receita em cima e despesa embaixo); semana de domingo a sábado; exemplos de nomes como Pessoa 01, Pessoa 02 |
+| V06 - Regra 50/30/20 | 2026-11-25 | (substituída pela V07 no link) | Regra 50/30/20 ajustável (Necessidades, Desejos, Reserva e investimento); categorias em árvore até 4 níveis com subcategorias sugeridas; novo tipo Aporte para os 20%; card da regra no Início; gráfico por grupo; Preencher reconhece subcategorias (ex.: "gasolina moto" → Transporte › Moto › Combustível); Excel com Categoria, Subcategoria e Grupo |
+| V07 - Correção salvamento | 2026-11-25 | (substituída pela V08 no link) | Correções: carteira recém-criada não recebia os lançamentos até recarregar a página (banco do link); a janela de lançamento era redesenhada a cada tecla no campo Valor (fechava o teclado no celular); lançamento aparece na hora, sem esperar o banco; se a gravação falhar, a janela continua aberta com aviso e nada do que foi digitado se perde |
+| V08 - Calendário POO | 2026-11-25 | (substituída pela V09 no link) | Calendário virou o componente `Calendario` (classe em `js/componentes/calendario.js`), usado no Início e em Lançamentos com o mesmo visual; em Lançamentos o clique no dia filtra a lista. Correção: clicar em outro campo logo após digitar o Valor não perde mais o clique |
+| V09 - Aplicação em POO | 2026-11-25 | (substituída pela V10 no link) | Toda a aplicação reescrita em classes (núcleo, componentes, formulários, telas, App), com os mesmos dados e funções. Calendário também na visão Semana de Lançamentos. Seleção de vários dias no calendário de Lançamentos: avulsos (toque a toque) ou intervalo (início e fim); no computador, Shift+clique e arrastar. Totais dos dias selecionados e lista filtrada por eles |
+| V10 - Divisão Meio a Meio e com Razão | 2026-11-25 | (substituída pela V11 no link) | Divisão renomeada: Igual → Meio a Meio; Razão → com Razão %, agora proporcional à renda de cada pessoa (sem renda, usa os pesos); Personalizado com duas pessoas ajusta o outro campo sozinho e nunca passa de 100% |
+| V11 - Nomes de exemplo | 2026-11-25 | https://claude.ai/artifact/Hk3TGGXCz81kHSDeAJSyYw | Nomes de exemplo sempre pessoa001, pessoa002, pessoa003… (app, testes, prévias e documentação); Preencher não confunde mais o número do nome com o valor |
+| V12 - Android | 2026-11-26 | (projeto para gerar APK no notebook; o link continua na V11) | Projeto Capacitor com a pasta `www` (app da V11), bibliotecas e fontes embutidas para uso offline, ícone e tela de abertura, botão voltar do Android e exportação Excel pelo "Compartilhar". Dados só no celular até existir o servidor próprio. Passo a passo em `COMO-GERAR-APK.md` |
+| V13 - Servidor XAMPP | 2026-11-29 | Servidor próprio (XAMPP); o link continua na V11 | API PHP + MySQL que cria o banco sozinha, login com usuário e senha (administrador cria os usuários), sincronização a cada 4 s entre navegador e APK, carteiras privadas por usuário, `copiar-para-xampp.bat` e `COMO-INSTALAR-SERVIDOR.md` |
+| V14 - Login por E-mail | 2026-11-29 | Servidor próprio (XAMPP); o link continua na V11 | Login pelo e-mail (obrigatório e validado), código de 6 números por e-mail (Gmail com senha de app ou modo simulado) para validar o cadastro, convite do admin e "Esqueci minha senha"; tabelas da V13 guardadas como `*_v13` e começo do zero |
+| V15 - Saldo da Pessoa | 2026-11-29 | Servidor próprio (XAMPP); o link continua na V11 | Renda no perfil da pessoa (uma vez só, sincronizada pelo servidor), pessoas das carteiras ligadas ao login, card "Meu saldo geral", aviso ao salvar com quanto sobra, alerta de saldo baixo e aba "Eu" (Minhas finanças) juntando todas as carteiras |
+| V16 - Correção Cache e Saldo | 2026-11-29 | Servidor próprio (XAMPP); o link continua na V11 | Corrige lançamentos que não apareciam depois de atualizar (cache misturando versões), sincronização que parava em silêncio, aviso de servidor antigo e ligação automática "quem sou eu" nas carteiras antigas para o saldo geral |
+| v1.17.0 - Backup e Senha MySQL (em `versoes\`) · MINOR | 2026-11-29 | Servidor próprio (XAMPP); o link continua na V11 | Backup diário automático do banco (últimos 30, baixar na hora em Ajustes, restaurar pelo phpMyAdmin) e `criar-usuario-mysql.bat` para o app usar um usuário próprio com senha em vez do root sem senha |
+| v1.17.1 - Banco Sem Tabelas Repetidas (em `versoes\`) · PATCH | 2026-11-29 | Servidor próprio (XAMPP); o link continua na V11 | Apaga sozinho as tabelas `*_v13` (salva antes se tiverem dados), migrações sem cópias versionadas (versão do esquema na tabela `meta`) e `zerar-banco.bat` para recomeçar do zero com backup antes |
+
+## Versionamento semântico (das próximas versões em diante)
+
+Segue o padrão **MAJOR.MINOR.PATCH** ([Alura — Versionamento semântico](https://www.alura.com.br/artigos/versionamento-semantico-breve-introducao)). A V16 corresponde a **1.16.0** e a contagem continua a partir dela.
+
+| Parte | Quando sobe | Exemplo |
+|---|---|---|
+| MAJOR | Mudança que quebra compatibilidade (dados precisam ser migrados, APK antigo deixa de funcionar com o servidor) | 1.16.0 → 2.0.0 |
+| MINOR | Recurso novo, compatível com o que já existe | 1.16.0 → 1.17.0 |
+| PATCH | Só correção, sem recurso novo | 1.16.0 → 1.16.1 |
+| Pré-lançamento | Versão de teste antes da oficial | 1.17.0-beta.1 → 1.17.0 |
+
+| Regra | Como fica |
+|---|---|
+| Pastas novas | `versoes\v1.17.0 - Nome` (subpasta **versoes**; as pastas V01–V16 ficam onde estão, sem alteração) |
+| Partes à direita | Voltam a zero quando uma parte sobe (1.16.3 → 1.17.0 → 2.0.0) |
+| Versão entregue | Não é mais alterada; qualquer ajuste vira uma versão nova |
+| Onde o número aparece | Nome da pasta, rodapé da tela de entrada, `package.json`, `versionName` do APK, API do servidor, `?v=` dos arquivos, `CONVERSA.md` e esta tabela |
+| versionCode do APK | Número inteiro que sobe sempre 1 (17, 18, 19…), exigência do Android |
+
+## Padrão das pastas (a partir da V09 — aplicação em POO)
+
+```
+V## - Nome/
+├── index.html                    estrutura da página e ordem dos scripts
+├── css/estilo.css                estilos e tokens de tema (claro/escuro)
+├── css/inicio.css                tela de apresentação (futuro login)
+├── js/nucleo/                    dados e regras (sem desenho)
+│   ├── util.js                   U: formatação, datas, localStorage
+│   ├── config.js                 Config: constantes, categorias e árvore 50/30/20
+│   ├── repositorio.js            Repositorio + BancoNuvem + BancoLocal (trocar back-end aqui)
+│   ├── carteira.js               Carteira: pessoas, razão, categorias em árvore, renda, metas, períodos
+│   ├── financas.js               Financas: totais, saldos, recorrências, contas a pagar
+│   └── estado.js                 Estado (o que está na tela) + Sincronizador (tempo real)
+├── js/componentes/               peças de tela reutilizáveis
+│   ├── base.js                   Botao, Pill, Ponto, Avatar, Info, Chips, Seg, Card, Barra, Linha, Vazio, Campo, Indicador, Aviso, Janela
+│   ├── item-lancamento.js        ItemLancamento (linha de lista)
+│   ├── calendario.js             Calendario + SelecaoCalendario
+│   └── cards.js                  CardContas, CardDividas, CardRegra, CardPessoas, CardProjetos
+├── js/formularios/               janelas que sobem de baixo
+│   ├── lancamento.js             FormLancamento + SeletorCategoria
+│   ├── leitor-frase.js           LeitorFrase (IA no link, leitor local fora dele)
+│   ├── janelas.js                JanelaDia, JanelaCategoria, JanelaProjeto, JanelaRenda, JanelaCarteiras, FormNovaCarteira
+│   └── exportador.js             ExportadorExcel
+├── js/telas/                     uma classe por aba (todas herdam de Tela)
+│   ├── inicio.js                 Tela (base) + TelaInicio
+│   ├── lancamentos.js            TelaLancamentos
+│   ├── graficos.js               TelaGraficos
+│   └── ajustes.js                TelaAjustes
+├── js/app.js                     App (liga tudo, eventos, rotas) + TelaEntrada — carrega por último
+├── CONVERSA.md                   pedido e resposta que originaram a versão
+├── config-vscode/                renomeie para .vscode
+└── .editorconfig
+```
+
+- Scripts comuns (não são módulos ES) para o app abrir também com duplo clique. Um arquivo novo entra no `index.html` respeitando a ordem: núcleo → componentes → formulários → telas → app.
+- Cliques usam `data-act="nome"`. O App procura o `nome` nesta ordem: janela aberta → ações gerais (`App.acoesGerais`) → tela atual → demais telas. Para criar um botão novo: desenhe com `Botao.html({texto, acao: "minhaAcao"})` e acrescente `minhaAcao` no `acoes()` da tela ou janela.
+- Para uma tela nova: `class TelaX extends Tela { html(p){…} acoes(){…} }` e registre em `App.telas`.
+- No VS Code: abra a pasta da versão, instale as extensões recomendadas e use **Go Live** (Live Server).
+- Cada versão nova é uma cópia da anterior numa pasta nova; versões antigas não são alteradas.
+- Nomes de exemplo (campos, testes, imagens e textos) são sempre `pessoa001`, `pessoa002`, `pessoa003`…; nunca nomes reais.
+- Cada pasta de versão tem um `CONVERSA.md` com o pedido que originou a versão, as perguntas e respostas de definição e o resumo do que foi entregue. Toda versão nova segue o mesmo padrão; conversas que não geram versão (dúvidas, testes) entram no `CONVERSA.md` da versão mais recente.
+
+## Componentes (POO)
+
+| Classe | Arquivo | Para que serve | Exemplo |
+|---|---|---|---|
+| `Botao` | componentes/base.js | Botão padrão (primário, perigo, pequeno) | `Botao.html({texto: "Salvar", acao: "fsave", tom: "primary"})` |
+| `Chips` / `Seg` | componentes/base.js | Escolha em pílulas / botões segmentados | `Seg.html({acao: "unit", opcoes: [["mes","Mês"]], valor})` |
+| `Card` | componentes/base.js | Bloco com título, direita e corpo | `Card.html({titulo, direita, corpo})` |
+| `Campo` | componentes/base.js | Campos de formulário com rótulo | `Campo.texto({rotulo, id, valor})` |
+| `Indicador` | componentes/base.js | Número grande com (i) | `Indicador.html({titulo, valor, info})` |
+| `Janela` / `Aviso` | componentes/base.js | Janela que sobe de baixo / aviso no rodapé | `app.janela.abrir(new JanelaDia(app, dia))` |
+| `ItemLancamento` | componentes/item-lancamento.js | Linha de lançamento em qualquer lista | `new ItemLancamento(carteira, e).html()` |
+| `Calendario` | componentes/calendario.js | Calendário do Início e de Lançamentos (semana, mês, ano) | `new Calendario({periodo, lancamentos, acao}).html()` |
+| `SelecaoCalendario` | componentes/calendario.js | Seleção de dias avulsos ou em intervalo | `selecao.tocar(dia, shift)` |
+| `CardRegra`, `CardContas`, … | componentes/cards.js | Cards do painel | `new CardRegra(c, fin, p).html()` |
+
+## Onde os dados ficam (importante para testar)
+
+| Como abriu o app | Onde os lançamentos ficam |
+|---|---|
+| Pelo link do claude.ai | No banco do claude.ai, compartilhado entre as pessoas com acesso |
+| Pelo XAMPP com a API instalada (V13+): `http://IP-do-notebook/meioameio` ou APK conectado | No MySQL do notebook, compartilhado entre os usuários do servidor |
+| Abrindo o `index.html` da pasta (duplo clique, Live Server) | Só no navegador daquele computador (modo local, aviso no topo da tela) |
+
+Os dois lugares não se enxergam: o que é lançado no link não aparece no arquivo local, e vice-versa.
+
+## Estrutura dos dados
+
+| Caminho | Conteúdo |
+|---|---|
+| `wallets/{id}` | Carteira compartilhada: nome, tipo, membros (nome, cor, peso), categorias, orçamentos, dia de início do mês |
+| `data/users/{seu id}/{id}` | Carteira privada (só o dono vê) |
+| `.../{carteira}/expenses/{id}` | Despesa (`kind: expense`) ou acerto (`kind: settle`) |
+| `.../{carteira}/recurring/{id}` | Despesa recorrente; gera lançamentos `r-{id}-{data}` até hoje |
+
+## Pendências para as próximas versões
+
+Itens da lista de sugestões que ficaram fora da V03.
+
+| # | Sugestão | Para quem | Esforço | Situação |
+|---|---|---|---|---|
+| 2 | Cartões e fatura (fechamento e vencimento; gasto cai no mês da fatura) | Todos | Médio | Pendente |
+| 5 | Caixinha da república (fundo comum) | Grupo | Médio | Pendente |
+| 6 | Rateio por consumo (dias em casa, por quarto) | Grupo | Médio | Pendente |
+| 9 | Importar do Splitwise (CSV) | Casal e grupo | Baixo | Pendente |
+| 10 | Importar extrato bancário (OFX/CSV) com sugestão de categoria | Todos | Médio | Pendente |
+| 11 | Foto do cupom fiscal preenchendo o lançamento (IA) | Todos | Médio | Pendente |
+| 13 | Resumo do mês em texto (IA) | Todos | Baixo | Pendente |
+| 15 | Metas de economia com barra de progresso | Todos | Baixo | Pendente (V05 trouxe metas de gasto em % da renda) |
+| 16 | Anexar comprovante (foto/PDF) | Todos | Médio | Pendente |
+| 17 | Histórico de quem lançou/alterou | Casal e grupo | Baixo | Pendente |
+| 18 | Comentário na despesa | Casal e grupo | Baixo | Pendente |
+| 19 | Lista de compras compartilhada | Casal e grupo | Médio | Pendente |
+| 20 | Modo discreto (esconder valores) | Todos | Baixo | Pendente |
+| 21 | Relatório mensal em PDF | Todos | Médio | Pendente |
+| 22 | App instalável (PWA) | Todos | Médio | Pendente |
+| — | Back-end próprio PHP/MySQL (XAMPP) para sincronizar o APK | Todos | Médio | Entregue na V13 |
+| — | Login com usuário e senha (ativar os campos da tela inicial) | Todos | Médio | Entregue na V13 (com o servidor) |
+| — | Login por e-mail com validação por código (token) e recuperação de senha | Todos | Médio | Entregue na V14 |
+| — | Saldo pessoal juntando carteira individual e casal (renda no perfil) | Todos | Médio | Entregue na V15 |
+
+Entregues na V03: 1 (parcelado), 3 (forma de pagamento), 4 (contas a pagar), 7 (visões), 8 (projetos), 12 (lançar por frase), 14 (receitas).
+
+## Regras da V03 (para quem for mexer no código)
+
+| Regra | Onde |
+|---|---|
+| Lançamento pendente (data futura, previsto de recorrente ou conta não paga) não entra em totais nem em saldos | `isPendingItem` em `js/estado.js` |
+| Parcelado vira N lançamentos `{grupo}-{n}`, um por mês; centavos que sobram vão para a 1ª parcela | `saveForm` e `installmentAmounts` em `js/formularios.js` |
+| Conta paga pelo botão "Paguei" passa a ter a data do pagamento; o vencimento fica em `due` | `markBillPaid` em `js/formularios.js` |
+| Recorrentes nunca sobrescrevem um lançamento já existente | `materialize` em `js/estado.js` |
+| Meta/orçamento é mensal; na visão Ano vale 12×; em Dia e Semana não aparece | `budgetFactor` em `js/estado.js` |
+| (V05) Metas em % usam a soma das rendas das pessoas; carteiras com limites em R$ continuam em R$ até mudar o modo | `rendaTotal`, `budgetMode`, `limTotal`, `limCat` em `js/estado.js` |
+| (V05) Saldo em conta = todas as receitas − todas as despesas efetivadas até hoje (V06: menos os aportes) | `homeHTML` em `js/interface.js` |
+| (V06) Categorias ficam numa lista plana com `parent`; a raiz guarda cor e grupo (`nec`, `des`, `inv`), as filhas herdam | `catChain`, `catById`, `catDescIds` em `js/estado.js` |
+| (V06) Total de uma categoria soma todas as subcategorias | `inCat` em `js/estado.js` |
+| (V06) Aporte (`kind: "aporte"`) conta só para o grupo de 20%; não entra em Despesas, no calendário nem em "quem deve a quem" | `aportes`, `balances` em `js/estado.js` |
+| (V06) Carteiras antigas ganham grupos e subcategorias sugeridas automaticamente na primeira abertura, sem mexer nos lançamentos nem renomear categorias | `catsUpgradePatch` em `js/estado.js` |
+| (V06) Categoria com lançamentos é arquivada, não apagada | evento `rmcat` em `js/eventos.js` |
+| (V10) "com Razão %" = proporcional à renda das pessoas ativas; se alguém não tem renda, usa os pesos | `Carteira.partesRazao`, `Carteira.razaoPelaRenda` |
+| (V10) Personalizado: 2 pessoas se completam até 100%; 3 ou mais nunca passam de 100% | `FormLancamento.ajustarPersonalizado` |
+| (V06) Árvore padrão e palavras-chave do Preencher | `DEFAULT_TREE` em `js/utils.js` |
+| "Lançar por frase" usa a IA do Claude quando aberto pelo link; fora dele usa o leitor local por palavras-chave | `fillFromPhrase` e `localParse` em `js/formularios.js` |
+| Dados da V01/V02 abrem na V03 sem conversão (campos novos são opcionais) | — |

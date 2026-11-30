@@ -1,0 +1,7 @@
+{
+  "appId": "com.meioameio.razao",
+  "appName": "Meio a Meio",
+  "webDir": "app",
+  "server": { "cleartext": true },
+  "android": { "allowMixedContent": true }
+}

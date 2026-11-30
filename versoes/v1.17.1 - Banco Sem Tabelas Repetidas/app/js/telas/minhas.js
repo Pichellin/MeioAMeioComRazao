@@ -1,0 +1,61 @@
+/* Meio a Meio com Razão — js/telas/minhas.js  (V15)
+   TelaMinhas ("Eu"): as finanças da pessoa com todas as carteiras juntas — renda do perfil, a parte dela em cada
+   carteira, regra 50/30/20 pessoal, categorias e a evolução dos últimos meses. Só leitura: os lançamentos continuam
+   sendo feitos dentro de cada carteira. */
+"use strict";
+
+class TelaMinhas extends Tela {
+  get k(){ return this.app.consol; }
+  html(p){
+    const app = this.app, c = this.c;
+    if (!app.repo.uid) return Card.html({titulo: "Minhas finanças", corpo: Vazio.html("Entre com o seu login para ver as suas finanças juntando todas as carteiras.")});
+    const minhas = this.k.minhas();
+    if (!minhas.length) return Card.html({titulo: "Minhas finanças", corpo: `<div class="sub">Você ainda não está ligado(a) a nenhuma pessoa nas carteiras. Diga quem é você nesta carteira (${U.esc(c.nome)}):</div>${CardSaldoGeral.ligar(c)}
+      <div class="hint">Nas outras carteiras, faça o mesmo em Ajustes › Pessoas.</div>`});
+    const s = this.k.resumo(p), pf = s.pf;
+    let h = `<div class="greet"><h2>Minhas finanças</h2><p>${minhas.length} carteira${minhas.length > 1 ? "s" : ""} juntas · mês pessoal começa no dia ${pf.diaPagto}</p></div>`;
+    h += `<div class="tiles">
+      ${Indicador.html({titulo: "Entradas", valor: U.money(s.entradas), tom: "c-good", info: "Renda do perfil + receitas que você recebeu nas carteiras (o salário lançado como receita não é contado duas vezes).", sub: s.renda ? `renda ${U.money(s.renda)}` : "renda não informada"})}
+      ${Indicador.html({titulo: "Minhas despesas", valor: U.money(s.despesas), tom: "c-bad", info: "A sua parte nas despesas de todas as carteiras: 100% na individual e a sua parte da divisão no casal ou grupo."})}
+      ${Indicador.html({titulo: "Meus aportes", valor: U.money(s.aportes), tom: "c-inv", info: "Reserva e investimento que você aportou em qualquer carteira."})}
+      ${Indicador.html({titulo: s.sobra >= 0 ? "Sobra" : "Falta", valor: U.money(s.sobra), tom: s.sobra < 0 ? "c-bad" : "", info: "Entradas menos as suas despesas e aportes no mês pessoal.", sub: s.entradas ? `${Math.round(s.pct)}% da renda usada` : ""})}
+    </div>`;
+    if (s.alerta === "bad") h += `<div class="err" style="margin:0 2px 10px">Saldo pessoal negativo: somando as carteiras, você gastou mais do que entrou neste mês.</div>`;
+    else if (s.alerta === "warn") h += `<div class="warn-box" style="margin:0 2px 10px">Você já usou ${Math.round(s.pct)}% da sua renda (alerta em ${pf.alertaPct}%, ajuste em Ajustes › Meu perfil).</div>`;
+    if (!s.renda && this.pode) h += Card.html({titulo: "Informe a sua renda", corpo: `<div class="sub">A renda fica no seu perfil e vale para todas as carteiras. Sem ela, o app só consegue usar o salário que você lançar como receita.</div>${Botao.html({texto: "Ir para Meu perfil", acao: "meuperfil", tom: "primary", classe: "self-start"})}`});
+    h += this.cardCarteiras(s) + this.cardRegra(p, s) + this.cardCategorias(p) + this.cardHistorico();
+    return h;
+  }
+  cardCarteiras(s){
+    const linhas = s.linhas.map(l => `<div class="item" style="cursor:default"><span class="avatar" style="background:${U.esc(l.w.membros()[0]?.color || "#1f63d6")}">${U.esc(l.w.nome.slice(0, 1).toUpperCase())}</span>
+      <span class="grow"><div class="item-title">${U.esc(l.w.nome)} <span class="sub">${Config.TIPOS[l.w.tipo] || ""} · você é ${U.esc(l.w.nomeDe(l.mid))}</span></div>
+      <div class="sub num">${l.w.multi ? `sua parte ${U.money(l.despesas)} · pagou ${U.money(l.pago)}` : `despesas ${U.money(l.despesas)}`}${l.aportes ? ` · aportes ${U.money(l.aportes)}` : ""}${l.salario + l.receitas ? ` · recebeu ${U.money(l.salario + l.receitas)}` : ""}${Math.abs(l.aReceber) >= .01 ? ` · ${l.aReceber > 0 ? "a receber" : "a pagar"} ${U.money(Math.abs(l.aReceber))}` : ""}</div></span>
+      <span class="item-amt num c-bad">− ${U.money(l.despesas + l.aportes)}</span></div>`).join("");
+    return Card.html({titulo: "Quanto cada carteira tirou da sua renda", corpo: `<div class="list">${linhas}</div>
+      <div class="hint">"Pagou" é o que saiu do seu bolso; a diferença para a sua parte vira "a receber / a pagar" e se resolve no acerto.</div>`});
+  }
+  cardRegra(p, s){
+    const g = this.k.porGrupo(p), gp = {nec: 50, des: 30, inv: 20, ...(s.pf.d.grupos || {})}, base = s.entradas;
+    const blocos = Config.GRUPOS.map(x => {
+      const v = g[x.id], lim = base * (+gp[x.id] || 0) / 100;
+      const tom = x.id === "inv" ? (lim && v >= lim ? "good" : "") : Financas.estadoMeta(v, lim);
+      return `<div class="grp"><div class="row">${Ponto.html(x.color)}<span class="grow"><b>${x.name}</b> <span class="sub">${gp[x.id]}%</span></span><span class="num" style="font-weight:600">${U.money(v)}</span>${lim ? `<span class="sub num">/ ${U.money(lim)}</span>` : ""}</div>
+        ${Barra.html(lim ? v / lim * 100 : 0, tom, x.color)}</div>`;
+    }).join("");
+    return Card.html({titulo: `Minha regra ${gp.nec}/${gp.des}/${gp.inv}`, direita: Pill.html(base ? `base ${U.money(base)}` : "sem renda", "muted"), corpo: blocos});
+  }
+  cardCategorias(p){
+    const l = this.k.porCategoria(p), max = l[0]?.valor || 1;
+    if (!l.length) return Card.html({titulo: "Minha parte por categoria", corpo: Vazio.html("Nenhuma despesa sua neste mês.")});
+    return Card.html({titulo: "Minha parte por categoria", corpo: l.slice(0, 12).map(x => `<div class="mf-bar"><span class="row" style="grid-column:1/3;gap:6px">${Ponto.html(x.cor)}${U.esc(x.nome)} <span class="sub">${U.esc([...x.carteiras].join(", "))}</span></span><span class="num" style="text-align:right">${U.money(x.valor)}</span>
+      <span></span><span class="trk"><i style="width:${x.valor / max * 100}%;background:${U.esc(x.cor)}"></i></span><span></span></div>`).join("")});
+  }
+  cardHistorico(){
+    const hs = this.k.historico(6), max = Math.max(1, ...hs.map(x => Math.max(x.entradas, x.saidas)));
+    const linhas = hs.map(x => `<div class="mf-bar"><span class="sub">${U.esc(x.rotulo)}</span>
+      <span><span class="trk" style="display:block;margin-bottom:3px"><i style="width:${x.entradas / max * 100}%;background:var(--good)"></i></span><span class="trk" style="display:block"><i style="width:${x.saidas / max * 100}%;background:var(--bad)"></i></span></span>
+      <span class="num ${x.sobra < 0 ? "c-bad" : ""}" style="text-align:right">${U.money(x.sobra)}</span></div>`).join("");
+    return Card.html({titulo: "Últimos 6 meses", direita: Pill.html("entradas × saídas · sobra", "muted"), corpo: linhas});
+  }
+  acoes(){ return {}; }
+}

@@ -1,0 +1,316 @@
+/* Meio a Meio com Razão — js/telas/ajustes.js
+   TelaAjustes: carteira, pessoas e razão, renda e mês financeiro, regra 50/30/20, categorias em árvore,
+   projetos, recorrentes, exportação, tema e carteiras. Os campos gravam ao sair deles (evento change). */
+"use strict";
+
+class TelaAjustes extends Tela {
+  get ro(){ return this.pode ? "" : "disabled"; }
+
+  html(){
+    const c = this.c;
+    return this.secServidor() + this.secPerfil(c) + this.secCarteira(c) + this.secPessoas(c) + this.secProjetos(c) + this.secRenda(c) + this.secRegra(c) + this.secCategorias(c) + this.secRecorrentes(c) + this.secAparencia() + this.secCarteiras();
+  }
+  /** (V13) Servidor do XAMPP: endereço, usuário conectado, senha e (para o administrador) os usuários.
+      V14: usuários identificados pelo e-mail; o admin cadastra nome + e-mail e a pessoa recebe um convite com código. */
+  secServidor(){
+    const r = this.app.repo;
+    if (!r.emServidor){
+      if (!Nativo.ativo) return "";
+      return Card.html({titulo: "Servidor", corpo: `<div class="sub">Os dados estão só neste celular. Conecte ao servidor do XAMPP para sincronizar com as outras pessoas.</div>${Botao.html({texto: "Conectar a um servidor", acao: "srvconectar", tom: "primary", classe: "self-start"})}`});
+    }
+    const cli = r.servidor, u = cli.usuario || {}, local = /localhost|127\.0\.0\.1/.test(cli.base);
+    let corpo = Linha.html("Endereço", `<b>${U.esc(cli.base)}</b>`)
+      + (local ? `<div class="hint">No celular use o IP do notebook no lugar de "localhost" (no Prompt de Comando: <b>ipconfig</b>, linha "Endereço IPv4"), por exemplo http://192.168.0.10/meioameio</div>` : "")
+      + Linha.html("Conectado como", `<b>${U.esc(u.nome || "")}</b> <span class="sub">(${U.esc(u.email || u.usuario || "")})</span>${u.admin ? " " + Pill.html("administrador") : ""}`)
+      + Botao.html({texto: "Sair deste aparelho", acao: "srvsair", tam: "sm", classe: "self-start"})
+      + `<div class="tree-group"><b>Trocar minha senha</b><div class="grid2">${Campo.texto({rotulo: "Senha atual", id: "srv-atual", attrs: 'type="password"'})}${Campo.texto({rotulo: "Nova senha (mínimo 6)", id: "srv-nova", attrs: 'type="password"'})}</div>${Botao.html({texto: "Trocar senha", acao: "srvsenha", tam: "sm", classe: "self-start"})}</div>`;
+    if (u.admin){
+      if (!this.usuarios && !this.carregandoUsuarios){ this.carregandoUsuarios = true; cli.usuarios().then(l => { this.usuarios = l; }).catch(e => this.app.aviso.mostrar(e.message, "bad")).finally(() => { this.carregandoUsuarios = false; this.app.render(); }); }
+      const simulado = r.estadoServidor?.email === "simulado";
+      corpo += this.blocoBackup();
+      corpo += `<div class="tree-group"><b>Usuários do servidor</b>
+        <div class="hint">E-mail: ${simulado ? `<b>modo simulado</b> — nenhum e-mail sai; os códigos ficam em api/privado/emails.log no notebook. Para enviar de verdade, preencha o Gmail em api/config-email.php.` : `<b>Gmail</b> — os códigos são enviados por e-mail.`}</div>
+        ${(this.usuarios || []).map(x => `<div class="cat-row" style="grid-template-columns:1fr auto auto">
+          <span><b>${U.esc(x.nome)}</b> <span class="sub">${U.esc(x.email || x.usuario)}</span>${x.admin ? " " + Pill.html("admin", "muted") : ""} ${x.pendente ? Pill.html("aguardando código", "bad") : Pill.html("ativo")}</span>
+          ${Botao.html({texto: x.pendente ? "Reenviar convite" : "Enviar código de senha", acao: "srvreenviar", tam: "sm", dados: {id: x.id}})}
+          ${x.pendente && x.id !== u.id ? Botao.html({texto: "Remover", acao: "srvremover", tam: "sm", tom: "danger", dados: {id: x.id}}) : "<span></span>"}</div>`).join("") || `<div class="sub">Carregando…</div>`}
+        <div class="sub">Novo usuário: informe o nome e o e-mail. A pessoa recebe um convite com um código de 6 números, toca em "Tenho um código" na tela de entrada e cria a própria senha.</div>
+        <div class="grid2">${Campo.texto({rotulo: "Nome", id: "srv-nome", placeholder: "pessoa002"})}${Campo.texto({rotulo: "E-mail (obrigatório)", id: "srv-email", placeholder: "pessoa002@email.com", attrs: 'type="email" inputmode="email" autocapitalize="off"'})}</div>
+        ${Campo.check({id: "srv-admin", marcado: false, texto: "Também é administrador"})}
+        ${Botao.html({texto: "Cadastrar e enviar convite", acao: "srvnovo", tom: "primary", tam: "sm", classe: "self-start"})}</div>`;
+    }
+    return Card.html({titulo: "Servidor e usuários", id: "servidor", direita: Pill.html(r.banco?.falhas ? "sem conexão" : "conectado", r.banco?.falhas ? "bad" : ""), corpo});
+  }
+  /** (v1.17.0) Backup do banco e usuário do MySQL (só o administrador vê) */
+  blocoBackup(){
+    const cli = this.app.repo.servidor;
+    if (!this.bk && !this.carregandoBk){ this.carregandoBk = true; cli.backups().then(r => { this.bk = r; }).catch(() => { this.bk = {backups: [], erro: true}; }).finally(() => { this.carregandoBk = false; this.app.render(); }); }
+    const bk = this.bk, lista = bk?.backups || [], ult = lista[0];
+    const kb = n => n >= 1048576 ? `${(n / 1048576).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+    const quando = t => new Date(t).toLocaleString("pt-BR", {day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit"});
+    let h = `<div class="tree-group"><b>Backup do banco</b>`;
+    if (!bk) return h + `<div class="sub">Carregando…</div></div>`;
+    if (bk.erro) return h + `<div class="sub">O servidor ainda não tem backup automático. Rode o copiar-para-xampp.bat da versão nova.</div></div>`;
+    h += `<div class="sub">O servidor faz sozinho um backup por dia, no primeiro acesso, e guarda os últimos ${bk.dias}. Os arquivos ficam em <b>api\\privado\\backups</b> no notebook. Para restaurar: phpMyAdmin › banco meioameio › Importar.</div>`;
+    h += ult ? Linha.html("Último backup", `<b>${quando(ult.data)}</b> <span class="sub">· ${kb(ult.bytes)} · ${lista.length} guardado${lista.length > 1 ? "s" : ""}</span>`) : `<div class="sub">Nenhum backup ainda.</div>`;
+    h += `<div class="row" style="flex-wrap:wrap;gap:6px">${Botao.html({texto: "Fazer e baixar backup agora", acao: "bkagora", tom: "primary", tam: "sm"})}${lista.length > 1 ? Campo.select({opcoes: lista.map(b => [b.nome, `${quando(b.data)} · ${kb(b.bytes)}`]), valor: ult.nome, attrs: 'id="bk-sel" aria-label="Backup guardado"'}) + Botao.html({texto: "Baixar este", acao: "bkbaixar", tam: "sm"}) : ""}</div>`;
+    h += bk.usuarioBanco === "root" ? `<div class="warn-box">O app ainda entra no MySQL como <b>root sem senha</b>. Rode o <b>criar-usuario-mysql.bat</b> da pasta da versão para usar um usuário próprio com senha.</div>`
+      : Linha.html("Banco", `usuário <b>${U.esc(bk.usuarioBanco)}</b> ${Pill.html("com senha")}`, "sub");
+    return h + `</div>`;
+  }
+  /** (V15) Meu perfil: a renda é da pessoa e vale para todas as carteiras dela */
+  secPerfil(c){
+    const r = this.app.repo; if (!r.uid) return "";
+    const k = this.app.consol, pf = k.perfil(), minhas = k.minhas(), aqui = c.meuLigado(), m = aqui && c.membro(aqui);
+    const pcts = [50, 60, 70, 75, 80, 85, 90, 95, 100].map(n => [n, `${n}% da renda`]);
+    let corpo = `<div class="sub">Informe a sua renda <b>uma vez só</b>. Ela vale para todas as suas carteiras (individual, casal, grupo): entra na divisão "com Razão %", na regra 50/30/20 e no <b>saldo geral</b>, que mostra quanto sobra depois do que você gasta em cada carteira.</div>
+      <div class="grid2">${Campo.texto({rotulo: "Salário / renda principal (R$)", valor: U.fmtInput(pf.salario || ""), placeholder: "Ex.: 3.000,00 (CLT líquido)", modo: "decimal", classe: "num", attrs: 'data-pf="salario"'})}
+      ${Campo.texto({rotulo: "Outras rendas fixas (R$)", valor: U.fmtInput(pf.outras || ""), placeholder: "Ex.: 500,00", modo: "decimal", classe: "num", attrs: 'data-pf="outras"'})}</div>
+      <div class="grid2">${Campo.select({rotulo: "O salário cai no dia", id: "pf-dia", opcoes: Campo.DIAS_DO_MES, valor: pf.diaPagto})}${Campo.select({rotulo: "Avisar quando os gastos passarem de", id: "pf-alerta", opcoes: pcts, valor: pf.alertaPct})}</div>`;
+    if (pf.renda()) corpo += Linha.html("Renda total no perfil", `<b>${U.money(pf.renda())}</b>`, "sub");
+    if (m && !pf.renda() && +m.income > 0) corpo += `<div class="warn-box">Nesta carteira já existe uma renda digitada para ${U.esc(m.name)}: ${U.money(m.income)}.</div>${Botao.html({texto: `Usar ${U.money(m.income)} como a renda do meu perfil`, acao: "pfmigrar", tam: "sm", classe: "self-start"})}`;
+    corpo += minhas.length ? `<div class="sub">Você está em: ${minhas.map(x => `<b>${U.esc(x.w.nome)}</b> (como ${U.esc(x.w.nomeDe(x.mid))})`).join(", ")}.</div>`
+      : `<div class="sub">Você ainda não está ligado(a) a nenhuma pessoa das carteiras. Faça isso em <b>Pessoas</b>, logo abaixo.</div>`;
+    if (!r.emServidor) corpo += `<div class="hint">Sem servidor, o perfil fica só neste aparelho. Com o servidor do XAMPP ele sincroniza entre o computador e o celular.</div>`;
+    return Card.html({titulo: "Meu perfil", id: "perfil", direita: Pill.html("vale para todas as carteiras", "muted"), corpo});
+  }
+  /** (V15) Ligação de uma pessoa da carteira com um login do servidor */
+  ligacao(c, m){
+    const r = this.app.repo;
+    if (!r.emServidor) return "";
+    const pessoas = this.S.pessoas || [], usado = new Set(c.ativos().filter(x => x.uid && x.id !== m.id).map(x => x.uid));
+    const ops = [["", "— sem login —"], ...pessoas.filter(p => !usado.has(p.id) || p.id === m.uid).map(p => [p.id, `${p.nome} (${p.email})${p.id === r.uid ? " · você" : ""}`])];
+    if (m.uid && !pessoas.some(p => p.id === m.uid)) ops.push([m.uid, "login ligado"]);
+    return `<div class="member-link"><span>Login:</span>${Campo.select({opcoes: ops, valor: m.uid || "", attrs: `data-muid="${U.esc(m.id)}" aria-label="Login de ${U.esc(m.name)}"`, desativado: !this.pode})}${m.uid === r.uid ? Pill.html("você") : ""}</div>`;
+  }
+  secCarteira(c){
+    return Card.html({titulo: "Carteira", corpo:
+      Campo.texto({rotulo: "Nome", id: "s-name", valor: c.d.name, max: 40, desativado: !this.pode})
+      + Campo.select({rotulo: "Tipo", id: "s-type", opcoes: Object.entries(Config.TIPOS), valor: c.tipo, desativado: !this.pode})
+      + `<div class="sub">${c.privada ? "Carteira privada: só você vê." : "Carteira compartilhada: todos com acesso a esta página veem e lançam."}</div>`});
+  }
+  secPessoas(c){
+    const ms = c.ativos(), rs = c.partesRazao(), multi = ms.length > 1, ro = this.ro;
+    let corpo = multi ? `<div class="sub">${c.razaoPelaRenda ? `A divisão <b>com Razão %</b> é proporcional à renda de cada pessoa (informada em Renda e mês financeiro): ${U.esc(c.rotuloRazao)}.` : `A divisão <b>com Razão %</b> usa a renda de cada pessoa. Enquanto alguém não informar a renda, valem os pesos abaixo (ex.: 60 e 40).`}</div>` : "";
+    corpo += ms.map(m => `<div class="member-row">
+      <input type="color" value="${U.esc(m.color)}" data-mcolor="${U.esc(m.id)}" ${ro} aria-label="Cor de ${U.esc(m.name)}">
+      ${Campo.texto({valor: m.name, max: 24, attrs: `data-mname="${U.esc(m.id)}" aria-label="Nome"`, desativado: !this.pode})}
+      ${multi ? `<input class="inp num" type="number" min="0" step="any" value="${U.esc(m.weight ?? 1)}" data-mweight="${U.esc(m.id)}" ${ro} aria-label="Peso de ${U.esc(m.name)}" title="${Math.round(rs[m.id])}%">` : "<span></span>"}
+      ${multi && this.pode ? Botao.html({texto: "✕", acao: "rmmember", tom: "danger", tam: "sm", dados: {id: m.id}, aria: `Remover ${m.name}`}) : "<span></span>"}</div>${this.ligacao(c, m)}`).join("");
+    if (this.app.repo.emServidor) corpo += `<div class="hint">Ligue cada pessoa ao login dela: assim a renda vem do perfil de cada um e os gastos desta carteira entram no saldo geral de cada pessoa, no computador e no celular.</div>`;
+    if (c.tipo !== "individual" && this.pode && ms.length < 12) corpo += `<div class="row">${Campo.texto({id: "newMember", placeholder: `Ex.: ${U.pnum(ms.length + 1)}`, max: 24})}${Botao.html({texto: "Adicionar", acao: "addmember"})}</div>`;
+    if (multi){
+      corpo += Campo.rotulo("Divisão padrão de novos gastos", Seg.html({acao: "defsplit", opcoes: [["equal", Config.DIVISOES.equal], ["ratio", `${Config.DIVISOES.ratio} (${U.esc(c.rotuloRazao)})`]], valor: c.d.defaultSplit === "ratio" ? "ratio" : "equal", desativado: !this.pode}));
+      if (!c.meuLigado() || !this.app.repo.emServidor) corpo += Campo.select({rotulo: this.app.repo.emServidor ? "Neste aparelho, eu sou" : "Eu sou (neste aparelho)", id: "s-me", opcoes: ms.map(m => [m.id, m.name]), valor: c.meuId()});
+    }
+    return Card.html({titulo: c.tipo === "individual" ? "Titular" : "Pessoas e razão de divisão", direita: multi ? Pill.html(`razão ${U.esc(c.rotuloRazao)}`) : "", corpo});
+  }
+  secProjetos(c){
+    const desp = Financas.efetivos(this.fin.despesas()), ro = this.ro;
+    let corpo = `<div class="sub">Agrupe gastos de uma viagem, reforma ou evento e veja o total separado.</div>`;
+    corpo += c.projetos().map(pr => `<div class="cat-row" style="grid-template-columns:auto 1fr auto auto"><input type="color" value="${U.esc(pr.color)}" data-pcolor="${U.esc(pr.id)}" ${ro} aria-label="Cor de ${U.esc(pr.name)}">
+      ${Campo.texto({valor: pr.name, max: 30, attrs: `data-pname="${U.esc(pr.id)}" aria-label="Nome do projeto"`, desativado: !this.pode})}
+      <span class="sub num">${U.money(Financas.soma(desp.filter(e => e.project === pr.id)))}</span>
+      ${this.pode ? Botao.html({texto: pr.archived ? "Reabrir" : "Concluir", acao: "projarch", tam: "sm", dados: {id: pr.id}}) : "<span></span>"}</div>`).join("");
+    if (this.pode) corpo += `<div class="row">${Campo.texto({id: "newProj", placeholder: "Ex.: Viagem Bonito, Reforma cozinha", max: 30})}${Botao.html({texto: "Adicionar", acao: "addproj"})}</div>`;
+    if (c.projetos().some(p => p.archived)) corpo += `<div class="hint">Projetos concluídos somem do formulário, mas os lançamentos continuam com a etiqueta.</div>`;
+    return Card.html({titulo: "Projetos e etiquetas", corpo});
+  }
+  secRenda(c){
+    const ms = c.ativos();
+    let corpo = `<div class="sub">As metas são percentuais da renda, então sem esse número elas não têm base. Se o salário cai no dia 5, ajuste o dia de início do mês para 5.</div>`;
+    corpo += ms.map(m => this.campoRenda(c, m, ms.length > 1)).join("");
+    if (ms.length > 1) corpo += Linha.html("Renda total da carteira", `<b>${U.money(c.renda())}</b>`, "sub");
+    corpo += Campo.select({rotulo: "O mês financeiro começa no dia", id: "s-start", opcoes: Campo.DIAS_DO_MES, valor: c.diaInicio, desativado: !this.pode});
+    return Card.html({titulo: "Renda e mês financeiro", id: "renda", corpo});
+  }
+  /** (V15) Renda de uma pessoa: do perfil (só leitura aqui), meu perfil (grava no perfil) ou digitada nesta carteira (pessoa sem login) */
+  campoRenda(c, m, varias){
+    const r = this.app.repo, de = varias ? " de " + U.esc(m.name) : "", pf = m.uid && Carteira.perfis.get(m.uid), eu = m.uid && m.uid === r.uid || (!m.uid && c.meuLigado() === m.id && !r.emServidor);
+    if (pf && pf.renda() > 0) return Linha.html(`Renda${de}`, `<b>${U.money(pf.renda())}</b> <span class="sub">do perfil${eu ? " (seu)" : ""}</span>${eu ? " " + Botao.html({texto: "Editar", acao: "meuperfil", tam: "sm"}) : ""}`);
+    if (eu) return Campo.texto({rotulo: `Sua renda (R$) — vai para o seu perfil e vale para todas as carteiras`, valor: U.fmtInput(m.income || ""), placeholder: "Ex.: 3.000,00", modo: "decimal", classe: "num", attrs: 'data-pf="salario"'});
+    const nota = m.uid ? ` — enquanto ${U.esc(m.name)} não preencher o perfil` : r.emServidor ? " — pessoa sem login: fica só nesta carteira" : "";
+    return Campo.texto({rotulo: `Renda mensal${de} (R$)${nota}`, valor: U.fmtInput(m.income || ""), placeholder: "Ex.: 5.000,00", modo: "decimal", classe: "num", attrs: `data-minc="${U.esc(m.id)}"`, desativado: !this.pode});
+  }
+  secRegra(c){
+    const gp = c.percentuais(), soma = Config.GRUPOS.reduce((a, g) => a + (+gp[g.id] || 0), 0), renda = c.renda(), ok = Math.abs(soma - 100) <= .01;
+    let corpo = `<div class="sub">Divide a renda em três partes. O padrão é 50% para Necessidades, 30% para Desejos e 20% para Reserva e investimento; ajuste se quiser.</div>`;
+    corpo += Config.GRUPOS.map(g => `<div class="cat-row" style="grid-template-columns:auto 1fr 80px 110px">${Ponto.html(g.color)}<b>${g.name}</b>
+      ${Campo.texto({valor: U.fmtInput(gp[g.id]), modo: "decimal", classe: "num", attrs: `data-gpct="${g.id}" aria-label="% de ${g.name}"`, desativado: !this.pode})}
+      <span class="sub num" style="text-align:right">${renda ? U.money(renda * (+gp[g.id] || 0) / 100) : "–"}</span></div>`).join("");
+    if (!renda) corpo += `<div class="err">Informe a renda mensal acima para a regra ter base.</div>`;
+    if (!ok) corpo += `<div class="err">Os três percentuais precisam somar 100%.</div>`;
+    return Card.html({titulo: "Regra 50/30/20", id: "regra", direita: ok ? Pill.html("soma 100%") : Pill.html(`soma ${U.r2(soma)}%`, "bad"), corpo});
+  }
+  /** Árvore de categorias: cada raiz pode abrir (▸) e mostrar as filhas; + Sub cria subcategoria; ✕ remove ou arquiva */
+  linhaCat(c, cat, nivel){
+    const filhas = c.filhas(cat.id), raiz = nivel === 0, pct = c.modoMeta() === "percent", aberta = this.S.catsAbertas.has(cat.id), ro = this.ro;
+    const botoes = [];
+    if (filhas.length) botoes.push(`<button class="btn sm" data-act="cattoggle" data-id="${U.esc(cat.id)}" aria-expanded="${aberta}" title="Mostrar subcategorias">${aberta ? "▾" : "▸"} ${c.descendentes(cat.id).size - 1}</button>`);
+    if (this.pode){
+      if (nivel < Config.MAX_NIVEL_CAT - 1 && !cat.archived) botoes.push(Botao.html({texto: "+ Sub", acao: "addsub", tam: "sm", dados: {id: cat.id}, titulo: "Adicionar subcategoria"}));
+      botoes.push(Botao.html({texto: cat.archived ? "↺" : "✕", acao: "rmcat", tam: "sm", tom: "danger", dados: {id: cat.id}, titulo: cat.archived ? "Reativar" : "Remover ou arquivar"}));
+    }
+    return `<div class="tree-row${cat.archived ? " archived" : ""}" style="--lvl:${nivel}">
+      ${raiz ? `<input type="color" value="${U.esc(cat.color || "#5d6b7a")}" data-ccolor="${U.esc(cat.id)}" ${ro} aria-label="Cor de ${U.esc(cat.name)}">` : `<span class="tree-tick" aria-hidden="true">└</span>`}
+      ${Campo.texto({valor: cat.name, max: 30, attrs: `data-cname="${U.esc(cat.id)}" aria-label="Nome da categoria"`, desativado: !this.pode})}
+      ${Campo.texto({valor: U.fmtInput(c.metaCat(cat.id) || ""), placeholder: pct ? "%" : "R$", modo: "decimal", classe: "num", attrs: `data-${pct ? "cpct" : "cbud"}="${U.esc(cat.id)}" aria-label="Meta opcional de ${U.esc(cat.name)}" title="Meta opcional"`, desativado: !this.pode})}
+      ${botoes.length ? `<span class="row" style="gap:4px">${botoes.join("")}</span>` : "<span></span>"}
+      ${raiz && this.pode ? Campo.select({opcoes: Config.GRUPOS.map(g => [g.id, g.name]), valor: Carteira.grupoDaRaiz(cat), attrs: `class="inp tree-grp" data-cgroup="${U.esc(cat.id)}" aria-label="Grupo de ${U.esc(cat.name)}"`}) : ""}
+    </div>${aberta ? filhas.map(f => this.linhaCat(c, f, nivel + 1)).join("") : ""}`;
+  }
+  secCategorias(c){
+    const pct = c.modoMeta() === "percent";
+    let corpo = `<div class="sub">Organize em até ${Config.MAX_NIVEL_CAT} níveis, por exemplo Transporte › Carro › Combustível. Toque em <b>▸</b> para abrir as subcategorias e em <b>+ Sub</b> para criar uma nova. Uma categoria com lançamentos é arquivada em vez de apagada.</div>`;
+    corpo += Campo.rotulo("Metas opcionais por categoria em", Seg.html({acao: "bmode", opcoes: [["percent", "% da renda"], ["valor", "Valor (R$)"]], valor: c.modoMeta(), desativado: !this.pode}));
+    if (!pct) corpo += Campo.texto({rotulo: "Limite mensal total (R$)", id: "s-budget", valor: U.fmtInput(c.d.budgetTotal || ""), placeholder: "Sem limite", modo: "decimal", classe: "num", desativado: !this.pode});
+    corpo += Config.GRUPOS.map(g => `<div class="tree-group"><div class="row">${Ponto.html(g.color)}<b>${g.name}</b><span class="sub">${c.percentuais()[g.id]}%${g.id === "inv" ? " · usadas no tipo Aporte" : ""}</span></div>
+      ${c.raizes().filter(r => Carteira.grupoDaRaiz(r) === g.id).map(r => this.linhaCat(c, r, 0)).join("") || `<div class="sub">Nenhuma categoria.</div>`}
+      ${this.pode ? `<div class="row">${Campo.texto({id: `newCat-${g.id}`, placeholder: `Nova categoria em ${g.name}`, max: 30})}${Botao.html({texto: "Adicionar", acao: "addcat", dados: {g: g.id}})}</div>` : ""}</div>`).join("");
+    return Card.html({titulo: "Categorias e subcategorias", id: "categorias", corpo});
+  }
+  secRecorrentes(c){
+    const rec = this.S.recorrentes;
+    const corpo = rec.length ? `<div class="list">${rec.map(r => { const t = r.kind || "expense", k = t === "income" ? Config.catReceita(r.cat) : c.cat(r.cat);
+      return `<div class="item" style="cursor:default">${Ponto.html(k.color)}
+        <span class="grow"><div class="item-title ellipsis">${U.esc(r.desc || k.name)}</div><div class="sub">${t === "income" ? "Receita · " : t === "aporte" ? "Aporte · " : r.bill ? "Conta a pagar · " : ""}${Config.FREQ[r.freq] || ""} desde ${U.shortDate(r.start)}${c.multi ? ` · ${U.esc(c.nomeDe(t === "income" ? r.receivedBy : r.paidBy))}` : ""}</div></span>
+        <span class="item-amt num ${t === "income" ? "pos" : t === "aporte" ? "c-inv" : ""}">${U.money(r.amount)}</span>${this.pode ? Botao.html({texto: "Parar", acao: "rmrec", tam: "sm", tom: "danger", dados: {id: r.id}}) : ""}</div>`; }).join("")}</div>
+      <div class="hint">Parar não apaga os lançamentos que já foram gerados.</div>`
+      : `<div class="sub">Nenhuma. Ao lançar, escolha "Repetir" para aluguel, contas, streaming ou salário.</div>`;
+    return Card.html({titulo: "Recorrentes", corpo});
+  }
+  secAparencia(){
+    return Card.html({titulo: "Exportar e aparência", corpo: Botao.html({texto: "Baixar planilha Excel (.xlsx)", acao: "export"})
+      + Campo.rotulo("Tema", Seg.html({acao: "theme", opcoes: [["auto", "Automático"], ["light", "Claro"], ["dark", "Escuro"]], valor: U.lsGet("mam-theme") || "auto"}))});
+  }
+  secCarteiras(){
+    if (!this.pode) return "";
+    return Card.html({titulo: "Carteiras", corpo: `<div class="row" style="flex-wrap:wrap">${Botao.html({texto: "Nova carteira", acao: "newwallet"})}${Botao.html({texto: "Excluir esta carteira", acao: "delwallet", tom: "danger"})}</div>
+      <div class="hint">Excluir apaga a carteira e todos os lançamentos dela.</div>`});
+  }
+
+  acoes(){
+    const app = this.app;
+    return {
+      defsplit: el => app.salvarCarteira({defaultSplit: el.dataset.v}),
+      pfmigrar: async () => { const m = this.c.membro(this.c.meuLigado()); if (m && await app.salvarPerfil({salario: +m.income || 0})) app.aviso.mostrar("Renda copiada para o seu perfil. Agora ela vale para todas as carteiras."); },
+      bmode: el => app.salvarCarteira({budgetMode: el.dataset.v}),
+      addmember: async () => {
+        const i = U.$("#newMember"), n = i.value.trim(); if (!n) return; i.blur();
+        const c = this.c, usadas = new Set(c.membros().map(m => m.color));
+        await app.patchMembros(ms => ms.push({id: U.uid(), name: n, color: Config.CORES.find(x => !usadas.has(x)) || Config.CORES[ms.length % 12], weight: 1}));
+        if (c.tipo === "casal" && c.ativos().length >= 2) await app.salvarCarteira({type: "grupo"});
+      },
+      rmmember: el => app.confirmar(el, "rm" + el.dataset.id, async () => {
+        const net = this.fin.saldos()[el.dataset.id] || 0;
+        if (Math.abs(net) >= .01) return app.aviso.mostrar(`Antes de remover, acerte o saldo de ${this.c.nomeDe(el.dataset.id)} (${U.money(net)}).`, "warn");
+        await app.patchMembros(ms => { const m = ms.find(x => x.id === el.dataset.id); if (m) m.archived = true; });
+      }),
+      addcat: async el => {
+        const g = el.dataset.g || "des", i = U.$("#newCat-" + g), n = i.value.trim(); if (!n) return; i.blur();
+        await app.patchCats(cs => cs.push({id: U.uid(), name: n, color: Config.CORES[cs.filter(x => !x.parent).length % 12], group: g, parent: null}));
+      },
+      addsub: async el => {
+        const id = U.uid(); this.S.catsAbertas.add(el.dataset.id);
+        await app.patchCats(cs => cs.push({id, name: "Nova subcategoria", parent: el.dataset.id}));
+        setTimeout(() => { const i = document.querySelector(`[data-cname="${CSS.escape(id)}"]`); if (i){ i.focus(); i.select(); } }, 60);
+      },
+      rmcat: async el => {
+        const c = this.c, id = el.dataset.id, cat = c.catBruta(id); if (!cat) return;
+        if (cat.archived){ await app.patchCats(cs => { const x = cs.find(y => y.id === id); if (x) delete x.archived; }); return app.aviso.mostrar("Categoria reativada."); }
+        const ids = c.descendentes(id), usada = this.S.lancamentos.some(e => ids.has(e.cat)) || this.S.recorrentes.some(r => ids.has(r.cat));
+        app.confirmar(el, "rmcat" + id, async () => {
+          if (usada){ await app.patchCats(cs => { const x = cs.find(y => y.id === id); if (x) x.archived = true; }); app.aviso.mostrar("Categoria arquivada: ela tem lançamentos, então continua nos relatórios."); }
+          else { await app.patchCats(cs => { for (let i = cs.length - 1; i >= 0; i--) if (ids.has(cs[i].id)) cs.splice(i, 1); }); app.aviso.mostrar(ids.size > 1 ? `Categoria e ${ids.size - 1} subcategoria(s) removidas.` : "Categoria removida."); }
+        });
+      },
+      cattoggle: el => { const id = el.dataset.id, a = this.S.catsAbertas; a.has(id) ? a.delete(id) : a.add(id); app.render(); },
+      addproj: async () => { const i = U.$("#newProj"), n = i.value.trim(); if (!n) return; i.blur(); await app.novoProjeto(n); },
+      projarch: el => app.salvarCarteira({projects: this.c.projetos().map(p => p.id === el.dataset.id ? {...p, archived: !p.archived} : {...p})}),
+      rmrec: el => app.confirmar(el, "rec" + el.dataset.id, async () => { if (await app.repo.del(`${this.c.caminho}/recurring/${el.dataset.id}`)) app.aviso.mostrar("Recorrência encerrada."); }),
+      export: () => new ExportadorExcel(app).baixar(),
+      srvconectar: () => { U.lsSet("mam-somente-local", "0"); location.reload(); },
+      srvsair: el => app.confirmar(el, "srvsair", async () => { await app.repo.servidor.sair(); location.reload(); }),
+      srvsenha: async () => {
+        try { await app.repo.servidor.trocarSenha(U.$("#srv-atual").value, U.$("#srv-nova").value); U.$("#srv-atual").value = U.$("#srv-nova").value = ""; app.aviso.mostrar("Senha trocada."); }
+        catch(e){ app.aviso.mostrar(e.message, "bad"); }
+      },
+      srvnovo: async el => {
+        const dados = {nome: U.$("#srv-nome").value.trim(), email: ClienteServidor.email(U.$("#srv-email").value), admin: U.$("#srv-admin").checked};
+        if (!dados.nome) return app.aviso.mostrar("Informe o nome.", "bad");
+        if (!ClienteServidor.emailValido(dados.email)) return app.aviso.mostrar("E-mail inválido. Confira se está no formato nome@provedor.com.", "bad");
+        el.disabled = true;
+        try { const r = await app.repo.servidor.criarUsuario(dados); this.usuarios = null; U.$("#srv-nome").value = U.$("#srv-email").value = ""; app.aviso.mostrar(`Convite enviado. ${r.mensagem || ""}`); U.$("#srv-nome").blur(); app.render(); }
+        catch(e){ app.aviso.mostrar(e.message, "bad"); }
+        finally { el.disabled = false; }
+      },
+      bkagora: async el => {
+        el.disabled = true; app.aviso.mostrar("Gerando o backup…");
+        try { const r = await app.repo.servidor.backupAgora(); await Nativo.baixar(r.nome, r.sql, "application/sql", app.aviso); this.bk = null; app.aviso.mostrar(`Backup ${r.nome} gerado e baixado.`); app.render(); }
+        catch(e){ app.aviso.mostrar(e.message || "Não foi possível gerar o backup.", "bad"); }
+        finally { el.disabled = false; }
+      },
+      bkbaixar: async el => {
+        const nome = U.$("#bk-sel")?.value; if (!nome) return; el.disabled = true;
+        try { const r = await app.repo.servidor.baixarBackup(nome); await Nativo.baixar(r.nome, r.sql, "application/sql", app.aviso); }
+        catch(e){ app.aviso.mostrar(e.message || "Não foi possível baixar.", "bad"); }
+        finally { el.disabled = false; }
+      },
+      srvreenviar: async el => {
+        el.disabled = true;
+        try { const r = await app.repo.servidor.reenviarUsuario(el.dataset.id); app.aviso.mostrar(r.mensagem || "Código enviado."); }
+        catch(e){ app.aviso.mostrar(e.message, "bad"); }
+        finally { el.disabled = false; }
+      },
+      srvremover: el => app.confirmar(el, "srvrm" + el.dataset.id, async () => {
+        try { await app.repo.servidor.removerUsuario(el.dataset.id); this.usuarios = null; app.aviso.mostrar("Cadastro removido."); app.render(); }
+        catch(e){ app.aviso.mostrar(e.message, "bad"); }
+      }),
+      theme: el => { U.lsSet("mam-theme", el.dataset.v); app.aplicarTema(); app.render(); },
+      delwallet: el => app.confirmar(el, "delw", async () => {
+        const c = this.c;
+        for (const e of this.S.lancamentos) await app.repo.del(`${c.caminho}/expenses/${e.id}`);
+        for (const r of this.S.recorrentes) await app.repo.del(`${c.caminho}/recurring/${r.id}`);
+        await app.repo.del(c.caminho); this.S.wid = null; app.aviso.mostrar("Carteira excluída.");
+      }),
+    };
+  }
+
+  /** Campos de Ajustes gravam quando a pessoa sai deles. Retorna true se tratou o campo. */
+  mudou(t){
+    const app = this.app, c = this.c, v = t.value, d = t.dataset;
+    if (t.id === "s-me"){
+      U.lsSet(`mam-me-${c.id}`, v);
+      if (!app.repo.emServidor && this.pode && c.membros().some(m => m.uid)) return app.ligarMembro(v, app.repo.uid);   // sem servidor, "eu" fica gravado na carteira
+      app.sync.ouvirOutras(); app.render(); return true;
+    }
+    // (V15) meu perfil: grava mesmo sem permissão de escrita na carteira
+    if (d.pf){ const n = v.trim() ? U.parseMoney(v) : 0; if (isNaN(n) || n < 0){ app.aviso.mostrar("Valor inválido. Use números, como 3.000,00.", "bad"); return true; } return app.salvarPerfil({[d.pf]: n}).then(ok => ok && app.aviso.mostrar("Perfil salvo: vale para todas as suas carteiras.")); }
+    if (t.id === "pf-dia") return app.salvarPerfil({diaPagto: +v});
+    if (t.id === "pf-alerta") return app.salvarPerfil({alertaPct: +v});
+    if (!this.pode) return false;
+    const num = () => { const n = U.parseMoney(v); return n > 0 ? n : 0; };
+    const editaLista = (chave, id, fn) => app.salvarCarteira({[chave]: (c.d[chave] || []).map(x => x.id === id ? fn({...x}) : {...x})});
+    if (t.id === "s-name" && v.trim()) return app.salvarCarteira({name: v.trim()});
+    if (t.id === "s-type") return app.salvarCarteira({type: v});
+    if (t.id === "s-start") return app.salvarCarteira({monthStart: +v});
+    if (t.id === "s-budget") return app.salvarCarteira({budgetTotal: num()});
+    if (d.minc){ const n = v.trim() ? U.parseMoney(v) : 0; if (isNaN(n) || n < 0){ app.aviso.mostrar("Renda inválida. Use números, como 5.000,00.", "bad"); return true; } return app.patchMembros(ms => { const m = ms.find(x => x.id === d.minc); if (m) m.income = n; }); }
+    if (d.muid != null){
+      if (v && c.ativos().some(m => m.uid === v && m.id !== d.muid)){ app.aviso.mostrar("Esse login já está ligado a outra pessoa desta carteira.", "bad"); app.render(); return true; }
+      return app.ligarMembro(d.muid, v).then(ok => ok && app.aviso.mostrar(v ? "Pessoa ligada ao login." : "Ligação removida."));
+    }
+    if (d.mname && v.trim()) return app.patchMembros(ms => { const m = ms.find(x => x.id === d.mname); if (m) m.name = v.trim(); });
+    if (d.mcolor) return app.patchMembros(ms => { const m = ms.find(x => x.id === d.mcolor); if (m) m.color = v; });
+    if (d.mweight){ const n = parseFloat(String(v).replace(",", ".")); return app.patchMembros(ms => { const m = ms.find(x => x.id === d.mweight); if (m) m.weight = n > 0 ? n : 1; }); }
+    if (d.cname && v.trim()) return app.patchCats(cs => { const x = cs.find(y => y.id === d.cname); if (x) x.name = v.trim(); });
+    if (d.ccolor) return app.patchCats(cs => { const x = cs.find(y => y.id === d.ccolor); if (x) x.color = v; });
+    if (d.cgroup) return app.patchCats(cs => { const x = cs.find(y => y.id === d.cgroup); if (x) x.group = v; });
+    if (d.gpct){ const n = U.parseMoney(v); return app.salvarCarteira({groups: {...c.percentuais(), [d.gpct]: n >= 0 ? n : 0}}); }
+    if (d.cpct){ const b = {...(c.d.budgetsPct || {})}, n = num(); if (n) b[d.cpct] = n; else delete b[d.cpct]; return app.salvarCarteira({budgetsPct: b}); }
+    if (d.cbud){ const b = {...(c.d.budgets || {})}, n = num(); if (n) b[d.cbud] = n; else delete b[d.cbud]; return app.salvarCarteira({budgets: b}); }
+    if (d.pname && v.trim()) return editaLista("projects", d.pname, p => ({...p, name: v.trim()}));
+    if (d.pcolor) return editaLista("projects", d.pcolor, p => ({...p, color: v}));
+    return false;
+  }
+}

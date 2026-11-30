@@ -1,0 +1,7 @@
+# Meio a Meio com Razão (V16): o navegador sempre confere se há versão nova de html, js e css
+# (evita misturar arquivos de versões diferentes guardados no cache, o que travava em "Carregando…")
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html|js|css)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>

@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html data-versao="1.17.0" lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Meio a Meio com Razão</title>
+<link rel="stylesheet" href="vendor/fonts/fontes.css?v=1.17.0">
+<script src="vendor/chart.umd.js?v=1.17.0"></script>
+<script src="vendor/xlsx.full.min.js?v=1.17.0"></script>
+<link rel="stylesheet" href="css/estilo.css?v=1.17.0">
+<link rel="stylesheet" href="css/inicio.css?v=1.17.0">
+</head>
+<body>
+<!-- Tela inicial: apresentação hoje, login no futuro (ver js/inicio.js) -->
+<section class="splash" id="splash" aria-label="Tela inicial">
+  <div class="splash-inner">
+    <div class="sp-brand">
+      <svg class="sp-mark" viewBox="-4 -3 72 70" aria-hidden="true">
+        <defs><linearGradient id="spg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a9c8ff"/><stop offset="1" stop-color="#2f6fe0"/></linearGradient></defs>
+        <!-- 60% da moeda -->
+        <path d="M32 32 L32 2 A30 30 0 1 1 14.37 56.27 Z" fill="url(#spg)"/>
+        <!-- 40% restantes, levemente afastados: a razão -->
+        <path class="slice-b" d="M32 32 L14.37 56.27 A30 30 0 0 1 32 2 Z" fill="none" stroke="#d9b46a" stroke-width="2.2" stroke-linejoin="round"/>
+      </svg>
+      <div class="sp-word">
+        <h1 class="sp-title">Meio a Meio</h1>
+        <span class="sp-sub">com <b>Razão</b></span>
+      </div>
+      <div class="sp-rule">CONTAS EM DIA</div>
+      <p class="sp-tag">Despesas divididas na medida certa, sozinho, a dois ou com a república.</p>
+    </div>
+    <form class="sp-card" id="sp-form" novalidate autocomplete="off">
+      <label class="sp-field" for="sp-user"><span class="sp-lbl">Usuário <span class="sp-soon">em breve</span></span>
+        <span class="sp-input"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
+        <input id="sp-user" type="text" placeholder="seu.usuario" disabled></span></label>
+      <label class="sp-field" for="sp-pass"><span class="sp-lbl">Senha <span class="sp-soon">em breve</span></span>
+        <span class="sp-input"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <input id="sp-pass" type="password" placeholder="••••••••" disabled></span></label>
+      <button class="sp-enter" id="sp-enter" type="submit">ENTRAR</button>
+      <p class="sp-note">O acesso com usuário e senha chega numa próxima versão. Por enquanto, é só entrar.</p>
+    </form>
+    <span class="sp-foot">v1.17.0 · Backup e segurança</span>
+  </div>
+</section>
+<div id="app">
+  <header class="top">
+    <div class="top-row">
+      <span class="brand">MEIO A MEIO <b>com Razão</b></span>
+      <span id="syncState" class="pill muted">carregando…</span>
+    </div>
+    <div class="top-row">
+      <button class="wallet-btn" data-act="wallets" id="walletBtn" aria-label="Trocar carteira">
+        <h1 id="walletName">Meio a Meio</h1><span id="walletType" class="pill"></span><span aria-hidden="true">▾</span>
+      </button>
+      <div class="month-nav">
+        <button class="icon-btn" data-act="prev" aria-label="Período anterior">‹</button>
+        <button class="month-label" data-act="thismonth" id="monthLabel" style="background:none;border:0;cursor:pointer"></button>
+        <button class="icon-btn" data-act="next" aria-label="Próximo período">›</button>
+      </div>
+    </div>
+    <div class="seg unit-seg" id="unitSeg" role="tablist" aria-label="Visão"></div>
+  </header>
+  <div id="banner"></div>
+  <main id="view"><div class="card"><div class="empty">Carregando suas carteiras…</div></div></main>
+</div>
+<button id="fab" data-act="add" aria-label="Novo lançamento" hidden>+</button>
+<nav class="tabs" aria-label="Seções">
+  <div class="tabs-inner">
+    <a href="#inicio" data-tab="inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Início</a>
+    <a href="#lancamentos" data-tab="lancamentos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Lançamentos</a>
+    <a href="#minhas" data-tab="minhas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/><path d="M17 4.5h4M19 2.5v4"/></svg>Eu</a>
+    <a href="#graficos" data-tab="graficos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Gráficos</a>
+    <a href="#ajustes" data-tab="ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Ajustes</a>
+  </div>
+</nav>
+<div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<!-- Scripts comuns (não-módulo) para funcionar também com duplo clique (file://). A ordem importa:
+     nucleo (dados e regras) → componentes (peças de tela) → formularios (janelas) → telas → app (liga tudo). -->
+<script>
+/* (V16) Se um arquivo não carregar, ou vier de uma versão antiga guardada no cache, avisa na tela em vez de ficar parado em "Carregando…" */
+(function(){
+  function avisar(msg){ var b = document.getElementById("banner"); if (b && !b.dataset.erro){ b.dataset.erro = "1"; b.textContent = "Algo não carregou direito (" + msg + "). Atualize a página com Ctrl+F5; no celular, feche e abra o app de novo."; } }
+  window.addEventListener("error", function(ev){ avisar(ev.message || ("arquivo " + ((ev.target && (ev.target.src || ev.target.href)) || ""))); }, true);
+  window.addEventListener("unhandledrejection", function(ev){ avisar((ev.reason && ev.reason.message) || "erro"); });
+})();
+</script>
+<script src="js/nucleo/util.js?v=1.17.0"></script>
+<script src="js/nucleo/nativo.js?v=1.17.0"></script>
+<script src="js/nucleo/config.js?v=1.17.0"></script>
+<script src="js/nucleo/servidor.js?v=1.17.0"></script>
+<script src="js/nucleo/repositorio.js?v=1.17.0"></script>
+<script src="js/nucleo/carteira.js?v=1.17.0"></script>
+<script src="js/nucleo/financas.js?v=1.17.0"></script>
+<script src="js/nucleo/perfil.js?v=1.17.0"></script>
+<script src="js/nucleo/estado.js?v=1.17.0"></script>
+<script src="js/componentes/base.js?v=1.17.0"></script>
+<script src="js/componentes/item-lancamento.js?v=1.17.0"></script>
+<script src="js/componentes/calendario.js?v=1.17.0"></script>
+<script src="js/componentes/cards.js?v=1.17.0"></script>
+<script src="js/formularios/leitor-frase.js?v=1.17.0"></script>
+<script src="js/formularios/lancamento.js?v=1.17.0"></script>
+<script src="js/formularios/janelas.js?v=1.17.0"></script>
+<script src="js/formularios/exportador.js?v=1.17.0"></script>
+<script src="js/telas/entrada.js?v=1.17.0"></script>
+<script src="js/telas/inicio.js?v=1.17.0"></script>
+<script src="js/telas/lancamentos.js?v=1.17.0"></script>
+<script src="js/telas/graficos.js?v=1.17.0"></script>
+<script src="js/telas/ajustes.js?v=1.17.0"></script>
+<script src="js/telas/minhas.js?v=1.17.0"></script>
+<script src="js/app.js?v=1.17.0"></script>
+</body>
+</html>
