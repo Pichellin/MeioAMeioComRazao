@@ -29,6 +29,18 @@ App web de despesas para uso individual, casal ou grupo (república), inspirado 
 | v2.0.0 - Banco Financeiro mmr (em `versoes\`) · MAJOR | 2026-11-30 | Servidor próprio (XAMPP); o link continua na V11 | Banco relacional com 20 tabelas `mmr_` (toda movimentação em `mmr_movimentacao`, detalhes em entrada/saída/divisão/investimento/acerto/transferência), visões de saldo por conta e por pessoa, migração automática e conferida da antiga `documentos`, contas bancárias pessoais e conjuntas com campo Conta no lançamento; base pronta para a sincronização offline |
 | v2.1.0 - Interface Simples (em `versoes\`) · MINOR | 2026-11-30 | Servidor próprio (XAMPP); o link continua na V11 | Chave **Modo simples / completo** (abre no simples): Início só com saldo do mês, calendário e metas 50/30/20; Novo lançamento com valor, item, categoria, data, quem pagou e conta ("Mais opções" mostra o resto); Ajustes em lista que abre um item por vez; Lançamentos, Eu e Gráficos enxutos. Banco igual ao da v2.0.0 |
 
+## Subir as versões para o GitHub
+
+| Item | Detalhe |
+|---|---|
+| Como | Dois cliques em `versoes\SUBIR-PARA-GITHUB.bat` (guia em `docs\COMO-SUBIR-NO-GITHUB.md`) |
+| Repositório | https://github.com/Pichellin/MeioAMeioComRazao (cópia local em `C:\segundoCerebro\MeioAMeioComRazao-git`) |
+| Tags | V01–V16 = `v0.x` (fase de desenvolvimento); depois `v1.17.0`, `v1.17.1`, `v2.0.0`, `v2.1.0`… |
+| Documentação do GitHub | Pasta `docs`: `README.md` (página inicial), `CHANGELOG.md` (o que mudou em cada versão) e `telas\` (prints), mais este `LEIAME.md`. Sobem em toda execução |
+| Quando rodar | Sempre que criar uma pasta nova em `versoes\` ou mudar a documentação |
+| Não vão para o Git | `CONVERSA.md`, senhas de `config.php`/`config-email.php` (o script para se estiverem preenchidas), `node_modules`, `build`, backups, `docs\antigos` |
+| Envio antigo | `MIGRAR-PARA-GITHUB.bat`, `migrar-para-git.ps1` e `versoes.csv` ficam em `docs\antigos` (organizados pelo `docs\ORGANIZAR-DOCS.bat`); não usar mais |
+
 ## Versionamento semântico (das próximas versões em diante)
 
 Segue o padrão **MAJOR.MINOR.PATCH** ([Alura — Versionamento semântico](https://www.alura.com.br/artigos/versionamento-semantico-breve-introducao)). A V16 corresponde a **1.16.0** e a contagem continua a partir dela.
