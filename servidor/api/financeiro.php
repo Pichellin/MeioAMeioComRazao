@@ -578,6 +578,116 @@ final class Financeiro {
     return $res;
   }
 
+  /* =========================================================== (v2.3.0) excluir a própria conta */
+  /** Carteiras do usuário: "minhas" somem inteiras (privadas dele e individuais dele); "compartilhadas" ficam com os outros. */
+  private function carteirasDoUsuario(string $uid): array {
+    $q = $this->db->prepare("SELECT c.id, c.nome, c.tipo, c.privada, c.dono_usuario_id,
+        (SELECT mb.id FROM mmr_carteira_membro mb WHERE mb.carteira_id = c.id AND mb.usuario_id = ? LIMIT 1) AS meu_membro
+      FROM mmr_carteira c WHERE c.apagado = 0 AND ((c.privada = 1 AND c.dono_usuario_id = ?) OR (c.privada = 0 AND (c.dono_usuario_id = ?
+        OR EXISTS (SELECT 1 FROM mmr_carteira_membro mb WHERE mb.carteira_id = c.id AND mb.usuario_id = ?))))");
+    $q->execute([$uid, $uid, $uid, $uid]);
+    $minhas = []; $comp = [];
+    foreach ($q->fetchAll() as $r){ if ((int)$r['privada'] === 1 || $r['tipo'] === 'individual') $minhas[] = $r; else $comp[] = $r; }
+    return [$minhas, $comp];
+  }
+  /** Outras pessoas com login numa carteira (id do usuário e nome), para passar a carteira adiante */
+  private function outrosDaCarteira(string $wid, string $uid): array {
+    $q = $this->db->prepare("SELECT mb.usuario_id AS id, mb.nome FROM mmr_carteira_membro mb JOIN mmr_usuario u ON u.id COLLATE utf8mb4_unicode_ci = mb.usuario_id COLLATE utf8mb4_unicode_ci
+      WHERE mb.carteira_id = ? AND mb.usuario_id <> ? ORDER BY mb.ordem"); $q->execute([$wid, $uid]);
+    return $q->fetchAll();
+  }
+  private function contar(string $sql, array $par): int { $q = $this->db->prepare($sql); $q->execute($par); return (int)$q->fetchColumn(); }
+  /** O que será apagado (para o aviso antes das perguntas) */
+  public function resumoExclusao(string $uid): array {
+    [$minhas, $comp] = $this->carteirasDoUsuario($uid);
+    $ind = array_map(fn($w) => ['nome' => $w['nome'], 'lancamentos' => $this->contar("SELECT COUNT(*) FROM mmr_movimentacao WHERE carteira_id = ? AND apagado = 0", [$w['id']])], $minhas);
+    $cmp = array_map(function($w) use ($uid){
+      $outros = $this->outrosDaCarteira($w['id'], $uid);
+      return ['nome' => $w['nome'], 'tipo' => $w['tipo'], 'outros' => array_column($outros, 'nome'), 'souDono' => $w['dono_usuario_id'] === $uid,
+        'novoDono' => $w['dono_usuario_id'] === $uid ? ($outros[0]['nome'] ?? null) : null,
+        'meusLancamentos' => $w['meu_membro'] ? $this->contar("SELECT COUNT(*) FROM mmr_movimentacao WHERE carteira_id = ? AND membro_id = ? AND apagado = 0", [$w['id'], $w['meu_membro']]) : 0];
+    }, $comp);
+    return ['individuais' => $ind, 'compartilhadas' => $cmp,
+      'contas' => $this->contar("SELECT COUNT(*) FROM mmr_conta_banco WHERE usuario_id = ? AND apagado = 0", [$uid]),
+      'perfil' => $this->contar("SELECT COUNT(*) FROM mmr_perfil_renda WHERE usuario_id = ? AND apagado = 0", [$uid]) > 0];
+  }
+  /** Lançamento apagado nas carteiras que outros usam: some o conteúdo, fica só a marca "apagado" para os outros aparelhos saberem */
+  private function lapide(string $id): void {
+    foreach (['mmr_entrada', 'mmr_saida', 'mmr_investimento', 'mmr_acerto', 'mmr_transferencia'] as $t) $this->db->prepare("DELETE FROM $t WHERE movimentacao_id = ?")->execute([$id]);
+    $this->db->prepare("UPDATE mmr_movimentacao SET apagado = 1, valor = 0, data = NULL, descricao = NULL, observacao = NULL, categoria_id = NULL, projeto_id = NULL,
+      conta_banco_id = NULL, membro_id = NULL, recorrencia_id = NULL, extra = NULL, autor_usuario_id = NULL, seq = ?, versao = versao + 1, atualizado = ? WHERE id = ?")
+      ->execute([$this->proximoSeq(), self::agora(), $id]);
+  }
+  private function lapideRec(string $id): void {
+    $this->db->prepare("UPDATE mmr_recorrencia SET apagado = 1, valor = NULL, descricao = NULL, modelo = NULL, autor_usuario_id = NULL, seq = ?, versao = versao + 1, atualizado = ? WHERE id = ?")
+      ->execute([$this->proximoSeq(), self::agora(), $id]);
+  }
+  /** Apaga os dados do usuário. $modo: "manter" (lançamentos dele nas compartilhadas ficam para os outros) ou "apagar" (somem).
+      Carteiras individuais/privadas, contas pessoais, perfil e renda são apagados de verdade. Nas compartilhadas ele vira
+      "ex-membro" (sem login) e, se era o dono, a carteira passa para outra pessoa com login. Rode dentro de uma transação. */
+  public function excluirDados(string $uid, string $modo): array {
+    [$minhas, $comp] = $this->carteirasDoUsuario($uid);
+    $res = ['carteirasApagadas' => 0, 'lancamentosApagados' => 0, 'lancamentosMantidos' => 0, 'contasApagadas' => 0, 'carteirasPassadas' => 0];
+    $contas = $this->db->prepare("SELECT id FROM mmr_conta_banco WHERE usuario_id = ?"); $contas->execute([$uid]); $minhasContas = $contas->fetchAll(PDO::FETCH_COLUMN);
+    // 1) carteiras só dele: apagadas de verdade (membros, categorias, projetos, lançamentos e recorrências vão junto pelo ON DELETE CASCADE)
+    foreach ($minhas as $w){
+      $res['lancamentosApagados'] += $this->contar("SELECT COUNT(*) FROM mmr_movimentacao WHERE carteira_id = ? AND apagado = 0", [$w['id']]);
+      $this->db->prepare("DELETE FROM mmr_conta_banco WHERE carteira_id = ?")->execute([$w['id']]);
+      $this->db->prepare("DELETE FROM mmr_carteira WHERE id = ?")->execute([$w['id']]);
+      $res['carteirasApagadas']++;
+    }
+    // 2) carteiras compartilhadas: ficam para os outros
+    $in = $minhasContas ? implode(',', array_fill(0, count($minhasContas), '?')) : null;
+    foreach ($comp as $w){
+      $wid = $w['id']; $mid = $w['meu_membro'];
+      // saques/transferências que usam as contas pessoais dele: só diziam respeito a ele
+      if ($in){
+        $q = $this->db->prepare("SELECT m.id FROM mmr_movimentacao m JOIN mmr_transferencia t ON t.movimentacao_id = m.id WHERE m.carteira_id = ? AND m.apagado = 0
+          AND (t.conta_origem_id IN ($in) OR t.conta_destino_id IN ($in))"); $q->execute(array_merge([$wid], $minhasContas, $minhasContas));
+        foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $id){ $this->lapide($id); $res['lancamentosApagados']++; }
+      }
+      if ($mid && $modo === 'apagar'){
+        $q = $this->db->prepare("SELECT id FROM mmr_movimentacao WHERE carteira_id = ? AND membro_id = ? AND apagado = 0"); $q->execute([$wid, $mid]);
+        foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $id){ $this->lapide($id); $res['lancamentosApagados']++; }
+        $q = $this->db->prepare("SELECT id, tipo, modelo FROM mmr_recorrencia WHERE carteira_id = ? AND apagado = 0"); $q->execute([$wid]);
+        foreach ($q->fetchAll() as $r){ $m = self::dejson($r['modelo']); $quem = $r['tipo'] === 'entrada' ? ($m['receivedBy'] ?? null) : ($r['tipo'] === 'acerto' ? ($m['from'] ?? null) : ($m['paidBy'] ?? null));
+          if ($quem === $mid) $this->lapideRec($r['id']); }
+      } elseif ($mid){
+        $res['lancamentosMantidos'] += $this->contar("SELECT COUNT(*) FROM mmr_movimentacao WHERE carteira_id = ? AND membro_id = ? AND apagado = 0", [$wid, $mid]);
+      }
+      // lançamentos que ficam: tira a ligação com as contas pessoais dele (que vão sumir)
+      if ($in){
+        $q = $this->db->prepare("SELECT id FROM mmr_movimentacao WHERE carteira_id = ? AND apagado = 0 AND conta_banco_id IN ($in)"); $q->execute(array_merge([$wid], $minhasContas));
+        $upd = $this->db->prepare("UPDATE mmr_movimentacao SET conta_banco_id = NULL, seq = ?, versao = versao + 1, atualizado = ? WHERE id = ?");
+        foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $id) $upd->execute([$this->proximoSeq(), self::agora(), $id]);
+        $q = $this->db->prepare("SELECT id, modelo FROM mmr_recorrencia WHERE carteira_id = ? AND apagado = 0"); $q->execute([$wid]);
+        $updR = $this->db->prepare("UPDATE mmr_recorrencia SET modelo = ?, seq = ?, versao = versao + 1, atualizado = ? WHERE id = ?");
+        foreach ($q->fetchAll() as $r){ $m = self::dejson($r['modelo']); if (!empty($m['conta']) && in_array($m['conta'], $minhasContas, true)){ unset($m['conta']); $updR->execute([json_encode($m, JSON_UNESCAPED_UNICODE), $this->proximoSeq(), self::agora(), $r['id']]); } }
+      }
+      // vira "ex-membro" (sem login); se era o dono, a carteira passa para a próxima pessoa com login
+      if ($mid) $this->db->prepare("UPDATE mmr_carteira_membro SET usuario_id = NULL, nome = CASE WHEN nome LIKE '%(ex-membro)' THEN nome ELSE CONCAT(COALESCE(nome, 'pessoa'), ' (ex-membro)') END
+        WHERE carteira_id = ? AND id = ?")->execute([$wid, $mid]);
+      $novoDono = $w['dono_usuario_id'];
+      if ($w['dono_usuario_id'] === $uid){ $novoDono = $this->outrosDaCarteira($wid, $uid)[0]['id'] ?? null; $res['carteirasPassadas']++; }
+      $this->db->prepare("UPDATE mmr_carteira SET dono_usuario_id = ?, seq = ?, versao = versao + 1, atualizado = ? WHERE id = ?")->execute([$novoDono, $this->proximoSeq(), self::agora(), $wid]);
+    }
+    // 3) contas pessoais: só ele via; apagadas de verdade
+    $res['contasApagadas'] = count($minhasContas);
+    if ($in) $this->db->prepare("DELETE FROM mmr_conta_banco WHERE id IN ($in)")->execute($minhasContas);
+    // 4) perfil e renda: os outros aparelhos usam a renda na divisão "com Razão", então fica só a marca "apagado", sem nenhum dado
+    $this->db->prepare("UPDATE mmr_perfil_renda SET apagado = 1, nome = NULL, salario = NULL, outras = NULL, dia_pagto = NULL, alerta_pct = NULL, conta_padrao_id = NULL,
+      extra = NULL, autor_usuario_id = NULL, seq = ?, versao = versao + 1, atualizado = ? WHERE usuario_id = ?")->execute([$this->proximoSeq(), self::agora(), $uid]);
+    // 5) rastros: autoria dos registros que ficam e o histórico de sincronização
+    foreach (['mmr_movimentacao', 'mmr_recorrencia', 'mmr_carteira', 'mmr_conta_banco'] as $t) $this->db->prepare("UPDATE $t SET autor_usuario_id = NULL WHERE autor_usuario_id = ?")->execute([$uid]);
+    $this->db->prepare("DELETE FROM mmr_sincronizacao WHERE usuario_id = ?")->execute([$uid]);
+    return $res;
+  }
+
+  /** (v2.3.0) Último usuário saiu: não sobra ninguém para ver os dados, então o banco financeiro fica vazio */
+  public function limparTudo(): void {
+    foreach (['mmr_carteira', 'mmr_conta_banco', 'mmr_perfil_renda', 'mmr_sincronizacao'] as $t) $this->db->exec("DELETE FROM $t");   // carteira apaga o resto em cascata
+  }
+
   /* =========================================================== migração da tabela "documentos" (v1.x → v2.0.0) */
   /** Copia tudo de "documentos" para as tabelas mmr_, confere documento por documento e só então apaga "documentos".
       Se qualquer conferência falhar, desfaz a cópia e não apaga nada. */

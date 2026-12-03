@@ -1,4 +1,4 @@
-# Banco de dados — Meio a Meio com Razão (v2.2.0)
+# Banco de dados — Meio a Meio com Razão (v2.3.0)
 
 Banco `meioameio` (MySQL/MariaDB do XAMPP). Todas as tabelas têm o prefixo **`mmr_`**. O código que cria as tabelas, migra os dados antigos e faz a tradução para o app está em `servidor/api/financeiro.php`.
 
@@ -60,6 +60,20 @@ Campos de controle presentes nas tabelas sincronizadas: `seq`, `versao`, `apagad
 | Quem não tinha conta bancária | Fica sem conta; o app mostra "N lançamentos sem conta — revisar" |
 | Recorrências | O modelo também ganha a conta |
 | Resumo | `mmr_meta`, chave `migracao_220` (a coluna `valor` passou a `MEDIUMTEXT`) |
+
+## Excluir a própria conta (v2.3.0)
+
+| Dado da pessoa | O que acontece |
+|---|---|
+| `mmr_usuario`, `mmr_sessao`, `mmr_codigo`, `mmr_sincronizacao` | Linhas apagadas (DELETE) |
+| Carteiras privadas ou individuais dela | `DELETE` em `mmr_carteira`: membros, categorias, projetos, movimentações (e detalhes) e recorrências saem em cascata |
+| `mmr_conta_banco` pessoais (e Dinheiro em mãos) | DELETE |
+| `mmr_perfil_renda` | Fica só a linha com `apagado = 1` e todos os campos vazios (os outros aparelhos sincronizam a remoção) |
+| Carteiras compartilhadas — Manter | O membro dela fica com `usuario_id = NULL` e o nome "… (ex-membro)"; `conta_banco_id` das contas dela vira NULL |
+| Carteiras compartilhadas — Apagar | Movimentações e recorrências dela ficam só com `apagado = 1`, valor 0 e campos vazios |
+| `dono_usuario_id` das compartilhadas | Passa para a próxima pessoa com login (ou NULL) |
+| `autor_usuario_id` | NULL nos registros que ficam |
+| Último usuário | Todas as tabelas financeiras são esvaziadas |
 
 ## Visões de saldo
 

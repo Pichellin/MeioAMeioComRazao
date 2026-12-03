@@ -7,8 +7,8 @@ class ExportadorExcel {
   get c(){ return this.app.S.carteira; }
   get fin(){ return this.app.S.fin; }
 
-  linha(e){
-    const c = this.c, t = Financas.tipo(e), k = c.cat(e.cat), sub = k.path.split(" › ").slice(1).join(" › ");
+  linha(e, c = this.c){
+    const t = Financas.tipo(e), k = c.cat(e.cat), sub = k.path.split(" › ").slice(1).join(" › ");
     const base = {"Data": e.date, "Tipo": "", "Item - Produto": "", "Descritivo": e.note || "", "Categoria": "", "Subcategoria": "", "Grupo": "", "Valor": +e.amount, "Pago/recebido por": "", "Para": "",
       "Forma de pagamento": Config.pagamento(e.pay), "Projeto": c.projeto(e.project)?.name || "", "Parcela": e.installment ? `${e.installment.n}/${e.installment.of}` : "",
       "Conta": e.bill ? (e.paid ? "Paga" : "Pendente") : "", "Vencimento": e.bill ? (e.due || e.date) : "", "Conta bancária": this.app.consol?.nomeConta(e.conta) || "", "Divisão": ""};
@@ -40,11 +40,29 @@ class ExportadorExcel {
     if (c.projetos().length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(c.projetos().map(p => { const l = desp.filter(e => e.project === p.id); return {"Projeto": p.name, "Situação": p.archived ? "Concluído" : "Ativo", "Lançamentos": l.length, "Total": U.r2(Financas.soma(l))}; })), "Projetos");
     return wb;
   }
-  async baixar(){
+  /** (v2.3.0) Todos os meus dados numa planilha: uma aba por carteira, minhas contas e meu perfil (antes de excluir a conta) */
+  pastaMeusDados(){
+    const k = this.app.consol, wb = XLSX.utils.book_new(), usados = new Set();
+    const nomeAba = n => { let b = String(n || "Carteira").replace(/[\\/?*[\]:]/g, " ").slice(0, 28) || "Carteira", x = b, i = 2; while (usados.has(x)) x = `${b.slice(0, 25)} ${i++}`; usados.add(x); return x; };
+    const vistas = new Set();
+    for (const w of [...k.minhas().map(x => x.w), ...this.app.S.carteiras()]){
+      if (vistas.has(w.id)) continue; vistas.add(w.id);
+      const l = [...k.lancDe(w)].sort((a, b) => String(a.date).localeCompare(String(b.date))).map(e => this.linha(e, w));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(l.length ? l : [{"Data": "", "Item - Produto": "Sem lançamentos carregados"}]), nomeAba(w.nome));
+    }
+    const contas = k.saldosContas().map(x => ({"Conta": x.conta.nome, "Tipo": Config.tipoConta(x.conta.tipo), "Banco": x.conta.banco || "", "De quem": x.conta.carteira ? "conjunta" : "pessoal",
+      "Saldo inicial": +x.conta.saldoInicial || 0, "Saldo atual": U.r2(x.saldo)}));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(contas.length ? contas : [{"Conta": "Nenhuma"}]), nomeAba("Minhas contas"));
+    const pf = k.perfil();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([{"Salário": +pf.d.salario || 0, "Outras rendas": +pf.d.outras || 0, "Dia do pagamento": pf.d.diaPagto || "", "Alerta (%)": pf.d.alertaPct || ""}]), nomeAba("Meu perfil"));
+    return wb;
+  }
+  baixarMeusDados(){ return this.baixar(this.pastaMeusDados(), `meio-a-meio-meus-dados-${U.today()}.xlsx`); }
+  async baixar(pasta = null, nomeArq = null){
     const av = this.app.aviso;
     if (!window.XLSX) return av.mostrar("A biblioteca de planilhas não carregou. Recarregue a página.", "bad");
-    const buf = XLSX.write(this.pasta(), {type: "array", bookType: "xlsx"});
-    const nome = `meio-a-meio-${this.c.nome.normalize("NFD").replace(/[^\w]+/g, "-").toLowerCase()}-${U.today()}.xlsx`;
+    const buf = XLSX.write(pasta || this.pasta(), {type: "array", bookType: "xlsx"});
+    const nome = nomeArq || `meio-a-meio-${this.c.nome.normalize("NFD").replace(/[^\w]+/g, "-").toLowerCase()}-${U.today()}.xlsx`;
     if (Nativo.ativo) return Nativo.compartilharArquivo(nome, buf, av);   // (V12) no APK: salva e abre "Compartilhar"
     let dl = null; try { if (window.claude?.use) dl = await claude.use("downloads"); } catch(e) {}
     if (dl){

@@ -274,3 +274,20 @@ body.simples .hint{display:none}
 #sheet.k-transfer .inp.amount{color:var(--accent)}
 #sheet.k-transfer .seg button.on{background:var(--accent);color:var(--accent-ink)}
 b.neg{color:var(--bad)}
+
+/* ===== v2.3.0 · excluir a própria conta ===== */
+.zona-perigo{border:2px solid var(--bad)}
+.zona-perigo .card-head h2{color:var(--bad)}
+.ex-gigante{display:block;width:100%;min-height:64px;margin:12px 0 4px;font-size:18px;font-weight:800;letter-spacing:.3px;background:var(--bad);color:#fff;border:none;border-radius:16px;box-shadow:0 6px 18px color-mix(in srgb,var(--bad) 35%,transparent)}
+.ex-gigante:disabled{opacity:.6}
+#sheet.k-perigo{border-top:6px solid var(--bad)}
+.ex-aviso{background:color-mix(in srgb,var(--bad) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--bad) 45%,transparent);border-radius:12px;padding:12px 14px;line-height:1.45}
+.ex-aviso ul{margin:6px 0 8px;padding-left:20px}
+.ex-passo{display:flex;align-items:center;gap:6px;margin:2px 0 6px}
+.ex-passo span{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--line);color:var(--muted);font-weight:700;font-size:13px}
+.ex-passo span.on{background:var(--bad);color:#fff}
+.ex-passo b{margin-left:6px}
+.ex-pergunta{font-size:18px;font-weight:700}
+.ex-op{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer}
+.ex-op.on{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 7%,var(--surface))}
+.ex-op input{margin-top:4px}

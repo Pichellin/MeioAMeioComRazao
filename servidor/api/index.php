@@ -25,7 +25,7 @@ final class Api {
   private const MAX_TENTATIVAS = 5;          // erros de código antes de ele ser anulado
   private const INTERVALO_REENVIO = 60000;   // ms entre dois envios para o mesmo e-mail
 
-  public const VERSAO = '2.2.0';
+  public const VERSAO = '2.3.0';
   public function __construct(array $cfg, array $cfgEmail){
     $this->cfg = $cfg + ['email' => $cfgEmail, 'backup_dias' => 30, 'fuso' => 'America/Sao_Paulo'];
     @date_default_timezone_set((string)$this->cfg['fuso']);   // o XAMPP vem com o fuso da Alemanha: datas dos backups no horário de Brasília
@@ -352,6 +352,43 @@ final class Api {
     $this->db->prepare('DELETE FROM mmr_codigo WHERE usuario_id = ?')->execute([$u['id']]);
     $this->db->prepare('DELETE FROM mmr_usuario WHERE id = ?')->execute([$u['id']]);
     return ['ok' => true];
+  }
+
+  /* ---------- (v2.3.0) excluir a própria conta ---------- */
+  /** Outros usuários ativos (candidatos a administrador) e se eu sou o único administrador */
+  private function situacaoAdmin(): array {
+    $uid = $this->usuario['id'];
+    $outros = $this->db->prepare('SELECT id, nome, email, admin FROM mmr_usuario WHERE id <> ? AND verificado = 1 ORDER BY nome'); $outros->execute([$uid]); $outros = $outros->fetchAll();
+    $outrosAdmins = count(array_filter($outros, fn($u) => (int)$u['admin']));
+    return ['souAdmin' => (bool)(int)$this->usuario['admin'], 'precisaNovoAdmin' => (int)$this->usuario['admin'] && !$outrosAdmins && $outros,
+      'candidatos' => array_map(fn($u) => ['id' => $u['id'], 'nome' => $u['nome'], 'email' => $u['email']], $outros)];
+  }
+  /** O que será apagado, para o aviso antes das três perguntas */
+  protected function acaoResumoExclusao(array $c): array {
+    return $this->fin->resumoExclusao($this->usuario['id']) + $this->situacaoAdmin() + ['email' => $this->usuario['email']];
+  }
+  /** Exclui a conta de quem está logado: confere a palavra EXCLUIR e a senha, passa o admin (se preciso) e apaga os dados.
+      Tudo numa transação: se algo falhar, nada é apagado. */
+  protected function acaoExcluirConta(array $c): array {
+    $uid = $this->usuario['id'];
+    if (mb_strtoupper(trim((string)($c['confirmacao'] ?? ''))) !== 'EXCLUIR') throw new ErroApi(400, 'Digite EXCLUIR para confirmar.');
+    $modo = (string)($c['modo'] ?? 'manter'); if (!in_array($modo, ['manter', 'apagar'], true)) throw new ErroApi(400, 'Escolha o que fazer com os lançamentos nas carteiras compartilhadas.');
+    $q = $this->db->prepare('SELECT senha FROM mmr_usuario WHERE id = ?'); $q->execute([$uid]);
+    if (!password_verify((string)($c['senha'] ?? ''), (string)$q->fetchColumn())) throw new ErroApi(400, 'Senha incorreta. Nada foi apagado.', 'senha');
+    $adm = $this->situacaoAdmin(); $novoAdmin = null;
+    if ($adm['precisaNovoAdmin']){
+      $novoAdmin = (string)($c['novoAdmin'] ?? '');
+      if (!in_array($novoAdmin, array_column($adm['candidatos'], 'id'), true)) throw new ErroApi(400, 'Escolha quem passa a ser o administrador do servidor.');
+    }
+    $this->db->beginTransaction();
+    if ($novoAdmin) $this->db->prepare('UPDATE mmr_usuario SET admin = 1 WHERE id = ?')->execute([$novoAdmin]);
+    $res = $this->fin->excluirDados($uid, $modo);
+    foreach (['mmr_codigo', 'mmr_sessao'] as $t) $this->db->prepare("DELETE FROM $t WHERE usuario_id = ?")->execute([$uid]);
+    $this->db->prepare('DELETE FROM mmr_usuario WHERE id = ?')->execute([$uid]);
+    $vazio = $this->totalUsuarios() === 0;
+    if ($vazio) $this->fin->limparTudo();   // ninguém mais usa: carteiras compartilhadas que sobraram também saem
+    $this->db->commit();
+    return ['ok' => true, 'resumo' => $res, 'novoAdmin' => $novoAdmin, 'servidorVazio' => $vazio];
   }
 
   /* ---------- dados financeiros (v2.0.0: tabelas mmr_, via Financeiro) ---------- */

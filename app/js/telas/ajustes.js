@@ -91,7 +91,13 @@ class TelaAjustes extends Tela {
     corpo += minhas.length ? `<div class="sub">Você está em: ${minhas.map(x => `<b>${U.esc(x.w.nome)}</b> (como ${U.esc(x.w.nomeDe(x.mid))})`).join(", ")}.</div>`
       : `<div class="sub">Você ainda não está ligado(a) a nenhuma pessoa das carteiras. Faça isso em <b>Pessoas</b>, logo abaixo.</div>`;
     if (!r.emServidor) corpo += `<div class="hint">Sem servidor, o perfil fica só neste aparelho. Com o servidor do XAMPP ele sincroniza entre o computador e o celular.</div>`;
-    return Card.html({titulo: "Meu perfil", id: "perfil", direita: Pill.html("vale para todas as carteiras", "muted"), corpo});
+    return Card.html({titulo: "Meu perfil", id: "perfil", direita: Pill.html("vale para todas as carteiras", "muted"), corpo}) + this.zonaPerigo();
+  }
+  /** (v2.3.0) Zona de perigo: excluir a própria conta (só com servidor, onde existe conta de login) */
+  zonaPerigo(){
+    const r = this.app.repo; if (!r.emServidor || !r.uid) return "";
+    return Card.html({titulo: "Zona de perigo", classe: "zona-perigo", corpo: `<div class="sub">Excluir a sua conta apaga o seu login, as suas carteiras individuais, as suas contas bancárias e a sua renda. <b>Não tem volta.</b> Antes, você pode baixar uma cópia em Excel.</div>
+      <button class="btn ex-gigante" data-act="excluirconta">Excluir minha conta</button>`});
   }
   /** (v2.0.0) Minhas contas bancárias: pessoais (só eu vejo) e conjuntas da carteira (todos da carteira veem) */
   secContas(c){
@@ -289,6 +295,7 @@ class TelaAjustes extends Tela {
       projarch: el => app.salvarCarteira({projects: this.c.projetos().map(p => p.id === el.dataset.id ? {...p, archived: !p.archived} : {...p})}),
       rmrec: el => app.confirmar(el, "rec" + el.dataset.id, async () => { if (await app.repo.del(`${this.c.caminho}/recurring/${el.dataset.id}`)) app.aviso.mostrar("Recorrência encerrada."); }),
       export: () => new ExportadorExcel(app).baixar(),
+      excluirconta: () => app.janela.abrir(new JanelaExcluirConta(app)),   // (v2.3.0)
       srvconectar: () => { U.lsSet("mam-somente-local", "0"); location.reload(); },
       srvsair: el => app.confirmar(el, "srvsair", async () => { await app.repo.servidor.sair(); location.reload(); }),
       srvsenha: async () => {

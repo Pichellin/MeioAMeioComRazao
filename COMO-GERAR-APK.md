@@ -1,4 +1,4 @@
-# Como gerar o APK (v2.2.0)
+# Como gerar o APK (v2.3.0)
 
 Este projeto empacota o app (pasta `app`) num APK Android com o Capacitor. O APK funciona sem internet: gráficos, planilha e fontes vão dentro dele.
 
@@ -39,7 +39,7 @@ O `npm install` baixa o Capacitor e os plugins (pasta `node_modules`). O `cap sy
 
 Depois de alterar qualquer arquivo em `app`, rode de novo `npx cap sync android` e gere o APK outra vez.
 
-## Como o APK funciona na v2.2.0
+## Como o APK funciona na v2.3.0
 
 | Item | Situação |
 |---|---|
@@ -50,4 +50,5 @@ Depois de alterar qualquer arquivo em `app`, rode de novo `npx cap sync android`
 | Botão voltar do Android | Fecha a janela → volta ao Início → sai do app |
 | Modo simples / completo | Abre no modo simples; troque em Ajustes (chave no topo) ou pelo botão no fim das telas (fica salvo no aparelho) |
 | Saque e dinheiro em mãos | Aba **Saque** no Novo lançamento; o saldo em espécie aparece no Início. Precisa do servidor na v2.2.0 |
+| Excluir minha conta | Ajustes › Meu perfil › Zona de perigo (precisa do servidor na v2.3.0) |
 | APK de teste (debug) | Para publicar na Play Store é preciso um APK/AAB assinado |

@@ -149,3 +149,104 @@ class FormNovaCarteira extends JanelaBase {
     app.janela.fechar(); this.S.aba = "inicio"; location.hash = "inicio"; app.sync.aposCarteiras(); app.aviso.mostrar("Carteira criada.");
   }
 }
+
+/** (v2.3.0) Excluir a minha conta: aviso do risco + três perguntas (a última pede a senha). Apaga os dados no servidor. */
+class JanelaExcluirConta extends JanelaBase {
+  constructor(app){
+    super(app);
+    Object.assign(this, {etapa: 0, resumo: null, erro: "", modo: "manter", confirmacao: "", senha: "", novoAdmin: "", ocupado: false, feito: null});
+    this.carregar();
+  }
+  classe(){ return "k-perigo"; }
+  async carregar(){
+    try { this.resumo = await this.app.repo.servidor.chamar("resumoExclusao"); this.novoAdmin = this.resumo.candidatos?.[0]?.id || ""; }
+    catch(e){ this.erro = e?.message || "Não foi possível falar com o servidor."; }
+    if (this.app.janela.atual === this) this.app.janela.desenhar();
+  }
+  /** Sou o último usuário do servidor: tudo o que sobrar (inclusive carteiras compartilhadas) é apagado */
+  get ultimo(){ return !!this.resumo && !(this.resumo.candidatos || []).length; }
+  get temCompartilhadas(){ return (this.resumo?.compartilhadas || []).length > 0 && !this.ultimo; }
+  passo(n){ return `<div class="ex-passo">${[1, 2, 3].map(i => `<span class="${i <= n ? "on" : ""}">${i}</span>`).join("")}<b>Pergunta ${n} de 3</b></div>`; }
+  html(){
+    let h = Janela.cabecalho("Excluir minha conta");
+    if (this.feito) return h + `<div class="ex-aviso"><b>Sua conta foi excluída.</b><br>${U.esc(this.feito)}</div><div class="sub">Voltando para a tela de entrada…</div>`;
+    if (!this.resumo) return h + (this.erro ? `<div class="err">${U.esc(this.erro)}</div>` : `<div class="sub">Calculando o que será apagado…</div>`);
+    const r = this.resumo, erro = this.erro ? `<div class="err">${U.esc(this.erro)}</div>` : "";
+    if (this.etapa === 0){
+      const itens = [`O seu login <b>${U.esc(r.email)}</b> (não dá mais para entrar com ele)`,
+        ...r.individuais.map(w => `A carteira <b>${U.esc(w.nome)}</b> com <b>${w.lancamentos}</b> lançamento${w.lancamentos === 1 ? "" : "s"}`),
+        `Suas <b>${r.contas}</b> conta${r.contas === 1 ? "" : "s"} pessoa${r.contas === 1 ? "l" : "is"} (bancos e Dinheiro em mãos) e os saques`,
+        r.perfil ? "Seu perfil e a sua renda" : null,
+        this.ultimo ? "<b>Você é o último usuário:</b> as carteiras compartilhadas também são apagadas e o banco fica vazio" : null].filter(Boolean);
+      const comp = this.ultimo ? "" : r.compartilhadas.map(w => `<li><b>${U.esc(w.nome)}</b>: ${w.meusLancamentos} lançamento${w.meusLancamentos === 1 ? "" : "s"} seu${w.meusLancamentos === 1 ? "" : "s"} · continua com ${U.esc(w.outros.join(", ") || "as outras pessoas")}</li>`).join("");
+      return h + `<div class="ex-aviso"><b>⚠ Atenção: isto não tem volta.</b> Ao excluir a conta, apagamos do servidor:<ul>${itens.map(i => `<li>${i}</li>`).join("")}</ul>
+          ${comp ? `<b>Carteiras compartilhadas</b> (você escolhe na pergunta 2 se os seus lançamentos ficam ou somem):<ul>${comp}</ul>` : ""}
+          <span class="sub">As cópias de segurança automáticas do servidor (até 30 dias) podem guardar seus dados até expirarem.</span></div>`
+        + `<div class="sub">Quer guardar uma cópia antes? Baixe todos os seus lançamentos, contas e perfil numa planilha.</div>`
+        + Botao.html({texto: "Baixar meus dados (Excel)", acao: "exbaixar", classe: "self-start"})
+        + erro + `<div class="row" style="justify-content:space-between;flex-wrap:wrap">${Botao.html({texto: "Cancelar", acao: "close"})}${Botao.html({texto: "Continuar", acao: "exavancar", tom: "danger"})}</div>`;
+    }
+    if (this.etapa === 1) return h + this.passo(1)
+      + `<div class="ex-pergunta">Tem certeza de que quer excluir a sua conta?</div><div class="sub">Tudo o que está na lista anterior será apagado para sempre. Nem você nem o administrador conseguem desfazer pelo app.</div>`
+      + erro + `<div class="row" style="justify-content:space-between;flex-wrap:wrap">${Botao.html({texto: "Não, cancelar", acao: "close", tom: "primary"})}${Botao.html({texto: "Sim, quero excluir", acao: "exavancar", tom: "danger"})}</div>`;
+    if (this.etapa === 2){
+      let c = this.passo(2);
+      if (this.temCompartilhadas){
+        const donos = r.compartilhadas.filter(w => w.souDono).map(w => `${U.esc(w.nome)} → ${U.esc(w.novoDono || "sem dono")}`).join(", ");
+        c += `<div class="ex-pergunta">O que fazer com os seus lançamentos nas carteiras compartilhadas?</div>
+          <label class="ex-op${this.modo === "manter" ? " on" : ""}"><input type="radio" name="ex-modo" value="manter" ${this.modo === "manter" ? "checked" : ""}>
+            <span><b>Manter para os outros</b> (recomendado)<br><span class="sub">O histórico e o "quem deve a quem" continuam iguais. Você vira "ex-membro", sem login.${donos ? ` A carteira passa para: ${donos}.` : ""}</span></span></label>
+          <label class="ex-op${this.modo === "apagar" ? " on" : ""}"><input type="radio" name="ex-modo" value="apagar" ${this.modo === "apagar" ? "checked" : ""}>
+            <span><b>Apagar tudo o que é meu</b><br><span class="sub">Some o que você pagou ou recebeu nelas. Isso muda o saldo e o "quem deve a quem" das outras pessoas.${donos ? ` A carteira passa para: ${donos}.` : ""}</span></span></label>`;
+      }
+      if (r.precisaNovoAdmin) c += Campo.select({rotulo: "Você é o único administrador. Quem passa a ser o administrador do servidor?", id: "ex-admin", opcoes: r.candidatos.map(u => [u.id, `${u.nome} (${u.email})`]), valor: this.novoAdmin});
+      else if (r.souAdmin && !r.candidatos.length) c += `<div class="hint">Você é o único usuário: depois de excluir, o servidor volta para a tela "Primeiro acesso".</div>`;
+      c += Campo.texto({rotulo: "Para confirmar, digite EXCLUIR", id: "ex-confirma", valor: this.confirmacao, placeholder: "EXCLUIR", max: 10, attrs: 'autocomplete="off" autocapitalize="characters"'});
+      return h + c + erro + `<div class="row" style="justify-content:space-between;flex-wrap:wrap">${Botao.html({texto: "Cancelar", acao: "close"})}${Botao.html({texto: "Continuar", acao: "exavancar", tom: "danger"})}</div>`;
+    }
+    return h + this.passo(3) + `<div class="ex-pergunta">Última pergunta: digite a sua senha</div><div class="sub">Ao tocar no botão vermelho, a conta ${U.esc(r.email)} e os dados são apagados na hora.</div>`
+      + Campo.texto({rotulo: "Senha", id: "ex-senha", valor: this.senha, max: 200, attrs: 'type="password" autocomplete="current-password"'})
+      + erro + `<button class="btn ex-gigante" data-act="exfinal"${this.ocupado ? " disabled" : ""}>${this.ocupado ? "Excluindo…" : "EXCLUIR MINHA CONTA PARA SEMPRE"}</button>`
+      + `<div class="row" style="justify-content:center">${Botao.html({texto: "Cancelar", acao: "close", tam: "sm"})}</div>`;
+  }
+  acoes(){
+    const re = () => this.app.janela.desenhar();
+    return {
+      exbaixar: () => new ExportadorExcel(this.app).baixarMeusDados(),
+      exavancar: () => {
+        this.erro = "";
+        if (this.etapa === 2){
+          if (this.confirmacao.trim().toUpperCase() !== "EXCLUIR"){ this.erro = "Digite a palavra EXCLUIR para continuar."; return re(); }
+          if (this.resumo.precisaNovoAdmin && !this.novoAdmin){ this.erro = "Escolha o novo administrador."; return re(); }
+        }
+        this.etapa++; re();
+        if (this.etapa === 3) setTimeout(() => U.$("#ex-senha")?.focus(), 30);
+      },
+      exfinal: async () => {
+        if (this.ocupado) return;
+        if (!this.senha){ this.erro = "Digite a sua senha."; return re(); }
+        this.ocupado = true; this.erro = ""; re();
+        try {
+          const r = await this.app.repo.servidor.chamar("excluirConta", {senha: this.senha, confirmacao: this.confirmacao, modo: this.modo, novoAdmin: this.novoAdmin});
+          const x = r.resumo || {};
+          this.feito = `Apagamos ${x.carteirasApagadas || 0} carteira(s), ${x.lancamentosApagados || 0} lançamento(s) e ${x.contasApagadas || 0} conta(s).`
+            + (r.servidorVazio ? " Você era o último usuário: o banco ficou vazio e o servidor volta para o \"Primeiro acesso\"."
+              : x.lancamentosMantidos ? ` ${x.lancamentosMantidos} lançamento(s) ficaram nas carteiras compartilhadas, sem o seu login.` : "")
+            + (r.novoAdmin ? " O administrador agora é outra pessoa." : "");
+          this.ocupado = false; this.senha = ""; re();
+          JanelaExcluirConta.limparAparelho(this.app);
+          setTimeout(() => location.reload(), 3500);
+        } catch(e){ this.ocupado = false; this.senha = ""; this.erro = e?.message || "Não foi possível excluir agora. Nada foi apagado."; re(); }
+      },
+    };
+  }
+  /** Depois de excluir: sai do login e esquece o que estava guardado neste aparelho (mantém endereço do servidor, tema e modo) */
+  static limparAparelho(app){
+    try { app.repo.servidor?.esquecer(); } catch(e) {}
+    const manter = new Set(["mam-servidor", "mam-theme", "mam-modo", "mam-somente-local"]);
+    try { Object.keys(localStorage).filter(k => k.startsWith("mam-") && !manter.has(k)).forEach(k => localStorage.removeItem(k)); } catch(e) {}
+  }
+  digitou(t){ if (t.id === "ex-confirma") this.confirmacao = t.value; else if (t.id === "ex-senha") this.senha = t.value; }
+  mudou(t){ if (t.name === "ex-modo"){ this.modo = t.value; this.app.janela.desenhar(); } else if (t.id === "ex-admin") this.novoAdmin = t.value; }
+  enter(t){ if (t.id === "ex-senha") this.acoes().exfinal(); else if (t.id === "ex-confirma") this.acoes().exavancar(); }
+}
