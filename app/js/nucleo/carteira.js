@@ -1,6 +1,6 @@
 /* Meio a Meio com Razão — js/nucleo/carteira.js
    Classe Carteira: envolve o documento da carteira (como vem do banco) e responde perguntas sobre ela:
-   pessoas e razão de divisão, categorias em árvore, grupos 50/30/20, renda, metas, projetos e períodos.
+   pessoas e razão de divisão, categorias em árvore, grupos 50/30/20, renda real (receitas lançadas), metas, projetos e períodos.
    Nunca grava sozinha: quem grava é o App, via Repositorio. */
 "use strict";
 
@@ -33,17 +33,47 @@ class Carteira {
   meuIdAparelho(){ const m = U.lsGet(`mam-me-${this.id}`); return this.ativos().some(x => x.id === m) ? m : this.ativos()[0]?.id; }
   /** "Eu" nesta carteira: a pessoa ligada ao meu login ou, senão, a escolhida neste aparelho */
   meuId(){ const a = this.ativos(), l = a.find(m => m.uid && m.uid === Carteira.eu); return l ? l.id : this.meuIdAparelho(); }
-  /** (V15) Renda de uma pessoa: a do perfil (se ela estiver ligada a um login e tiver preenchido) ou a digitada nesta carteira */
-  rendaMembro(m){ const pf = m?.uid && Carteira.perfis.get(m.uid); return pf && pf.renda() > 0 ? pf.renda() : (+m?.income || 0); }
-  fonteRenda(m){ const pf = m?.uid && Carteira.perfis.get(m.uid); return pf && pf.renda() > 0 ? "perfil" : (+m?.income > 0 ? "carteira" : ""); }
-  /** (V10) "com Razão %": proporcional à renda de cada pessoa. Se alguém ainda não informou a renda, usa os pesos de Ajustes. */
-  get razaoPelaRenda(){ const a = this.ativos(); return a.length > 0 && a.every(m => this.rendaMembro(m) > 0); }
-  partesRazao(){
-    const a = this.ativos(), base = m => this.razaoPelaRenda ? this.rendaMembro(m) : (+m.weight || 1), tot = a.reduce((s, m) => s + base(m), 0);
-    return Object.fromEntries(a.map(m => [m.id, base(m) / tot * 100]));
+  /* ================= (v3.0.0) renda REAL: só receitas lançadas =================
+     Nada de renda digitada/prevista. A renda de uma pessoa num período é a soma das receitas lançadas para ela.
+     Pessoa com login: o servidor manda os totais por dia de todas as carteiras dela (Carteira.entradas).
+     Sem login ou sem servidor: as receitas desta carteira recebidas por ela. */
+  static entradas = new Map();   // uid → [{d: "AAAA-MM-DD", v: valor}]
+  static lancDe = null;          // (w) => lançamentos da carteira (ligado pelo App)
+  rendaMembroNo(m, p){
+    if (!m || !p) return 0;
+    if (m.uid && Carteira.entradas.has(m.uid)) return Carteira.entradas.get(m.uid).reduce((s, x) => s + (x.d >= p.start && x.d <= p.end ? x.v : 0), 0);
+    const l = Carteira.lancDe ? Carteira.lancDe(this) : [];
+    return Financas.soma(Financas.efetivos(Financas.noPeriodo(p, l)).filter(e => Financas.tipo(e) === "income" && (!this.multi || e.receivedBy === m.id)));
+  }
+  /** Mês financeiro (respeita o dia de início) que contém a data: {off, p} */
+  periodoDa(data){
+    const d = new Date(data + "T12:00:00"), t = new Date();
+    const est = (d.getFullYear() - t.getFullYear()) * 12 + d.getMonth() - t.getMonth();
+    for (const off of [est, est - 1, est + 1, est - 2, est + 2]){ const p = this.periodo(off, "mes"); if (data >= p.start && data <= p.end) return {off, p}; }
+    return {off: est, p: this.periodo(est, "mes")};
+  }
+  /** (v3.0.0) Base da "com Razão %" de um gasto: as receitas lançadas no MÊS ANTERIOR FECHADO à data do gasto.
+      Se alguém não teve receita lançada nesse mês (ex.: primeiro mês), divide meio a meio. */
+  baseRazao(data = U.today()){
+    const {off} = this.periodoDa(data), p = this.periodo(off - 1, "mes"), a = this.ativos();
+    const v = Object.fromEntries(a.map(m => [m.id, this.rendaMembroNo(m, p)]));
+    return {p, v, ok: a.length > 0 && a.every(m => v[m.id] > 0)};
+  }
+  razaoPelaRenda(data){ return this.baseRazao(data).ok; }
+  partesRazao(data = U.today()){
+    const b = this.baseRazao(data); if (!b.ok) return this.partesIguais();
+    const a = this.ativos(), tot = a.reduce((s, m) => s + b.v[m.id], 0);
+    return Object.fromEntries(a.map(m => [m.id, b.v[m.id] / tot * 100]));
   }
   partesIguais(){ const a = this.ativos(); return Object.fromEntries(a.map(m => [m.id, 100 / a.length])); }
-  get rotuloRazao(){ const r = this.partesRazao(); return this.ativos().map(m => Math.round(r[m.id])).join(":"); }
+  rotuloRazaoEm(data){ const r = this.partesRazao(data); return this.ativos().map(m => Math.round(r[m.id])).join(":"); }
+  get rotuloRazao(){ return this.rotuloRazaoEm(U.today()); }
+  /** Texto curto explicando a base da Razão (para dicas) */
+  textoRazao(data = U.today()){
+    const b = this.baseRazao(data), mes = b.p.label;
+    return b.ok ? `Proporcional às receitas lançadas em ${mes}: ${this.ativos().map(m => `${U.esc(m.name)} ${U.money(b.v[m.id])} (${Math.round(this.partesRazao(data)[m.id])}%)`).join(" · ")}`
+      : `Ainda não há receita lançada de todos em ${mes} (mês anterior fechado): por enquanto divide meio a meio.`;
+  }
 
   /* ================= categorias em árvore =================
      Lista plana com parent (null = raiz). A raiz guarda cor e grupo 50/30/20; as filhas herdam. */
@@ -72,18 +102,25 @@ class Carteira {
   projeto(id){ return this.projetos().find(p => p.id === id); }
 
   /* ================= renda, regra 50/30/20 e metas ================= */
-  renda(){ return this.ativos().reduce((s, m) => s + this.rendaMembro(m), 0); }
+  /** (v3.0.0) Renda REAL da carteira no período: receitas lançadas de todas as pessoas (individual, casal ou grupo) */
+  renda(p = this.periodo(0, "mes")){ return this.ativos().reduce((s, m) => s + this.rendaMembroNo(m, p), 0); }
   percentuais(){ return {nec: 50, des: 30, inv: 20, ...(this.d.groups || {})}; }
-  limiteGrupo(g){ return this.renda() * (+this.percentuais()[g] || 0) / 100; }
+  /** Metas valem só no mês e no ano; em % usam a renda real DO PRÓPRIO período (no ano, as receitas do ano) */
+  static temMeta(p){ return !p || p.unit === "mes" || p.unit === "ano"; }
+  limiteGrupo(g, p = this.periodo(0, "mes")){ return Carteira.temMeta(p) ? this.renda(p) * (+this.percentuais()[g] || 0) / 100 : 0; }
   /** "percent" = metas em % da renda; "valor" = limites em R$ (carteiras antigas) */
   modoMeta(){ return this.d.budgetMode || ((+this.d.budgetTotal || Object.keys(this.d.budgets || {}).length) ? "valor" : "percent"); }
   /** Limite total de gastos: % definido, senão Necessidades + Desejos */
-  limiteTotal(){
-    if (this.modoMeta() === "valor") return +this.d.budgetTotal || 0;
+  limiteTotal(p = this.periodo(0, "mes")){
+    if (!Carteira.temMeta(p)) return 0;
+    if (this.modoMeta() === "valor") return (+this.d.budgetTotal || 0) * Carteira.fatorMeta(p);
     const g = this.percentuais(), pct = +this.d.budgetTotalPct || ((+g.nec || 0) + (+g.des || 0));
-    return this.renda() * pct / 100;
+    return this.renda(p) * pct / 100;
   }
-  limiteCat(id){ return this.modoMeta() === "percent" ? this.renda() * (+(this.d.budgetsPct || {})[id] || 0) / 100 : (+(this.d.budgets || {})[id] || 0); }
+  limiteCat(id, p = this.periodo(0, "mes")){
+    if (!Carteira.temMeta(p)) return 0;
+    return this.modoMeta() === "percent" ? this.renda(p) * (+(this.d.budgetsPct || {})[id] || 0) / 100 : (+(this.d.budgets || {})[id] || 0) * Carteira.fatorMeta(p);
+  }
   metaCat(id){ return this.modoMeta() === "percent" ? (this.d.budgetsPct || {})[id] : (this.d.budgets || {})[id]; }
 
   /* ================= períodos ================= */

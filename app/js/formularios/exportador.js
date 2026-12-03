@@ -29,7 +29,7 @@ class ExportadorExcel {
     ws["!cols"] = Object.keys(linhas[0] || {a: 1}).map(k => ({wch: Math.max(10, k.length + 2)}));
     XLSX.utils.book_append_sheet(wb, ws, "Lançamentos");
     const net = fin.saldos();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ms.map(m => ({"Pessoa": m.name, "Peso": +m.weight || 1, "Renda mensal": c.rendaMembro(m), "Saldo (+ recebe / − deve)": U.r2(net[m.id])}))), "Saldos");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ms.map(m => ({"Pessoa": m.name, "Peso": +m.weight || 1, "Receitas no mês": U.r2(c.rendaMembroNo(m, c.periodo(0, "mes"))), "Saldo (+ recebe / − deve)": U.r2(net[m.id])}))), "Saldos");
     const desp = Financas.efetivos(fin.despesas()), rec = Financas.efetivos(fin.receitas()), ap = Financas.efetivos(fin.aportes());
     const resumo = []; for (let k = 11; k >= 0; k--){
       const p = c.periodo(-k, "mes"), l = Financas.noPeriodo(p, desp), r = Financas.soma(Financas.noPeriodo(p, rec)), g = Financas.soma(l), a = Financas.soma(Financas.noPeriodo(p, ap));
@@ -54,7 +54,7 @@ class ExportadorExcel {
       "Saldo inicial": +x.conta.saldoInicial || 0, "Saldo atual": U.r2(x.saldo)}));
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(contas.length ? contas : [{"Conta": "Nenhuma"}]), nomeAba("Minhas contas"));
     const pf = k.perfil();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([{"Salário": +pf.d.salario || 0, "Outras rendas": +pf.d.outras || 0, "Dia do pagamento": pf.d.diaPagto || "", "Alerta (%)": pf.d.alertaPct || ""}]), nomeAba("Meu perfil"));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([{"Receitas lançadas no mês": U.r2(k.resumo(pf.periodo(0)).entradas), "Mês pessoal começa no dia": pf.d.diaPagto || 1, "Alerta (%)": pf.d.alertaPct || ""}]), nomeAba("Meu perfil"));
     return wb;
   }
   baixarMeusDados(){ return this.baixar(this.pastaMeusDados(), `meio-a-meio-meus-dados-${U.today()}.xlsx`); }

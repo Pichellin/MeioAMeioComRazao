@@ -10,6 +10,7 @@ class App {
     this.S = new Estado();
     this.sync = new Sincronizador(this);
     this.consol = new Consolidado(this);   // (V15) saldo pessoal juntando todas as carteiras
+    Carteira.lancDe = w => this.consol.lancDe(w);   // (v3.0.0) renda real de quem não tem login vem das receitas da carteira
     this.aviso = new Aviso(U.$("#toast"));
     this.janela = new Janela(U.$("#scrim"), U.$("#sheet"));
     this.entrada = new TelaEntrada(this, U.$("#splash"));
@@ -31,9 +32,22 @@ class App {
     if (this.repo.modo === "local") this.banner(Nativo.ativo ? "Os dados ficam só neste celular por enquanto. A sincronização entre pessoas chega com o servidor próprio." : "Modo local: os dados ficam só neste navegador. Abra pelo link do claude.ai para sincronizar entre pessoas.");
     else if (!this.repo.podeGravar) this.banner("Você pode ver, mas não lançar. Peça ao dono acesso de Colaborador.");
     this.sync.ouvirCarteiras(); this.render();
+    // (v3.0.0) renda real: totais das receitas lançadas de cada pessoa (inclusive de carteiras que eu não vejo)
+    this.carregarEntradas(); setInterval(() => this.carregarEntradas(), 60000);
     // (v2.2.0) o que a atualização fez com os lançamentos antigos (aviso uma vez só no Início)
     if (this.repo.emServidor && !U.lsGet("mam-mig220")) this.repo.servidor?.chamar("migracao").then(r => { this.mig220 = r; this.render(); }).catch(() => {});
     LeitorFrase.obterIA(this.repo).then(ia => { LeitorFrase.pronta = !!ia; if (this.janela.atual instanceof FormLancamento) this.janela.desenhar(); });
+  }
+
+  /** (v3.0.0) Busca no servidor as receitas lançadas por pessoa e dia (base das metas e da "com Razão %") */
+  async carregarEntradas(){
+    if (!this.repo.emServidor || !this.repo.servidor?.token) return;
+    try {
+      const r = await this.repo.servidor.chamar("entradasReais"), m = new Map((r.usuarios || []).map(u => [u, []]));
+      for (const x of r.entradas || []) (m.get(x.u) || m.set(x.u, []).get(x.u)).push({d: x.d, v: +x.v || 0});
+      const antes = JSON.stringify([...Carteira.entradas]), depois = JSON.stringify([...m]);
+      Carteira.entradas = m; if (antes !== depois && this.S.carregado) this.render();
+    } catch(e) {}
   }
 
   /* ================= desenho ================= */
@@ -144,6 +158,7 @@ class App {
       info: el => this.aviso.mostrar(el.dataset.txt),
       minhas: () => { location.hash = "minhas"; },
       modo: el => this.mudarModo(el.dataset.v),
+      primeirareceita: () => this.novoLancamento("income", {incCat: "salario"}),   // (v3.0.0)
       meuperfil: () => { this.S.ajusteAberto = "perfil"; location.hash = "ajustes"; this.S.aba = "ajustes"; this.render(); setTimeout(() => U.$("#perfil")?.scrollIntoView({block: "start"}), 60); },
       ligarme: async el => { if (await this.ligarMembro(el.dataset.id, this.repo.uid)) this.aviso.mostrar("Pronto: esta pessoa agora é você em todos os aparelhos."); },
     };

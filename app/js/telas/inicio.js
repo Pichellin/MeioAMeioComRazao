@@ -28,16 +28,14 @@ class TelaInicio extends Tela {
     const despesas = Financas.soma(desp), receitas = Financas.soma(rec), resultado = receitas - despesas;
     const apP = Financas.soma(Financas.efetivos(Financas.noPeriodo(p, fin.aportes())));
     const saldo = Financas.soma(Financas.efetivos(fin.receitas())) - Financas.soma(Financas.efetivos(fin.despesas())) - Financas.soma(Financas.efetivos(fin.aportes()));
-    const renda = c.renda(), f = Carteira.fatorMeta(p), meta = c.limiteTotal() * f;
+    const renda = Carteira.temMeta(p) ? c.renda(p) : 0, meta = c.limiteTotal(p);   // (v3.0.0) renda = receitas lançadas no período
     let h = `<div class="greet"><h2>${U.greeting()}, ${U.esc(c.membro(c.meuId())?.name || "tudo certo")}!</h2><p>O que está acontecendo hoje?</p></div>`;
     h += this.avisoMigracao() + this.linhaDinheiro(true);   // (v2.2.0)
     h += new CardSaldoGeral(this.app).html(this.app.consol.periodoDaTela());   // (V15)
-    if (!renda && this.pode) h += Card.html({titulo: "Configure seu mês financeiro", classe: "setup", corpo:
-      `<div class="sub">Informe a renda mensal e o dia em que o mês financeiro começa. As metas são percentuais da renda, então sem esse número elas não têm base. Se o salário cai no dia 5, vale ajustar o dia de início do mês.</div>
-       ${Botao.html({texto: "Informar renda e início do mês", acao: "setup", tom: "primary", classe: "self-start"})}`});
+    h += this.pedidoReceita(true);   // (v3.0.0) primeira receita do mês
     h += `<div class="tiles">
       ${Indicador.html({titulo: `Resultado ${palavra}`, valor: U.money(resultado), tom: resultado < 0 ? "c-bad" : "", info: "Receitas menos despesas efetivadas no período escolhido.", sub: apP ? `aportes ${U.money(apP)}` : ""})}
-      ${Indicador.html({titulo: "Receitas", valor: U.money(receitas), tom: "c-good", info: "Entradas lançadas no período (salário, extras, reembolsos).", sub: renda && p.unit === "mes" ? `renda informada ${U.money(renda)}` : ""})}
+      ${Indicador.html({titulo: "Receitas", valor: U.money(receitas), tom: "c-good", info: "Entradas lançadas no período (salário, extras, reembolsos).", sub: ""})}
       ${Indicador.html({titulo: "Despesas", valor: U.money(despesas), tom: "c-bad", info: "Gastos efetivados no período. Previstos, parcelas futuras e contas não pagas ficam de fora.", sub: meta ? `meta ${U.money(meta)} · ${Math.round(despesas / meta * 100)}%` : ""})}
       ${Indicador.html({titulo: "Saldo em conta", valor: U.money(saldo), tom: saldo < 0 ? "c-bad" : "", info: "Tudo que entrou menos tudo que saiu (despesas e aportes), desde o primeiro lançamento até hoje."})}
     </div>`;
@@ -77,7 +75,7 @@ class TelaInicio extends Tela {
     const contas = fin.contasAVencer(), atrasadas = contas.filter(b => U.daysBetween(U.today(), b.due || b.date) < 0).length;
     if (contas.length) linhas.push(`<button class="link-linha" data-act="vercontas">${atrasadas ? `⚠ ${atrasadas} conta${atrasadas > 1 ? "s" : ""} atrasada${atrasadas > 1 ? "s" : ""}` : `${contas.length} conta${contas.length > 1 ? "s" : ""} a pagar nos próximos dias`} ›</button>`);
     if (c.multi){ const d = Financas.simplificar(fin.saldos())[0]; if (d) linhas.push(`<span class="sub">${U.esc(c.nomeDe(d.from))} deve <b class="num">${U.money(d.amount)}</b> a ${U.esc(c.nomeDe(d.to))}</span> ${this.pode ? Botao.html({texto: "Acertar", acao: "settle", tam: "sm", dados: {from: d.from, to: d.to, amount: d.amount}}) : ""}`); }
-    if (!c.renda() && this.pode) linhas.push(`<button class="link-linha" data-act="setup">Informe sua renda para ver as metas ›</button>`);
+    const pr = this.pedidoReceita(false); if (pr) linhas.push(pr);   // (v3.0.0)
     const din = this.linhaDinheiro(false); if (din) linhas.unshift(din);   // (v2.2.0) primeiro da lista, longe do botão +
     const sem = this.qtdSemConta(); if (sem) linhas.push(`<button class="link-linha" data-act="versemconta">⚠ ${sem} lançamento${sem > 1 ? "s" : ""} sem conta — revisar ›</button>`);
     h += Card.html({classe: "saldo-simples", corpo: `<div class="sub">${titulo}</div><div class="big num ${valor < 0 ? "c-bad" : ""}">${U.money(valor)}</div>${barra}
@@ -114,8 +112,20 @@ class TelaInicio extends Tela {
     return Card.html({titulo: "Atualização 2.2.0: contas nos lançamentos", classe: "setup", corpo: `<p class="sub">Agora todo lançamento fica ligado a uma conta. Nos seus lançamentos antigos:</p><ul class="sub" style="margin:6px 0 10px;padding-left:18px">${lin}</ul>
       <div class="row" style="gap:8px;flex-wrap:wrap">${meu.semConta ? Botao.html({texto: "Revisar os sem conta", acao: "versemconta", tam: "sm"}) : ""}${Botao.html({texto: "Entendi", acao: "mig220ok", tam: "sm", tom: "primary"})}</div>`});
   }
+  /** (v3.0.0) Todo mês: enquanto não houver receita lançada no mês, pede a primeira entrada (metas e saldo usam só valores reais) */
+  pedidoReceita(card){
+    if (!this.pode) return "";
+    const k = this.app.consol, pessoal = this.app.repo.uid && k.minhas().length;
+    const p = pessoal ? k.perfil().periodo(0) : this.c.periodo(0, "mes");
+    const tem = pessoal ? k.resumo(p).entradas > 0 : this.c.renda(p) > 0; if (tem) return "";
+    const txt = `Ainda não há receita lançada em ${U.esc(p.mes || p.label)}. Lance a primeira entrada (salário, extra…): as metas e o saldo usam só o que foi lançado.`;
+    const btn = Botao.html({texto: "Lançar receita", acao: "primeirareceita", tom: card ? "primary" : "", tam: card ? "" : "sm"});
+    return card ? Card.html({titulo: "Primeira receita do mês", classe: "setup", corpo: `<div class="sub">${txt}</div><div class="row">${btn}</div>`})
+      : `<span class="sub">Nenhuma receita lançada no mês</span> ${btn}`;
+  }
   acoes(){
     return {
+      primeirareceita: () => this.app.novoLancamento("income", {incCat: "salario"}),
       saque: () => this.app.novoLancamento("transfer"),
       versemconta: () => { this.S.filtro = "semconta"; this.S.modoLista = "lista"; location.hash = "lancamentos"; },
       mig220ok: () => { U.lsSet("mam-mig220", "1"); this.app.render(); },

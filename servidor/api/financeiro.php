@@ -578,6 +578,24 @@ final class Financeiro {
     return $res;
   }
 
+  /* =========================================================== (v3.0.0) renda real */
+  /** Receitas lançadas (já efetivas) por pessoa e por dia, para quem divide carteira comigo e para mim.
+      Só totais: nenhum detalhe das carteiras privadas dos outros sai daqui. Base das metas 50/30/20 e da "com Razão %". */
+  public function entradasReais(string $uid, string $desde): array {
+    $q = $this->db->prepare("SELECT DISTINCT mb2.usuario_id FROM mmr_carteira_membro mb1 JOIN mmr_carteira c ON c.id = mb1.carteira_id AND c.apagado = 0
+      JOIN mmr_carteira_membro mb2 ON mb2.carteira_id = mb1.carteira_id WHERE mb1.usuario_id = ? AND mb2.usuario_id IS NOT NULL");
+    $q->execute([$uid]); $uids = array_values(array_unique(array_merge([$uid], $q->fetchAll(PDO::FETCH_COLUMN))));
+    $in = implode(',', array_fill(0, count($uids), '?'));
+    $q = $this->db->prepare("SELECT mb.usuario_id AS uid, m.data, SUM(m.valor) AS total
+      FROM mmr_movimentacao m JOIN mmr_entrada e ON e.movimentacao_id = m.id JOIN mmr_carteira c ON c.id = m.carteira_id AND c.apagado = 0
+      JOIN mmr_carteira_membro mb ON mb.carteira_id = m.carteira_id
+        AND (mb.id = e.recebido_por_membro OR (e.recebido_por_membro IS NULL AND (c.privada = 1 OR c.tipo = 'individual')))
+      WHERE m.apagado = 0 AND m.tipo = 'entrada' AND m.data IS NOT NULL AND m.data >= ? AND m.data <= CURDATE() AND mb.usuario_id IN ($in)
+      GROUP BY mb.usuario_id, m.data ORDER BY m.data");
+    $q->execute(array_merge([$desde], $uids));
+    return ['usuarios' => $uids, 'entradas' => array_map(fn($r) => ['u' => $r['uid'], 'd' => $r['data'], 'v' => (float)$r['total']], $q->fetchAll())];
+  }
+
   /* =========================================================== (v2.3.0) excluir a própria conta */
   /** Carteiras do usuário: "minhas" somem inteiras (privadas dele e individuais dele); "compartilhadas" ficam com os outros. */
   private function carteirasDoUsuario(string $uid): array {

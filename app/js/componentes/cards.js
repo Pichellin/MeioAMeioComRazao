@@ -37,11 +37,11 @@ class CardDividas {
 class CardRegra {
   constructor(c, fin, p){ this.c = c; this.fin = fin; this.p = p; }
   html(){
-    const {c, fin, p} = this, f = Carteira.fatorMeta(p), renda = c.renda(), gp = c.percentuais();
+    const {c, fin, p} = this, renda = Carteira.temMeta(p) ? c.renda(p) : 0, gp = c.percentuais();   // (v3.0.0) renda real do período
     const desp = Financas.efetivos(Financas.noPeriodo(p, fin.despesas())), ap = Financas.efetivos(Financas.noPeriodo(p, fin.aportes()));
     const val = {nec: Financas.soma(fin.noGrupo(desp, "nec")), des: Financas.soma(fin.noGrupo(desp, "des")), inv: Financas.soma(ap)};
-    const base = renda && f ? renda * f : 0, tot = val.nec + val.des + val.inv;
-    const direita = base ? Pill.html(`base: renda ${U.money(base)}`, "muted") : Pill.html(renda ? "só no mês e no ano" : "sem renda: distribuição", "muted");
+    const base = renda, tot = val.nec + val.des + val.inv;
+    const direita = base ? Pill.html(`base: receitas ${U.money(base)}`, "muted") : Pill.html(Carteira.temMeta(p) ? "sem receita lançada: distribuição" : "só no mês e no ano", "muted");
     const titulo = `Regra ${gp.nec}/${gp.des}/${gp.inv}`;
     if (!base && !tot) return Card.html({titulo, direita, corpo: Vazio.html("Nenhum gasto ou aporte neste período.")});
     const blocos = Config.GRUPOS.map(g => {
@@ -54,7 +54,7 @@ class CardRegra {
         else { tom = Financas.estadoMeta(v, lim); dir = tom ? Pill.html(tom === "bad" ? "estourou" : "perto", tom) : `<span class="sub num">restam ${U.money(lim - v)}</span>`; }
         topo = `<div class="row">${Ponto.html(g.color)}<span class="grow"><b>${g.name}</b> <span class="sub">${pct}%</span></span><span class="num" style="font-weight:600">${U.money(v)}</span><span class="sub num">/ ${U.money(lim)}</span></div>`;
         barra = Barra.html(lim ? v / lim * 100 : 0, tom, g.color);
-        rodape = `<div class="kv sub"><span>${Math.round(v / base * 100)}% da renda</span>${dir}</div>`;
+        rodape = `<div class="kv sub"><span>${Math.round(v / base * 100)}% das receitas</span>${dir}</div>`;
       } else {
         const share = tot ? v / tot * 100 : 0;
         topo = `<div class="row">${Ponto.html(g.color)}<span class="grow"><b>${g.name}</b></span><span class="num" style="font-weight:600">${U.money(v)}</span></div>`;
@@ -62,7 +62,7 @@ class CardRegra {
       }
       const lista = g.id === "inv" ? ap : fin.noGrupo(desp, g.id);
       const raizes = c.raizes().filter(r => Carteira.grupoDaRaiz(r) === g.id)
-        .map(r => ({r, v: Financas.soma(fin.naCategoria(lista, r.id)), lim: c.limiteCat(r.id) * f})).filter(x => x.v > 0 || x.lim > 0).sort((a, b) => b.v - a.v);
+        .map(r => ({r, v: Financas.soma(fin.naCategoria(lista, r.id)), lim: c.limiteCat(r.id, p)})).filter(x => x.v > 0 || x.lim > 0).sort((a, b) => b.v - a.v);
       const cats = raizes.length ? `<div class="grp-cats">${raizes.map(x => { const st = g.id === "inv" ? "" : Financas.estadoMeta(x.v, x.lim);
         return `<button class="kv grp-cat" data-act="catsheet" data-id="${U.esc(x.r.id)}"><span class="row">${Ponto.html(x.r.color || g.color)}${U.esc(x.r.name)}</span><span class="num">${U.money(x.v)}${x.lim ? ` <span class="sub">/ ${U.money(x.lim)}</span>` : ""}${st ? " " + Pill.html(st === "bad" ? "estourou" : "perto", st) : ""}</span></button>`; }).join("")}</div>` : "";
       return `<div class="grp">${topo}${barra}${rodape}${cats}</div>`;
@@ -73,7 +73,7 @@ class CardRegra {
 
 /** (v2.1.0) Regra 50/30/20 resumida: só as três barras */
 CardRegra.prototype.htmlSimples = function(){
-  const {c, fin, p} = this, f = Carteira.fatorMeta(p), renda = c.renda(), gp = c.percentuais(), base = renda && f ? renda * f : 0;
+  const {c, fin, p} = this, gp = c.percentuais(), base = Carteira.temMeta(p) ? c.renda(p) : 0;   // (v3.0.0) receitas reais do período
   const desp = Financas.efetivos(Financas.noPeriodo(p, fin.despesas())), ap = Financas.efetivos(Financas.noPeriodo(p, fin.aportes()));
   const val = {nec: Financas.soma(fin.noGrupo(desp, "nec")), des: Financas.soma(fin.noGrupo(desp, "des")), inv: Financas.soma(ap)}, tot = val.nec + val.des + val.inv;
   if (!base && !tot) return "";
@@ -96,7 +96,7 @@ class CardPessoas {
       return `<div class="row">${Avatar.html(m)}<span class="grow"><div class="item-title">${U.esc(m.name)}${m.id === c.meuId() ? " " + Pill.html("você", "muted") : ""}</div>
         <div class="sub num">pagou ${U.money(pagou)} · parte ${U.money(parte)}${recebeu ? ` · recebeu ${U.money(recebeu)}` : ""}</div></span><span class="sub num">${Math.round(rs[m.id])}%</span></div>`;
     }).join("");
-    return Card.html({titulo: `Por pessoa ${this.palavra}`, direita: Pill.html(`razão ${U.esc(c.rotuloRazao)}`, "muted"), corpo});
+    return Card.html({titulo: `Por pessoa ${this.palavra}`, direita: Pill.html(`razão ${U.esc(c.rotuloRazao)}`, "muted"), corpo: corpo + `<div class="hint">${c.textoRazao()}</div>`});
   }
 }
 
@@ -114,7 +114,7 @@ class CardProjetos {
   }
 }
 
-/** (V15) Meu saldo geral: renda do perfil e o que cada carteira consumiu dela no mês pessoal */
+/** (V15) Meu saldo geral: receitas lançadas (v3.0.0) e o que cada carteira consumiu delas no mês pessoal */
 class CardSaldoGeral {
   /** @param {App} app */
   constructor(app){ this.app = app; this.k = app.consol; }
@@ -128,22 +128,21 @@ class CardSaldoGeral {
     const minhas = this.k.minhas(), aqui = c.meuLigado();
     if (!minhas.length) return r.podeGravar ? Card.html({titulo: "Meu saldo geral", classe: "saldo-geral", corpo:
       `<div class="sub">Para juntar o seu salário com o que você gasta em cada carteira (individual, casal, grupo), diga quem é você nesta carteira:</div>${CardSaldoGeral.ligar(c)}`}) : "";
-    const s = this.k.resumo(p), tom = s.alerta, pctTxt = s.entradas ? `${Math.round(s.pct)}% da renda usada` : "";
+    const s = this.k.resumo(p), tom = s.alerta, pctTxt = s.entradas ? `${Math.round(s.pct)}% das entradas usado` : "";
     const linhas = s.linhas.map(l => {
       const v = l.despesas + l.aportes, nome = U.esc(l.w.nome), quem = l.w.multi ? " (sua parte)" : "";
       return `<div class="kv"><span>${l.w.id === c.id ? "<b>" + nome + "</b>" : nome}${quem}${!l.ok ? ` <span class="sub">carregando…</span>` : ""}${l.aportes ? ` <span class="sub">· aportes ${U.money(l.aportes)}</span>` : ""}</span><span class="num c-bad">− ${U.money(v)}</span></div>`;
     }).join("");
-    const entrada = s.renda > 0
-      ? `<div class="kv"><span>Renda do perfil${s.salarioLancado ? ` <span class="sub">(salário lançado ${U.money(s.salarioLancado)} já está aqui)</span>` : ""}</span><span class="num c-good">${U.money(s.renda)}</span></div>`
-      : `<div class="kv"><span>Renda <span class="sub">${s.salarioLancado ? "salário lançado nas carteiras" : "não informada"}</span></span><span class="num c-good">${U.money(s.salarioLancado)}</span></div>`;
+    // (v3.0.0) só valores lançados
+    const entrada = `<div class="kv"><span>Salário lançado${s.salarioLancado ? "" : ` <span class="sub">nenhum neste mês</span>`}</span><span class="num c-good">${U.money(s.salarioLancado)}</span></div>`;
     const extras = s.extras ? `<div class="kv"><span>Outras receitas suas</span><span class="num c-good">+ ${U.money(s.extras)}</span></div>` : "";
     const acerto = Math.abs(s.aReceber) >= .01 ? `<div class="kv sub"><span>${s.aReceber > 0 ? "A receber nos acertos" : "A pagar nos acertos"} <span class="sub">(pagou a mais / a menos que a sua parte)</span></span><span class="num">${U.money(Math.abs(s.aReceber))}</span></div>` : "";
-    const aviso = tom === "bad" ? `<div class="err">Seu saldo pessoal está negativo: as carteiras juntas gastaram mais do que a sua renda neste mês.</div>`
-      : tom === "warn" ? `<div class="warn-box">Atenção: você já usou ${Math.round(s.pct)}% da sua renda (alerta em ${s.pf.alertaPct}%).</div>` : "";
-    const semRenda = !s.renda && r.podeGravar ? `<div class="row">${Botao.html({texto: "Informar minha renda no perfil", acao: "meuperfil", tom: "primary", tam: "sm"})}</div>` : "";
+    const aviso = tom === "bad" ? `<div class="err">Seu saldo pessoal está negativo: as carteiras juntas gastaram mais do que entrou neste mês.</div>`
+      : tom === "warn" ? `<div class="warn-box">Atenção: você já usou ${Math.round(s.pct)}% das suas entradas do mês (alerta em ${s.pf.alertaPct}%).</div>` : "";
+    const semRenda = !s.entradas && r.podeGravar ? `<div class="row">${Botao.html({texto: "Lançar receita do mês", acao: "primeirareceita", tom: "primary", tam: "sm"})}</div>` : "";
     const naoLigado = !aqui && r.podeGravar ? `<div class="hint">Você ainda não está ligado(a) a nenhuma pessoa desta carteira, então ela não entra no seu saldo.</div>${CardSaldoGeral.ligar(c)}` : "";
     return Card.html({titulo: "Meu saldo geral", classe: "saldo-geral" + (tom ? " " + tom : ""), direita: Pill.html(`pessoal · ${U.esc(s.p.label)}`, "muted"), corpo:
-      `<div class="row" style="align-items:baseline;justify-content:space-between"><span class="sub">${!s.entradas ? "Seus gastos no mês (sem renda informada)" : s.sobra >= 0 ? "Sobra no mês" : "Falta no mês"}</span><span class="big num ${s.sobra < 0 && s.entradas ? "c-bad" : ""}">${U.money(s.entradas ? s.sobra : s.saidas)}</span></div>
+      `<div class="row" style="align-items:baseline;justify-content:space-between"><span class="sub">${!s.entradas ? "Seus gastos no mês (sem receita lançada)" : s.sobra >= 0 ? "Sobra no mês" : "Falta no mês"}</span><span class="big num ${s.sobra < 0 && s.entradas ? "c-bad" : ""}">${U.money(s.entradas ? s.sobra : s.saidas)}</span></div>
        ${s.entradas ? Barra.html(Math.min(100, s.pct), tom) : ""}${pctTxt ? `<div class="sub" style="text-align:right">${pctTxt}</div>` : ""}
        ${entrada}${extras}${linhas}${acerto}${aviso}${semRenda}${naoLigado}
        <div class="hint">Junta todas as suas carteiras: um gasto no casal também diminui o que sobra para você.</div>

@@ -1,4 +1,4 @@
-# Como instalar o servidor no XAMPP (v2.3.0 — excluir a própria conta, saque e dinheiro em mãos, interface simples, banco financeiro mmr_, contas bancárias, login por e-mail, saldo da pessoa e backup)
+# Como instalar o servidor no XAMPP (v3.0.0 — só valores reais, excluir a própria conta, saque e dinheiro em mãos, interface simples, banco financeiro mmr_, contas bancárias, login por e-mail, saldo da pessoa e backup)
 
 Com o servidor, o app guarda os dados no MySQL do notebook e todo mundo da casa usa os mesmos dados: pelo navegador do notebook, pelo navegador do celular ou pelo APK. Cada pessoa entra com o **seu e-mail** e a sua senha, e todo e-mail é validado com um **código de 6 números** enviado para ele.
 
@@ -139,6 +139,21 @@ O XAMPP vem com o usuário `root` **sem senha**. O `criar-usuario-mysql.bat` cri
 | Quer **apagar tudo e recomeçar** | Rode o **`zerar-banco.bat`** (pasta da versão). Ele pede para digitar `APAGAR`, faz um backup completo em `api\privado\backups\meioameio-antigas-zerar-….sql` e só então apaga e recria o banco vazio. Ao abrir o app, ele cria as tabelas e pede o administrador. Nos celulares, é preciso entrar de novo |
 
 A partir da **v2.0.0** as tabelas são as do banco financeiro `mmr_` (veja `BANCO-DE-DADOS.md`).
+
+## Atualizar para a v3.0.0 (só valores reais) — MAJOR
+
+| Passo | O que fazer |
+|---|---|
+| 1 | Rode o `copiar-para-xampp.bat` da pasta v3.0.0 e abra o app com **Ctrl+F5** em todos os computadores |
+| 2 | Gere o APK de novo (versionCode 24) e instale em **todos** os celulares. Um aparelho antigo dividiria "com Razão" pela renda digitada |
+| 3 | Nada muda no banco: o salário digitado antes fica guardado, mas não conta mais |
+| 4 | Cada pessoa lança o salário como **Receita** quando ele cair. O Início pede a primeira receita do mês |
+
+| Regra nova | Como funciona |
+|---|---|
+| Renda | Só receitas lançadas (todas, de qualquer carteira) |
+| Metas 50/30/20 | % das receitas lançadas no próprio mês (ou ano), somando as pessoas da carteira |
+| "com Razão %" | Receitas lançadas de cada pessoa no mês anterior fechado à data do gasto; sem receita de todos → meio a meio |
 
 ## Atualizar para a v2.3.0 (excluir a própria conta)
 

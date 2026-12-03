@@ -57,28 +57,15 @@ class JanelaProjeto extends JanelaBase {
 
 /** Renda mensal por pessoa e dia de início do mês financeiro */
 class JanelaRenda extends JanelaBase {
+  /** (v3.0.0) Só o mês financeiro: a renda não é mais digitada, vem das receitas lançadas */
   html(){
-    const c = this.c, ms = c.ativos();
-    return Janela.cabecalho("Renda e mês financeiro")
-      + `<div class="sub">As metas são percentuais da renda, então sem esse número elas não têm base. Se o salário cai no dia 5, ajuste o dia de início do mês para 5.</div>`
-      + ms.map((m, i) => {
-        // (V15) a minha renda vai para o meu perfil (vale para todas as carteiras); quem já tem renda no perfil não precisa digitar
-        const eu = m.id === c.meuLigado() && this.app.repo.uid, pf = m.uid && Carteira.perfis.get(m.uid);
-        if (pf && pf.renda() > 0) return Linha.html(`Renda ${ms.length > 1 ? "de " + U.esc(m.name) : ""}`, `<b>${U.money(pf.renda())}</b> <span class="sub">do perfil</span>`);
-        return Campo.texto({rotulo: eu ? "Sua renda mensal (R$) — fica no seu perfil e vale para todas as carteiras" : `Renda mensal ${ms.length > 1 ? "de " + U.esc(m.name) : ""} (R$)`, id: `su-${m.id}`, valor: U.fmtInput(m.income || ""), placeholder: "Ex.: 5.000,00", modo: "decimal", classe: "num", attrs: `data-suinc="${U.esc(m.id)}"${eu ? ' data-supf="1"' : ""}${i === 0 ? " autofocus" : ""}`});
-      }).join("")
-      + Campo.select({rotulo: "O mês financeiro começa no dia", id: "su-start", opcoes: Campo.DIAS_DO_MES, valor: c.diaInicio})
-      + `<div class="err" id="su-err"></div>` + Botao.html({texto: "Salvar", acao: "setupsave", tom: "primary"});
+    return Janela.cabecalho("Mês financeiro")
+      + `<div class="sub">As metas usam as receitas lançadas no mês. Se o salário cai no dia 5, ajuste o dia de início do mês para 5.</div>`
+      + Campo.select({rotulo: "O mês financeiro começa no dia", id: "su-start", opcoes: Campo.DIAS_DO_MES, valor: this.c.diaInicio})
+      + Botao.html({texto: "Salvar", acao: "setupsave", tom: "primary"});
   }
   acoes(){
-    return {setupsave: async () => {
-      const renda = {}; let ruim = false, minha = null;
-      U.$$("[data-suinc]").forEach(i => { const n = i.value.trim() ? U.parseMoney(i.value) : 0; if (isNaN(n) || n < 0) ruim = true; if (i.dataset.supf) minha = n || 0; else renda[i.dataset.suinc] = n || 0; });
-      if (ruim){ U.$("#su-err").textContent = "Confira os valores: use só números, como 5.000,00."; return; }
-      if (minha !== null && !(await this.app.salvarPerfil({salario: minha}))) return;
-      const members = this.c.membros().map(m => (m.id in renda ? {...m, income: renda[m.id]} : {...m}));
-      if (await this.app.repo.upd(this.c.caminho, {members, monthStart: +U.$("#su-start").value})){ this.app.janela.fechar(); this.app.aviso.mostrar("Renda e início do mês salvos."); }
-    }};
+    return {setupsave: async () => { if (await this.app.repo.upd(this.c.caminho, {monthStart: +U.$("#su-start").value})){ this.app.janela.fechar(); this.app.aviso.mostrar("Início do mês salvo."); } }};
   }
 }
 
@@ -176,7 +163,7 @@ class JanelaExcluirConta extends JanelaBase {
       const itens = [`O seu login <b>${U.esc(r.email)}</b> (não dá mais para entrar com ele)`,
         ...r.individuais.map(w => `A carteira <b>${U.esc(w.nome)}</b> com <b>${w.lancamentos}</b> lançamento${w.lancamentos === 1 ? "" : "s"}`),
         `Suas <b>${r.contas}</b> conta${r.contas === 1 ? "" : "s"} pessoa${r.contas === 1 ? "l" : "is"} (bancos e Dinheiro em mãos) e os saques`,
-        r.perfil ? "Seu perfil e a sua renda" : null,
+        r.perfil ? "Seu perfil (preferências)" : null,
         this.ultimo ? "<b>Você é o último usuário:</b> as carteiras compartilhadas também são apagadas e o banco fica vazio" : null].filter(Boolean);
       const comp = this.ultimo ? "" : r.compartilhadas.map(w => `<li><b>${U.esc(w.nome)}</b>: ${w.meusLancamentos} lançamento${w.meusLancamentos === 1 ? "" : "s"} seu${w.meusLancamentos === 1 ? "" : "s"} · continua com ${U.esc(w.outros.join(", ") || "as outras pessoas")}</li>`).join("");
       return h + `<div class="ex-aviso"><b>⚠ Atenção: isto não tem volta.</b> Ao excluir a conta, apagamos do servidor:<ul>${itens.map(i => `<li>${i}</li>`).join("")}</ul>

@@ -63,6 +63,13 @@ class Sincronizador {
     // (v2.0.0) contas bancárias
     this.cancelarCarteiras.push(this.repo.ouvir("contas", docs => { this.S.contas = docs; this.app.render(); }, () => {}));
   }
+  /** (v3.0.0) Se as receitas de uma carteira mudaram (alguém lançou/apagou), recarrega a renda real do servidor */
+  notarReceitas(wid, docs){
+    this.assinaturas = this.assinaturas || new Map();
+    const a = docs.filter(e => Financas.tipo(e) === "income").map(e => `${e.id}:${e.amount}:${e.date}:${e.receivedBy}`).sort().join("|");
+    const antes = this.assinaturas.get(wid); this.assinaturas.set(wid, a);
+    if (antes !== undefined && antes !== a) clearTimeout(this.tEntradas), this.tEntradas = setTimeout(() => this.app.carregarEntradas?.(), 400);
+  }
   atualizarPessoas(){ this.repo.servidor?.pessoas().then(l => { this.S.pessoas = l; this.app.render(); }).catch(() => {}); }
   /** (V15) Ouve os lançamentos das minhas outras carteiras, para o saldo pessoal juntar tudo */
   ouvirOutras(){
@@ -72,7 +79,7 @@ class Sincronizador {
     this.chaveOutras = chave; this.cancelarOutras.forEach(u => u()); this.cancelarOutras = [];
     const manter = new Set(ids.map(w => w.id));
     for (const k of [...this.S.lancPorCarteira.keys()]) if (!manter.has(k)) this.S.lancPorCarteira.delete(k);
-    for (const w of ids) this.cancelarOutras.push(this.repo.ouvir(`${w.caminho}/expenses`, docs => { this.S.lancPorCarteira.set(w.id, docs); this.app.render(); }, () => {}));
+    for (const w of ids) this.cancelarOutras.push(this.repo.ouvir(`${w.caminho}/expenses`, docs => { this.notarReceitas(w.id, docs); this.S.lancPorCarteira.set(w.id, docs); this.app.render(); }, () => {}));
   }
   /** (V16) Liga sozinho a pessoa da carteira que tem o mesmo nome do meu login (ex.: "pessoa001"), se ninguém ainda for "eu" nela */
   ligarPeloNome(){
@@ -104,7 +111,7 @@ class Sincronizador {
     const w = this.S.carteira;
     if (!w){ this.widOuvida = null; return; }
     this.widOuvida = w.id; U.lsSet("mam-wallet", w.id);
-    this.cancelarLanc.push(this.repo.ouvir(`${w.caminho}/expenses`, docs => { this.S.lancamentos = docs; this.S.okLancamentos = true; this.gerarRecorrentes(); this.app.render(); },
+    this.cancelarLanc.push(this.repo.ouvir(`${w.caminho}/expenses`, docs => { this.notarReceitas(w.id, docs); this.S.lancamentos = docs; this.S.okLancamentos = true; this.gerarRecorrentes(); this.app.render(); },
       () => { this.S.okLancamentos = true; this.app.banner("Não foi possível ler os lançamentos desta carteira."); this.app.render(); }));
     this.cancelarLanc.push(this.repo.ouvir(`${w.caminho}/recurring`, docs => { this.S.recorrentes = docs; this.gerarRecorrentes(); this.app.render(); }));
   }

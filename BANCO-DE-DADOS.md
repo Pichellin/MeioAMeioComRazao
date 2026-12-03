@@ -1,4 +1,4 @@
-# Banco de dados — Meio a Meio com Razão (v2.3.0)
+# Banco de dados — Meio a Meio com Razão (v3.0.0)
 
 Banco `meioameio` (MySQL/MariaDB do XAMPP). Todas as tabelas têm o prefixo **`mmr_`**. O código que cria as tabelas, migra os dados antigos e faz a tradução para o app está em `servidor/api/financeiro.php`.
 
@@ -74,6 +74,24 @@ Campos de controle presentes nas tabelas sincronizadas: `seq`, `versao`, `apagad
 | `dono_usuario_id` das compartilhadas | Passa para a próxima pessoa com login (ou NULL) |
 | `autor_usuario_id` | NULL nos registros que ficam |
 | Último usuário | Todas as tabelas financeiras são esvaziadas |
+
+## Só valores reais (v3.0.0)
+
+| Regra | No banco |
+|---|---|
+| Renda de uma pessoa | Soma de `mmr_movimentacao` tipo `entrada` (com `mmr_entrada.recebido_por_membro` = pessoa dela, ou sem pessoa numa carteira individual/privada), data até hoje |
+| `mmr_perfil_renda.salario` e `outras` | Continuam guardados, **sem uso** |
+| Divisão "com Razão %" | Gravada em `mmr_saida_divisao` no momento do gasto, pela renda do mês anterior fechado |
+| Ação `entradasReais` | Devolve só totais por pessoa e dia (de quem divide carteira com quem pediu) |
+
+```sql
+-- renda real de cada pessoa por mês
+SELECT u.nome, DATE_FORMAT(m.data, '%Y-%m') AS mes, SUM(m.valor) AS receitas
+FROM mmr_movimentacao m JOIN mmr_entrada e ON e.movimentacao_id = m.id JOIN mmr_carteira c ON c.id = m.carteira_id
+JOIN mmr_carteira_membro mb ON mb.carteira_id = m.carteira_id AND (mb.id = e.recebido_por_membro OR (e.recebido_por_membro IS NULL AND (c.privada = 1 OR c.tipo = 'individual')))
+JOIN mmr_usuario u ON u.id COLLATE utf8mb4_unicode_ci = mb.usuario_id COLLATE utf8mb4_unicode_ci
+WHERE m.apagado = 0 AND m.tipo = 'entrada' AND m.data <= CURDATE() GROUP BY u.nome, mes ORDER BY mes;
+```
 
 ## Visões de saldo
 

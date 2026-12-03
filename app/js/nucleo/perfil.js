@@ -1,8 +1,9 @@
-/* Meio a Meio com Razão — js/nucleo/perfil.js  (V15)
-   Perfil: a renda é da PESSOA, não da carteira. Fica em "perfis/<id do usuário>" e é informada uma vez só
-   (salário CLT, outras rendas fixas, dia do pagamento e o limite do alerta). Todas as carteiras da pessoa usam esse valor.
+/* Meio a Meio com Razão — js/nucleo/perfil.js  (V15; v3.0.0: só valores reais)
+   Perfil: preferências da PESSOA em "perfis/<id do usuário>": dia em que o mês pessoal começa, limite do alerta e conta padrão.
+   (v3.0.0) Não existe mais renda digitada: renda é só o que foi lançado como Receita. Valores antigos de salário/outras
+   continuam guardados no banco, mas não entram em conta nenhuma.
    Consolidado: junta todas as carteiras em que a pessoa está (individual, casal, grupo) e calcula o saldo pessoal:
-     entradas (renda do perfil + receitas que ela recebeu)  −  a parte dela nas despesas  −  os aportes dela  =  quanto sobra.
+     entradas (receitas lançadas para ela)  −  a parte dela nas despesas  −  os aportes dela  =  quanto sobra.
    O que um pagou pelo outro no casal aparece separado, como "a receber / a pagar", até o acerto. */
 "use strict";
 
@@ -10,9 +11,8 @@ class Perfil {
   /** @param {object} doc documento de perfis/<uid> @param {string} uid */
   constructor(doc, uid){ this.d = doc || {}; this.uid = uid; }
   static caminho(uid){ return `perfis/${uid}`; }
-  get salario(){ return +this.d.salario || 0; }
-  get outras(){ return +this.d.outras || 0; }
-  renda(){ return this.salario + this.outras; }
+  /** (v3.0.0) A renda digitada no perfil foi aposentada: só o que é lançado conta */
+  renda(){ return 0; }
   get diaPagto(){ return Math.min(28, Math.max(1, +this.d.diaPagto || 1)); }
   get alertaPct(){ return Math.min(100, Math.max(50, +this.d.alertaPct || 90)); }
   get existe(){ return Object.keys(this.d).length > 0; }
@@ -58,7 +58,7 @@ class Consolidado {
 
   /** Resumo do mês pessoal p: por carteira e total */
   resumo(p){
-    const pf = this.perfil(), renda = pf.renda(), linhas = [];
+    const pf = this.perfil(), linhas = [];
     for (const {w, mid} of this.minhas()){
       const todos = this.lancDe(w), ef = Financas.efetivos(Financas.noPeriodo(p, todos));
       let despesas = 0, aportes = 0, salario = 0, receitas = 0, pago = 0;
@@ -73,11 +73,11 @@ class Consolidado {
     }
     const soma = k => linhas.reduce((s, l) => s + l[k], 0);
     const salarioLancado = soma("salario"), extras = soma("receitas");
-    // o salário lançado como Receita já está na renda do perfil: só conta quando o perfil não tem renda
-    const entradas = (renda > 0 ? renda : salarioLancado) + extras;
+    // (v3.0.0) só valores reais: entradas = receitas lançadas (salário e as outras)
+    const entradas = salarioLancado + extras, renda = entradas;
     const despesas = soma("despesas"), aportes = soma("aportes"), saidas = despesas + aportes, sobra = entradas - saidas;
     const pct = entradas > 0 ? saidas / entradas * 100 : (saidas > 0 ? 100 : 0);
-    const alerta = !entradas ? "" : sobra < 0 ? "bad" : pct >= pf.alertaPct ? "warn" : "";   // sem renda informada não há como dizer que faltou
+    const alerta = !entradas ? "" : sobra < 0 ? "bad" : pct >= pf.alertaPct ? "warn" : "";   // sem receita lançada não há como dizer que faltou
     return {p, pf, renda, salarioLancado, extras, entradas, despesas, aportes, saidas, sobra, pct, alerta, linhas, aReceber: soma("aReceber"), carregando: linhas.some(l => !l.ok)};
   }
   /** Período pessoal que acompanha a navegação da tela (mês; nas outras visões, o mês atual) */
@@ -152,10 +152,10 @@ class Consolidado {
     const parte = Consolidado.parte(doc, w, mid); if (!parte) return null;
     const r = this.resumo(p), onde = this.minhas().length > 1 ? ` na carteira ${w.nome}` : "";
     const oque = Financas.tipo(doc) === "aporte" ? "Este aporte" : `Este gasto${onde}`;
-    if (!r.entradas) return {txt: `${oque} tira ${U.money(parte)} do seu saldo pessoal (${U.money(r.saidas)} no mês). Informe sua renda em Ajustes › Meu perfil para ver quanto sobra.`, tom: ""};
+    if (!r.entradas) return {txt: `${oque} tira ${U.money(parte)} do seu saldo pessoal (${U.money(r.saidas)} no mês). Lance a receita do mês (salário) para ver quanto sobra.`, tom: ""};
     let txt = `${oque} tira ${U.money(parte)} do seu saldo pessoal; ${r.sobra >= 0 ? `sobram ${U.money(r.sobra)}` : `faltam ${U.money(-r.sobra)}`} em ${p.mes || p.label}.`;
     if (r.alerta === "bad") txt += " Seu saldo pessoal ficou negativo.";
-    else if (r.alerta === "warn") txt += ` Você já usou ${Math.round(r.pct)}% da sua renda.`;
+    else if (r.alerta === "warn") txt += ` Você já usou ${Math.round(r.pct)}% das suas entradas do mês.`;
     return {txt, tom: r.alerta};
   }
 }

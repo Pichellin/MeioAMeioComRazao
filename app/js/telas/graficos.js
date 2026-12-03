@@ -23,7 +23,7 @@ class TelaGraficos extends Tela {
       + Card.html({titulo: "Por categoria", direita: `<span class="sub num">${U.money(Financas.soma(desp))}</span>`, corpo: desp.length ? this.caixa("chCat", "Gastos por categoria") : Vazio.html("Sem gastos neste período.")})
       + (desp.some(e => e.pay) ? Card.html({titulo: "Por forma de pagamento", corpo: this.caixa("chPay", "Gastos por forma de pagamento")}) : "")
       + (c.multi && desp.length ? Card.html({titulo: "Comparação entre pessoas", direita: Pill.html("pagou × parte", "muted"), corpo: this.caixa("chMem", "Comparação entre pessoas")}) : "")
-      + Card.html({titulo: `Tendência (${n} ${nome})`, direita: c.limiteTotal() && Carteira.fatorMeta(p) ? Pill.html("tracejado = meta", "muted") : "", corpo: this.caixa("chTrend", "Tendência")});
+      + Card.html({titulo: `Tendência (${n} ${nome})`, direita: Carteira.temMeta(p) ? Pill.html("tracejado = meta (renda real)", "muted") : "", corpo: this.caixa("chTrend", "Tendência")});
   }
   depois(p){
     this.limpar();
@@ -54,8 +54,9 @@ class TelaGraficos extends Tela {
       const sets = c.multi ? c.ativos().map(m => ({label: m.name, data: ps.map(x => U.r2(Financas.consumo(Financas.noPeriodo(x, sp), m.id))), backgroundColor: m.color, borderRadius: 4, stack: "s"}))
         : [{label: "Gasto", data: ps.map(x => U.r2(Financas.soma(Financas.noPeriodo(x, sp)))), backgroundColor: cor("--accent"), borderRadius: 6, stack: "s"}];
       if (rc.length) sets.push({type: "line", label: "Receitas", data: ps.map(x => U.r2(Financas.soma(Financas.noPeriodo(x, rc)))), borderColor: cor("--good"), backgroundColor: cor("--good"), pointRadius: 3, borderWidth: 2, stack: "r"});
-      const f = Carteira.fatorMeta(p);
-      if (c.limiteTotal() && f) sets.push({type: "line", label: "Meta de gastos", data: ps.map(() => c.limiteTotal() * f), borderColor: cor("--warn"), borderDash: [5, 4], pointRadius: 0, borderWidth: 2, stack: "b"});
+      // (v3.0.0) meta de cada período = % das receitas lançadas naquele período
+      const metas = ps.map(x => U.r2(c.limiteTotal(x)));
+      if (metas.some(v => v > 0)) sets.push({type: "line", label: "Meta de gastos", data: metas, borderColor: cor("--warn"), borderDash: [5, 4], pointRadius: 0, borderWidth: 2, stack: "b"});
       this.graficos.push(new Chart(tr, {type: "bar", data: {labels: ps.map(x => x.short), datasets: sets},
         options: {maintainAspectRatio: false, plugins: {legend: {display: sets.length > 1, labels: {color: ink, boxWidth: 10}}, tooltip: tt}, scales: {x: {stacked: true, grid: {display: false}, ticks: {color: ink}}, y: {stacked: true, grid: grade, ticks: eixoY, beginAtZero: true}}}}));
     }

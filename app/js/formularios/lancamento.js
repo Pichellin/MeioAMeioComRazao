@@ -73,7 +73,7 @@ class FormLancamento {
     const c = this.c, a = c.ativos();
     if (!c.multi) return {[a[0].id]: 100};
     if (this.splitMode === "equal") return c.partesIguais();
-    if (this.splitMode === "ratio") return c.partesRazao();
+    if (this.splitMode === "ratio") return c.partesRazao(this.date);   // (v3.0.0) receitas reais do mês anterior à data do gasto
     const o = {}; a.forEach(m => o[m.id] = parseFloat(String(this.custom[m.id] ?? 0).replace(",", ".")) || 0); return o;
   }
 
@@ -179,7 +179,7 @@ class FormLancamento {
     if (c.multi){
       h += this.pessoas("Pago por", "fpaid", this.paidBy)
         + Campo.rotulo("Divisão", Seg.html({acao: "fsplit", opcoes: [["equal", Config.DIVISOES.equal], ["ratio", Config.DIVISOES.ratio], ["custom", Config.DIVISOES.custom]], valor: this.splitMode}))
-        + (this.splitMode === "ratio" ? `<div class="hint">${c.razaoPelaRenda ? `Proporcional à renda: ${c.ativos().map(m => `${U.esc(m.name)} ${Math.round(c.partesRazao()[m.id])}%`).join(" · ")}` : `Informe a renda de cada pessoa em Ajustes para dividir pela renda. Por enquanto usa os pesos (${U.esc(c.rotuloRazao)}).`}</div>` : "")
+        + (this.splitMode === "ratio" ? `<div class="hint">${c.textoRazao(this.date)}</div>` : "")
         + this.htmlDivisao(amt);
     }
     return h;
@@ -307,6 +307,7 @@ class FormLancamento {
     } else { const id = this.id || U.uid(); ok = await repo.set(`${c.caminho}/expenses/${id}`, doc); if (ok) app.sync.aplicarLocal(id, doc); }
     if (!ok) return this.falha("Não foi possível salvar agora. Confira a conexão e toque em Salvar de novo; nada do que você digitou foi perdido.");
     app.janela.fechar(); app.render();
+    if (doc.kind === "income") app.carregarEntradas?.();   // (v3.0.0) a renda real mudou
     const freq = (Config.FREQ[this.freq] || "repete").toLowerCase();
     // (v2.2.0) dinheiro em espécie negativo: avisa e deixa salvar (provavelmente faltou lançar um saque)
     const neg = this.avisoDinheiroNegativo(doc);
@@ -335,9 +336,9 @@ class FormLancamento {
     const av = {mostrar: (m, tom = "") => app.aviso.mostrar(pessoal ? `${m} ${pessoal.txt}` : m, tom === "bad" || pessoal?.tom === "bad" ? "bad" : tom || pessoal?.tom || "")};
     if (doc.date < p.start || doc.date > p.end || doc.date > U.today()) return av.mostrar(padrao);
     const feitos = Financas.efetivos(Financas.noPeriodo(p, fin.despesas()));
-    const g = c.grupoDe(doc.cat), gl = c.limiteGrupo(g), gs = Financas.soma(fin.noGrupo(feitos, g)), gn = Config.grupo(g).name;
-    const raiz = c.cat(doc.cat).rootId, lim = c.limiteCat(raiz), sp = Financas.soma(fin.naCategoria(feitos, raiz)), rn = c.cat(raiz).name;
-    const tl = c.limiteTotal(), tot = Financas.soma(feitos);
+    const g = c.grupoDe(doc.cat), gl = c.limiteGrupo(g, p), gs = Financas.soma(fin.noGrupo(feitos, g)), gn = Config.grupo(g).name;
+    const raiz = c.cat(doc.cat).rootId, lim = c.limiteCat(raiz, p), sp = Financas.soma(fin.naCategoria(feitos, raiz)), rn = c.cat(raiz).name;
+    const tl = c.limiteTotal(p), tot = Financas.soma(feitos);
     if (gl && gs >= gl) return av.mostrar(`Atenção: ${gn} passou da meta (${U.money(gs)} de ${U.money(gl)}).`, "bad");
     if (lim && sp >= lim) return av.mostrar(`Atenção: ${rn} estourou o limite (${U.money(sp)} de ${U.money(lim)}).`, "bad");
     if (tl && tot >= tl) return av.mostrar(`Atenção: o orçamento do mês estourou (${U.money(tot)} de ${U.money(tl)}).`, "bad");
@@ -367,10 +368,10 @@ class FormLancamento {
       fprojnew: () => { this.newProj = ""; re(); setTimeout(() => U.$("#f-newproj")?.focus(), 20); },
       fprojadd: async () => { const n = (this.newProj || "").trim(); if (n){ this.project = await app.novoProjeto(n); this.newProj = null; } re(); },
       finstmode: el => { this.instMode = el.dataset.v; re(); },
-      fsplit: el => { this.splitMode = el.dataset.v; if (this.splitMode === "custom" && !Object.keys(this.custom).length){ const r = this.c.partesRazao(); this.c.ativos().forEach(m => this.custom[m.id] = String(U.r2(r[m.id])).replace(".", ",")); } re(); },
+      fsplit: el => { this.splitMode = el.dataset.v; if (this.splitMode === "custom" && !Object.keys(this.custom).length){ const r = this.c.partesRazao(this.date); this.c.ativos().forEach(m => this.custom[m.id] = String(U.r2(r[m.id])).replace(".", ",")); } re(); },
       phrase: () => this.preencher(),
       fsave: async el => { el.disabled = true; await this.salvar(); if (el.isConnected) el.disabled = false; },
-      fdelete: el => app.confirmar(el, "fdel", async () => { if (await app.repo.del(`${this.c.caminho}/expenses/${this.id}`)){ app.janela.fechar(); app.aviso.mostrar("Lançamento excluído."); } }),
+      fdelete: el => app.confirmar(el, "fdel", async () => { if (await app.repo.del(`${this.c.caminho}/expenses/${this.id}`)){ app.janela.fechar(); app.aviso.mostrar("Lançamento excluído."); if (this.kind === "income") app.carregarEntradas?.(); } }),
       fdelall: el => app.confirmar(el, "fdelall", async () => {
         const g = this.installment?.group; if (!g) return; const lista = app.S.lancamentos.filter(x => x.installment?.group === g);
         for (const x of lista) await app.repo.del(`${this.c.caminho}/expenses/${x.id}`);

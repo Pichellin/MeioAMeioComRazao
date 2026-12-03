@@ -9,7 +9,7 @@ class TelaAjustes extends Tela {
   html(){
     const c = this.c;
     const secoes = [["perfil", "Meu perfil", () => this.secPerfil(c)], ["contas", "Minhas contas", () => this.secContas(c)],
-      ["pessoas", c.tipo === "individual" ? "Titular" : "Pessoas e divisão", () => this.secPessoas(c)], ["renda", "Renda e mês financeiro", () => this.secRenda(c)],
+      ["pessoas", c.tipo === "individual" ? "Titular" : "Pessoas e divisão", () => this.secPessoas(c)], ["renda", "Receitas e mês financeiro", () => this.secRenda(c)],
       ["regra", "Regra 50/30/20", () => this.secRegra(c)], ["categorias", "Categorias", () => this.secCategorias(c)],
       ["recorrentes", "Recorrentes", () => this.secRecorrentes(c)], ["projetos", "Projetos", () => this.secProjetos(c)],
       ["carteira", "Carteira", () => this.secCarteira(c) + this.secCarteiras()], ["servidor", "Servidor e usuários", () => this.secServidor()],
@@ -82,12 +82,12 @@ class TelaAjustes extends Tela {
     const r = this.app.repo; if (!r.uid) return "";
     const k = this.app.consol, pf = k.perfil(), minhas = k.minhas(), aqui = c.meuLigado(), m = aqui && c.membro(aqui);
     const pcts = [50, 60, 70, 75, 80, 85, 90, 95, 100].map(n => [n, `${n}% da renda`]);
-    let corpo = `<div class="sub">Informe a sua renda <b>uma vez só</b>. Ela vale para todas as suas carteiras (individual, casal, grupo): entra na divisão "com Razão %", na regra 50/30/20 e no <b>saldo geral</b>, que mostra quanto sobra depois do que você gasta em cada carteira.</div>
-      <div class="grid2">${Campo.texto({rotulo: "Salário / renda principal (R$)", valor: U.fmtInput(pf.salario || ""), placeholder: "Ex.: 3.000,00 (CLT líquido)", modo: "decimal", classe: "num", attrs: 'data-pf="salario"'})}
-      ${Campo.texto({rotulo: "Outras rendas fixas (R$)", valor: U.fmtInput(pf.outras || ""), placeholder: "Ex.: 500,00", modo: "decimal", classe: "num", attrs: 'data-pf="outras"'})}</div>
-      <div class="grid2">${Campo.select({rotulo: "O salário cai no dia", id: "pf-dia", opcoes: Campo.DIAS_DO_MES, valor: pf.diaPagto})}${Campo.select({rotulo: "Avisar quando os gastos passarem de", id: "pf-alerta", opcoes: pcts, valor: pf.alertaPct})}</div>`;
-    if (pf.renda()) corpo += Linha.html("Renda total no perfil", `<b>${U.money(pf.renda())}</b>`, "sub");
-    if (m && !pf.renda() && +m.income > 0) corpo += `<div class="warn-box">Nesta carteira já existe uma renda digitada para ${U.esc(m.name)}: ${U.money(m.income)}.</div>${Botao.html({texto: `Usar ${U.money(m.income)} como a renda do meu perfil`, acao: "pfmigrar", tam: "sm", classe: "self-start"})}`;
+    // (v3.0.0) sem renda digitada: só preferências. A renda é o que foi lançado como Receita.
+    const pp = pf.periodo(0), rr = k.resumo(pp);
+    let corpo = `<div class="sub">O app trabalha só com <b>valores reais</b>: a sua renda é o que você lança como <b>Receita</b> (salário, extras…), em qualquer carteira. Ela é a base das metas 50/30/20, do alerta e da divisão "com Razão %".</div>
+      ${Linha.html(`Receitas lançadas em ${U.esc(pp.mes || pp.label)}`, `<b class="num">${U.money(rr.entradas)}</b>`)}
+      ${!rr.entradas && this.pode ? `<div class="row">${Botao.html({texto: "Lançar receita", acao: "primeirareceita", tam: "sm"})}</div>` : ""}
+      <div class="grid2">${Campo.select({rotulo: "Meu mês pessoal começa no dia", id: "pf-dia", opcoes: Campo.DIAS_DO_MES, valor: pf.diaPagto})}${Campo.select({rotulo: "Avisar quando os gastos passarem de", id: "pf-alerta", opcoes: pcts.map(([n]) => [n, `${n}% das entradas`]), valor: pf.alertaPct})}</div>`;
     corpo += minhas.length ? `<div class="sub">Você está em: ${minhas.map(x => `<b>${U.esc(x.w.nome)}</b> (como ${U.esc(x.w.nomeDe(x.mid))})`).join(", ")}.</div>`
       : `<div class="sub">Você ainda não está ligado(a) a nenhuma pessoa das carteiras. Faça isso em <b>Pessoas</b>, logo abaixo.</div>`;
     if (!r.emServidor) corpo += `<div class="hint">Sem servidor, o perfil fica só neste aparelho. Com o servidor do XAMPP ele sincroniza entre o computador e o celular.</div>`;
@@ -96,7 +96,7 @@ class TelaAjustes extends Tela {
   /** (v2.3.0) Zona de perigo: excluir a própria conta (só com servidor, onde existe conta de login) */
   zonaPerigo(){
     const r = this.app.repo; if (!r.emServidor || !r.uid) return "";
-    return Card.html({titulo: "Zona de perigo", classe: "zona-perigo", corpo: `<div class="sub">Excluir a sua conta apaga o seu login, as suas carteiras individuais, as suas contas bancárias e a sua renda. <b>Não tem volta.</b> Antes, você pode baixar uma cópia em Excel.</div>
+    return Card.html({titulo: "Zona de perigo", classe: "zona-perigo", corpo: `<div class="sub">Excluir a sua conta apaga o seu login, as suas carteiras individuais, as suas contas bancárias e o seu perfil. <b>Não tem volta.</b> Antes, você pode baixar uma cópia em Excel.</div>
       <button class="btn ex-gigante" data-act="excluirconta">Excluir minha conta</button>`});
   }
   /** (v2.0.0) Minhas contas bancárias: pessoais (só eu vejo) e conjuntas da carteira (todos da carteira veem) */
@@ -140,13 +140,14 @@ class TelaAjustes extends Tela {
   }
   secPessoas(c){
     const ms = c.ativos(), rs = c.partesRazao(), multi = ms.length > 1, ro = this.ro;
-    let corpo = multi ? `<div class="sub">${c.razaoPelaRenda ? `A divisão <b>com Razão %</b> é proporcional à renda de cada pessoa (informada em Renda e mês financeiro): ${U.esc(c.rotuloRazao)}.` : `A divisão <b>com Razão %</b> usa a renda de cada pessoa. Enquanto alguém não informar a renda, valem os pesos abaixo (ex.: 60 e 40).`}</div>` : "";
+    // (v3.0.0) "com Razão %" pelas receitas lançadas no mês anterior fechado; sem receita de todos, meio a meio
+    let corpo = multi ? `<div class="sub">A divisão <b>com Razão %</b> é proporcional às <b>receitas lançadas</b> de cada pessoa no mês anterior fechado. ${c.textoRazao()}</div>` : "";
     corpo += ms.map(m => `<div class="member-row">
       <input type="color" value="${U.esc(m.color)}" data-mcolor="${U.esc(m.id)}" ${ro} aria-label="Cor de ${U.esc(m.name)}">
       ${Campo.texto({valor: m.name, max: 24, attrs: `data-mname="${U.esc(m.id)}" aria-label="Nome"`, desativado: !this.pode})}
-      ${multi ? `<input class="inp num" type="number" min="0" step="any" value="${U.esc(m.weight ?? 1)}" data-mweight="${U.esc(m.id)}" ${ro} aria-label="Peso de ${U.esc(m.name)}" title="${Math.round(rs[m.id])}%">` : "<span></span>"}
+      ${multi ? `<span class="sub num" title="parte na Razão %">${Math.round(rs[m.id])}%</span>` : "<span></span>"}
       ${multi && this.pode ? Botao.html({texto: "✕", acao: "rmmember", tom: "danger", tam: "sm", dados: {id: m.id}, aria: `Remover ${m.name}`}) : "<span></span>"}</div>${this.ligacao(c, m)}`).join("");
-    if (this.app.repo.emServidor) corpo += `<div class="hint">Ligue cada pessoa ao login dela: assim a renda vem do perfil de cada um e os gastos desta carteira entram no saldo geral de cada pessoa, no computador e no celular.</div>`;
+    if (this.app.repo.emServidor) corpo += `<div class="hint">Ligue cada pessoa ao login dela: assim as receitas que ela lança (em qualquer carteira) contam como renda dela e os gastos desta carteira entram no saldo geral de cada pessoa, no computador e no celular.</div>`;
     if (c.tipo !== "individual" && this.pode && ms.length < 12) corpo += `<div class="row">${Campo.texto({id: "newMember", placeholder: `Ex.: ${U.pnum(ms.length + 1)}`, max: 24})}${Botao.html({texto: "Adicionar", acao: "addmember"})}</div>`;
     if (multi){
       corpo += Campo.rotulo("Divisão padrão de novos gastos", Seg.html({acao: "defsplit", opcoes: [["equal", Config.DIVISOES.equal], ["ratio", `${Config.DIVISOES.ratio} (${U.esc(c.rotuloRazao)})`]], valor: c.d.defaultSplit === "ratio" ? "ratio" : "equal", desativado: !this.pode}));
@@ -165,29 +166,24 @@ class TelaAjustes extends Tela {
     if (c.projetos().some(p => p.archived)) corpo += `<div class="hint">Projetos concluídos somem do formulário, mas os lançamentos continuam com a etiqueta.</div>`;
     return Card.html({titulo: "Projetos e etiquetas", corpo});
   }
+  /** (v3.0.0) Mês financeiro e receitas REAIS de cada pessoa (nada é digitado aqui: vem dos lançamentos) */
   secRenda(c){
-    const ms = c.ativos();
-    let corpo = `<div class="sub">As metas são percentuais da renda, então sem esse número elas não têm base. Se o salário cai no dia 5, ajuste o dia de início do mês para 5.</div>`;
-    corpo += ms.map(m => this.campoRenda(c, m, ms.length > 1)).join("");
-    if (ms.length > 1) corpo += Linha.html("Renda total da carteira", `<b>${U.money(c.renda())}</b>`, "sub");
+    const ms = c.ativos(), p = c.periodo(0, "mes"), pa = c.periodo(-1, "mes");
+    let corpo = `<div class="sub">A renda é o que foi <b>lançado como Receita</b>. Para uma pessoa com login, contam as receitas dela em todas as carteiras. As metas 50/30/20 usam as receitas do próprio mês; a divisão "com Razão %" usa as do mês anterior fechado.</div>`;
+    corpo += `<div class="kv sub"><span></span><span class="num">${U.esc(pa.short)} · ${U.esc(p.short)}</span></div>`
+      + ms.map(m => Linha.html(U.esc(m.name) + (m.uid ? "" : ` <span class="sub">${this.app.repo.emServidor ? "(sem login: só desta carteira)" : ""}</span>`), `<span class="num">${U.money(c.rendaMembroNo(m, pa))} · <b>${U.money(c.rendaMembroNo(m, p))}</b></span>`)).join("");
+    if (ms.length > 1) corpo += Linha.html("Total da carteira", `<span class="num">${U.money(c.renda(pa))} · <b>${U.money(c.renda(p))}</b></span>`, "sub");
+    if (this.pode) corpo += `<div class="row">${Botao.html({texto: "Lançar receita", acao: "primeirareceita", tam: "sm"})}</div>`;
     corpo += Campo.select({rotulo: "O mês financeiro começa no dia", id: "s-start", opcoes: Campo.DIAS_DO_MES, valor: c.diaInicio, desativado: !this.pode});
-    return Card.html({titulo: "Renda e mês financeiro", id: "renda", corpo});
-  }
-  /** (V15) Renda de uma pessoa: do perfil (só leitura aqui), meu perfil (grava no perfil) ou digitada nesta carteira (pessoa sem login) */
-  campoRenda(c, m, varias){
-    const r = this.app.repo, de = varias ? " de " + U.esc(m.name) : "", pf = m.uid && Carteira.perfis.get(m.uid), eu = m.uid && m.uid === r.uid || (!m.uid && c.meuLigado() === m.id && !r.emServidor);
-    if (pf && pf.renda() > 0) return Linha.html(`Renda${de}`, `<b>${U.money(pf.renda())}</b> <span class="sub">do perfil${eu ? " (seu)" : ""}</span>${eu ? " " + Botao.html({texto: "Editar", acao: "meuperfil", tam: "sm"}) : ""}`);
-    if (eu) return Campo.texto({rotulo: `Sua renda (R$) — vai para o seu perfil e vale para todas as carteiras`, valor: U.fmtInput(m.income || ""), placeholder: "Ex.: 3.000,00", modo: "decimal", classe: "num", attrs: 'data-pf="salario"'});
-    const nota = m.uid ? ` — enquanto ${U.esc(m.name)} não preencher o perfil` : r.emServidor ? " — pessoa sem login: fica só nesta carteira" : "";
-    return Campo.texto({rotulo: `Renda mensal${de} (R$)${nota}`, valor: U.fmtInput(m.income || ""), placeholder: "Ex.: 5.000,00", modo: "decimal", classe: "num", attrs: `data-minc="${U.esc(m.id)}"`, desativado: !this.pode});
+    return Card.html({titulo: "Receitas e mês financeiro", id: "renda", corpo});
   }
   secRegra(c){
     const gp = c.percentuais(), soma = Config.GRUPOS.reduce((a, g) => a + (+gp[g.id] || 0), 0), renda = c.renda(), ok = Math.abs(soma - 100) <= .01;
-    let corpo = `<div class="sub">Divide a renda em três partes. O padrão é 50% para Necessidades, 30% para Desejos e 20% para Reserva e investimento; ajuste se quiser.</div>`;
+    let corpo = `<div class="sub">Divide as receitas lançadas no mês (renda real de todas as pessoas da carteira) em três partes. O padrão é 50% para Necessidades, 30% para Desejos e 20% para Reserva e investimento; ajuste se quiser.</div>`;
     corpo += Config.GRUPOS.map(g => `<div class="cat-row" style="grid-template-columns:auto 1fr 80px 110px">${Ponto.html(g.color)}<b>${g.name}</b>
       ${Campo.texto({valor: U.fmtInput(gp[g.id]), modo: "decimal", classe: "num", attrs: `data-gpct="${g.id}" aria-label="% de ${g.name}"`, desativado: !this.pode})}
       <span class="sub num" style="text-align:right">${renda ? U.money(renda * (+gp[g.id] || 0) / 100) : "–"}</span></div>`).join("");
-    if (!renda) corpo += `<div class="err">Informe a renda mensal acima para a regra ter base.</div>`;
+    if (!renda) corpo += `<div class="hint">Ainda não há receita lançada neste mês: as metas aparecem assim que a primeira entrar.</div>`;
     if (!ok) corpo += `<div class="err">Os três percentuais precisam somar 100%.</div>`;
     return Card.html({titulo: "Regra 50/30/20", id: "regra", direita: ok ? Pill.html("soma 100%") : Pill.html(`soma ${U.r2(soma)}%`, "bad"), corpo});
   }
