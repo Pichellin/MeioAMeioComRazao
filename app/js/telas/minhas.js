@@ -1,5 +1,5 @@
 /* Meio a Meio com Razão — js/telas/minhas.js  (V15)
-   TelaMinhas ("Eu"): as finanças da pessoa com todas as carteiras juntas — renda do perfil, a parte dela em cada
+   TelaMinhas ("Minhas finanças"): as finanças da pessoa com todas as carteiras juntas — renda do perfil, a parte dela em cada
    carteira, regra 50/30/20 pessoal, categorias e a evolução dos últimos meses. Só leitura: os lançamentos continuam
    sendo feitos dentro de cada carteira. */
 "use strict";

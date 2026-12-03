@@ -1,6 +1,6 @@
 {
   "name": "meio-a-meio-com-razao",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "private": true,
   "description": "Meio a Meio com Razão — app Android (Capacitor) que empacota a pasta app",
   "scripts": {

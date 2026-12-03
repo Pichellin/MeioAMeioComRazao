@@ -40,6 +40,11 @@ class App {
   /** (v2.1.0) Modo simples (padrão) mostra só o essencial; o completo mostra tudo. Escolha guardada neste aparelho. */
   get simples(){ return (U.lsGet("mam-modo") || "simples") !== "completo"; }
   mudarModo(modo){ U.lsSet("mam-modo", modo); this.aplicarTema(); this.render(); this.aviso.mostrar(modo === "completo" ? "Modo completo: tudo à mostra." : "Modo simples: só o essencial."); }
+  /** (v2.1.1) No modo completo, botão no fim da tela para voltar ao simples (Ajustes já tem a chave no topo) */
+  rodapeModo(){
+    if (this.simples || this.S.aba === "ajustes") return "";
+    return `<div class="row rodape-modo" style="justify-content:center;margin:10px 0 14px">${Botao.html({texto: "Voltar ao modo simples", acao: "modo", tam: "sm", dados: {v: "simples"}})}</div>`;
+  }
   render(){
     const S = this.S, v = U.$("#view");
     // não redesenha Ajustes enquanto a pessoa digita num campo (redesenha ao sair dele)
@@ -63,7 +68,7 @@ class App {
     U.$("#walletName").textContent = c.nome;
     U.$("#walletType").textContent = (Config.TIPOS[c.tipo] || "Carteira") + (c.privada ? " · privada" : "");
     const p = S.aba === "minhas" ? this.consol.periodoDaTela() : S.periodo(); U.$("#monthLabel").textContent = p.label;
-    v.innerHTML = this.tela.html(p);
+    v.innerHTML = this.tela.html(p) + this.rodapeModo();
     this.tela.depois(p);
   }
   boasVindas(){
