@@ -8,6 +8,11 @@ class TelaLancamentos extends Tela {
   opcoesFiltro(){
     const c = this.c, o = [["", "Todos os lançamentos"], ["k:expense", "Só despesas"], ["k:income", "Só receitas"], ["k:aporte", "Só aportes"], ["bill", "Contas a pagar (não pagas)"]];
     if (c.multi) o.push(["k:settle", "Só acertos"]);
+    // (v2.2.0) saques, lançamentos sem conta e por conta
+    const k = this.app.consol; if (this.app.repo.emServidor && k.contasDisponiveis(c).length){
+      o.push(["k:transfer", "Só saques e transferências"], ["semconta", "Sem conta (para revisar)"]);
+      k.contasDisponiveis(c).forEach(x => o.push([`conta:${x.id}`, `Conta: ${x.nome || Config.tipoConta(x.tipo)}`]));
+    }
     Config.PAGAMENTOS.forEach(p => o.push([`pay:${p.id}`, `Pagamento: ${p.name}`]));
     c.projetos().forEach(p => o.push([`p:${p.id}`, `Projeto: ${p.name}`]));
     return o;
@@ -18,9 +23,17 @@ class TelaLancamentos extends Tela {
     else if (f === "bill") lista = lista.filter(e => e.bill && !e.paid);
     else if (f.startsWith("pay:")) lista = lista.filter(e => e.pay === f.slice(4));
     else if (f.startsWith("p:")) lista = lista.filter(e => e.project === f.slice(2));
+    else if (f === "semconta") lista = lista.filter(e => TelaLancamentos.semConta(e, c));
+    else if (f.startsWith("conta:")) lista = lista.filter(e => e.conta === f.slice(6) || e.contaDestino === f.slice(6));
     const q = U.norm(this.S.busca.trim());
     if (q) lista = lista.filter(e => U.norm(`${e.desc} ${e.note || ""} ${Financas.tipo(e) === "income" ? Config.catReceita(e.cat).name : c.cat(e.cat).path} ${c.nomeDe(e.paidBy || e.receivedBy || e.from)} ${Config.pagamento(e.pay)} ${c.projeto(e.project)?.name || ""}`).includes(q));
     return lista;
+  }
+  /** (v2.2.0) Lançamento meu que ainda não tem conta (cartão de crédito e previsto de recorrente não contam) */
+  static semConta(e, c){
+    const t = Financas.tipo(e); if (e.conta || e.virtual || t === "transfer" || (t === "expense" && e.pay === "credito")) return false;
+    const quem = !c.multi ? c.ativos()[0]?.id : t === "income" ? e.receivedBy : t === "settle" ? e.from : e.paidBy;
+    return !c.multi || quem === c.meuId();
   }
   /** Calendário existe em semana, mês e ano */
   get temCalendario(){ return this.S.unidade !== "dia"; }
@@ -28,7 +41,8 @@ class TelaLancamentos extends Tela {
   html(p){
     if (!this.S.okLancamentos) return Tela.carregando();
     const S = this.S, c = this.c;
-    let lista = this.filtrar([...Financas.noPeriodo(p, S.lancamentos), ...this.fin.previstos(p)]);
+    // (v2.2.0) "Sem conta" mostra todos os pendentes de revisão, de qualquer período
+    let lista = this.filtrar(S.filtro === "semconta" ? [...S.lancamentos] : [...Financas.noPeriodo(p, S.lancamentos), ...this.fin.previstos(p)]);
     const modo = this.temCalendario ? S.modoLista : "lista";
     let h = this.temCalendario ? Seg.html({acao: "mode", atributo: "mode", opcoes: [["lista", "Lista"], ["calendario", "Calendário"]], valor: modo}) : "";
     const simples = this.app.simples;   // (v2.1.0) modo simples: só a busca (o filtro aparece se já estiver em uso)

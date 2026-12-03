@@ -1,5 +1,5 @@
 /* Meio a Meio com Razão — js/componentes/item-lancamento.js
-   ItemLancamento: uma linha de lançamento (despesa, receita, aporte ou acerto) — usada em todas as listas. */
+   ItemLancamento: uma linha de lançamento (despesa, receita, aporte, acerto ou saque) — usada em todas as listas. */
 "use strict";
 
 class ItemLancamento {
@@ -12,7 +12,14 @@ class ItemLancamento {
 
   html(){
     const t = Financas.tipo(this.e);
-    return t === "settle" ? this.acerto() : t === "income" ? this.receita() : t === "aporte" ? this.aporte() : this.despesa();
+    return t === "transfer" ? this.transferencia() : t === "settle" ? this.acerto() : t === "income" ? this.receita() : t === "aporte" ? this.aporte() : this.despesa();
+  }
+  /** (v2.2.0) Saque (banco → dinheiro em espécie) ou transferência entre contas: só muda onde o dinheiro está */
+  transferencia(){
+    const e = this.e, k = window.app?.consol, nome = id => (k && k.nomeConta(id)) || "conta";
+    const saque = k && Consolidado.ehDinheiro(k.conta(e.contaDestino));
+    return this.linha({icone: `<span class="avatar" style="background:var(--muted)">⇆</span>`, titulo: U.esc(e.desc || (saque ? "Saque" : "Transferência")),
+      sub: `${saque ? "Saque" : "Transferência"} · ${U.esc(nome(e.conta))} → ${U.esc(nome(e.contaDestino))}${this.previsto()}`, valor: `<span class="sub">${U.money(e.amount)}</span>`});
   }
   linha({icone, titulo, sub, extra = "", valor}){
     return `<button class="item${Financas.pendente(this.e) ? " pending" : ""}" ${this.atributos()}>${icone}

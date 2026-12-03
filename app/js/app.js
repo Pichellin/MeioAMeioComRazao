@@ -31,6 +31,8 @@ class App {
     if (this.repo.modo === "local") this.banner(Nativo.ativo ? "Os dados ficam só neste celular por enquanto. A sincronização entre pessoas chega com o servidor próprio." : "Modo local: os dados ficam só neste navegador. Abra pelo link do claude.ai para sincronizar entre pessoas.");
     else if (!this.repo.podeGravar) this.banner("Você pode ver, mas não lançar. Peça ao dono acesso de Colaborador.");
     this.sync.ouvirCarteiras(); this.render();
+    // (v2.2.0) o que a atualização fez com os lançamentos antigos (aviso uma vez só no Início)
+    if (this.repo.emServidor && !U.lsGet("mam-mig220")) this.repo.servidor?.chamar("migracao").then(r => { this.mig220 = r; this.render(); }).catch(() => {});
     LeitorFrase.obterIA(this.repo).then(ia => { LeitorFrase.pronta = !!ia; if (this.janela.atual instanceof FormLancamento) this.janela.desenhar(); });
   }
 

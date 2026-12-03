@@ -1,4 +1,4 @@
-# Banco de dados — Meio a Meio com Razão (v2.0.0)
+# Banco de dados — Meio a Meio com Razão (v2.2.0)
 
 Banco `meioameio` (MySQL/MariaDB do XAMPP). Todas as tabelas têm o prefixo **`mmr_`**. O código que cria as tabelas, migra os dados antigos e faz a tradução para o app está em `servidor/api/financeiro.php`.
 
@@ -33,13 +33,33 @@ Banco `meioameio` (MySQL/MariaDB do XAMPP). Todas as tabelas têm o prefixo **`m
 | `mmr_saida_divisao` | **Parte de cada pessoa** em cada despesa (% e R$; a soma das partes é igual ao total) | `movimentacao_id + membro_id` | FK `mmr_saida` |
 | `mmr_investimento` | Aporte em reserva ou investimento: quem aportou | `movimentacao_id` | FK `mmr_movimentacao` |
 | `mmr_acerto` | Acerto entre pessoas: de quem, para quem | `movimentacao_id` | FK `mmr_movimentacao` |
-| `mmr_transferencia` | Dinheiro entre contas: origem e destino (pronta para uso futuro) | `movimentacao_id` | FK `mmr_movimentacao` |
+| `mmr_transferencia` | (v2.2.0) **Saque** (conta bancária → Dinheiro em mãos) e transferência entre contas: origem e destino. Não é gasto nem receita | `movimentacao_id` | FK `mmr_movimentacao` |
 | `mmr_recorrencia` | Modelos que se repetem (aluguel, salário): frequência, início, fim, gerado até; o resto do modelo em JSON | `id` | FK `mmr_carteira` |
 | `mmr_sequencia` | Contador da ordem das mudanças (`seq`) | `id` | — |
 | `mmr_sincronizacao` | Registro de cada gravação: quem, o quê, quando, `seq` (histórico e base da sincronização offline) | `id` | — |
 | `mmr_meta` | Versão do banco e resultado da migração (`migracao_v2`) | `chave` | — |
 
 Campos de controle presentes nas tabelas sincronizadas: `seq`, `versao`, `apagado`, `autor_usuario_id`, `criado`, `atualizado` (ms). Colunas `extra`/`config`/`modelo` (JSON) guardam campos do app que não têm coluna própria (cores, metas, campos de versões antigas), para nada se perder.
+
+## Dinheiro em espécie e conta obrigatória (v2.2.0)
+
+| Regra | Como fica no banco |
+|---|---|
+| Todo usuário tem a conta **Dinheiro em mãos** | Linha em `mmr_conta_banco` com `tipo = 'dinheiro'`, criada sozinha no login (id `din-<usuário>`). Pode ser renomeada (Bolso, Bolsa…) |
+| Saque | `mmr_movimentacao.tipo = 'transferencia'`, `conta_banco_id` = conta de origem, e `mmr_transferencia` com origem e destino |
+| Gasto pago em dinheiro | `mmr_saida.forma_pagamento = 'dinheiro'` e `conta_banco_id` = Dinheiro em mãos de quem pagou |
+| Conta obrigatória | O app só salva lançamento meu com conta. Exceções: cartão de crédito (`forma_pagamento = 'credito'`) e dinheiro de outra pessoa da carteira |
+| Saldo em dinheiro negativo | O app avisa e deixa salvar |
+
+| Migração (uma vez só, ao atualizar) | O que faz |
+|---|---|
+| Backup antes | `api/privado/backups/meioameio-antigas-antesv220-<data>.sql` (contas, movimentações, recorrências e perfis) |
+| Pago em dinheiro | Ligado ao Dinheiro em mãos de quem pagou |
+| Cartão de crédito | Fica sem conta (a tela de cartões vem depois) |
+| Os outros | Ligados à conta padrão de quem pagou (a do perfil ou a primeira conta pessoal) |
+| Quem não tinha conta bancária | Fica sem conta; o app mostra "N lançamentos sem conta — revisar" |
+| Recorrências | O modelo também ganha a conta |
+| Resumo | `mmr_meta`, chave `migracao_220` (a coluna `valor` passou a `MEDIUMTEXT`) |
 
 ## Visões de saldo
 
@@ -51,6 +71,15 @@ Campos de controle presentes nas tabelas sincronizadas: `seq`, `versao`, `apagad
 | `mmr_vw_acerto` | Quem deve a quem em cada carteira | pagou − sua parte + acertos pagos − acertos recebidos |
 
 ## Consultas úteis (phpMyAdmin › SQL)
+
+```sql
+-- (v2.2.0) lançamentos ainda sem conta (fora cartão de crédito e saques)
+SELECT m.id, m.data, m.descricao, m.valor FROM mmr_movimentacao m LEFT JOIN mmr_saida s ON s.movimentacao_id = m.id
+WHERE m.apagado = 0 AND m.conta_banco_id IS NULL AND m.tipo <> 'transferencia' AND COALESCE(s.forma_pagamento, '') <> 'credito';
+-- (v2.2.0) saldo do dinheiro em espécie de cada pessoa
+SELECT u.nome, v.nome AS conta, v.saldo_atual FROM mmr_vw_saldo_conta v JOIN mmr_usuario u ON u.id = v.usuario_id WHERE v.tipo = 'dinheiro';
+```
+
 
 ```sql
 -- Saldo das contas

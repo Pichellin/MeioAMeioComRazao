@@ -111,7 +111,10 @@ class TelaAjustes extends Tela {
       <div class="grid2">${Campo.texto({rotulo: "Banco (opcional)", id: "ct-banco", max: 40})}${Campo.texto({rotulo: "Saldo de hoje (R$)", id: "ct-saldo", placeholder: "0,00", modo: "decimal", classe: "num"})}</div>
       ${Campo.select({rotulo: "De quem é", id: "ct-dono", opcoes: donos, valor: "eu"})}
       ${Botao.html({texto: "Adicionar conta", acao: "ctnova", tom: "primary", tam: "sm", classe: "self-start"})}</div>
-      <div class="hint">O saldo de hoje vira o saldo inicial: a partir daí entram os lançamentos feitos com a conta. Lançamentos antigos ficam sem conta.</div>`;
+      <div class="hint">O saldo de hoje vira o saldo inicial: a partir daí entram os lançamentos feitos com a conta. Todo lançamento novo precisa de uma conta (menos os pagos no cartão de crédito).</div>`;
+    // (v2.2.0) dinheiro em espécie
+    const din = k.contaDinheiro();
+    if (din) corpo = `<div class="hint" style="margin-bottom:8px"><b>${U.esc(din.nome || "Dinheiro em mãos")}</b> é o seu dinheiro em espécie (bolso, bolsa). Ele aumenta quando você lança um <b>Saque</b> e diminui nos gastos pagos em dinheiro. Toque no nome para renomear.</div>` + corpo;
     return Card.html({titulo: "Minhas contas", id: "contas", direita: Pill.html(`${lista.filter(x => !x.arquivada).length} ativa${lista.filter(x => !x.arquivada).length === 1 ? "" : "s"}`, "muted"), corpo});
   }
   /** (V15) Ligação de uma pessoa da carteira com um login do servidor */

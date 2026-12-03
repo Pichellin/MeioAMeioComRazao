@@ -77,8 +77,9 @@ Exemplo: {"kind":"expense","amount":230,"desc":"Mercado","note":null,"cat":"merc
       s = s.replace(new RegExp(`\\b${n}\\b`, "g"), " "); }
     if (!r.paidBy && /\b(eu paguei|paguei|eu recebi|recebi)\b/.test(s)) r.paidBy = c.meuId();
     if (/\b(guardei|aporte|aportei|investi|apliquei|reserva|poupanca)\b/.test(s) && tipoAtual !== "settle") r.kind = "aporte";
+    if (/\b(saquei|saque|sacar|saquar)\b/.test(s) && tipoAtual !== "settle") r.kind = "transfer";   // (v2.2.0) saque: banco → dinheiro
     const tipo = r.kind || tipoAtual;
-    if (tipo !== "income"){ const cat = this.melhorCategoria(texto, tipo === "aporte" ? ["inv"] : ["nec", "des"]); if (cat) r.cat = cat; }
+    if (tipo !== "income" && tipo !== "transfer"){ const cat = this.melhorCategoria(texto, tipo === "aporte" ? ["inv"] : ["nec", "des"]); if (cat) r.cat = cat; }
     const pj = c.projetosAtivos().find(p => U.norm(texto).includes(U.norm(p.name))); if (pj) r.project = pj.id;
     const ruido = ["pix", "débito", "debito", "crédito", "credito", "cartão", "cartao", "dinheiro", "boleto", "pagou", "paguei", "recebeu", "recebi", "no", "na", "em", "de", "por", "pelo", "pela", "hoje", "ontem", "anteontem", "amanhã", "amanha", "meio a meio", "com razão", "com razao", "proporcional", "vence", "dia", "cada", "parcela", "eu", "x", "vezes", "o", "a", ...ms.map(x => x.name)];
     r.desc = U.cap(String(texto).replace(new RegExp(`(?<![\\p{L}\\d])(${ruido.join("|")})(?![\\p{L}\\d])`, "giu"), " ").replace(/(r\$\s*)?\d[\d.,]*\s*(x|vezes|reais)?/gi, " ").replace(/[:/]+/g, " ").replace(/\s+/g, " ").trim()).slice(0, 40);

@@ -1,6 +1,7 @@
 /* Meio a Meio com Razão — js/formularios/lancamento.js
    FormLancamento: janela de Novo/Editar lançamento (Despesa, Receita, Aporte, Acerto), com Preencher por frase,
-   categoria em árvore, parcelas, conta a pagar, projeto, quem pagou e divisão. Cor da janela muda com o tipo. */
+   categoria em árvore, parcelas, conta a pagar, projeto, quem pagou e divisão. Cor da janela muda com o tipo.
+   (v2.2.0) Saque/transferência entre contas e conta obrigatória (exceto cartão de crédito e lançamento de outra pessoa). */
 "use strict";
 
 class FormLancamento {
@@ -10,12 +11,20 @@ class FormLancamento {
     Object.assign(this, {kind: tipo, id: null, amount: "", desc: "", note: "", cat: c.catPadrao(tipo), incCat: "salario", date: U.today(), paidBy: me,
       splitMode: c.multi ? (c.d.defaultSplit === "ratio" ? "ratio" : "equal") : "solo", custom: {}, freq: "none",
       pay: app.simples ? "" : (U.lsGet("mam-pay") || ""), project: "", inst: 1, instMode: "total", bill: false, paid: false, newProj: null,
-      phrase: "", phraseStatus: "", phraseBusy: false, from: me, to: c.ativos().find(m => m.id !== me)?.id, error: "", conta: FormLancamento.contaPadrao(app, c), mais: false}, extra);
+      phrase: "", phraseStatus: "", phraseBusy: false, from: me, to: c.ativos().find(m => m.id !== me)?.id, error: "", conta: FormLancamento.contaPadrao(app, c), mais: false,
+      contaDestino: app.consol.contaDinheiro()?.id || ""}, extra);
+    if (this.kind === "transfer") this.ajustarContasSaque();
   }
   /** (v2.1.0) No modo simples só os campos essenciais aparecem; o resto fica em "Mais opções" */
   get completo(){ return !this.app.simples || this.mais; }
   /** (v2.0.0) Conta padrão do perfil, se ela puder ser usada nesta carteira */
-  static contaPadrao(app, c){ const id = app.consol.perfil().d.contaPadrao; return id && app.consol.contasDisponiveis(c).some(k => k.id === id) ? id : ""; }
+  static contaPadrao(app, c){
+    const id = app.consol.perfil().d.contaPadrao, contas = app.consol.contasDisponiveis(c);
+    if (id && contas.some(k => k.id === id)) return id;
+    // (v2.2.0) sem padrão escolhido: se só existe uma conta bancária (fora dinheiro e cartão), ela já vem marcada
+    const banco = contas.filter(k => k.tipo !== "dinheiro" && k.tipo !== "cartao" && !k.carteira);
+    return banco.length === 1 ? banco[0].id : "";
+  }
   /** Abre um lançamento existente para edição */
   static editar(app, e){
     const t = Financas.tipo(e), c = app.S.carteira, custom = {};
@@ -23,11 +32,38 @@ class FormLancamento {
     return new FormLancamento(app, t, {id: e.id, amount: U.fmtInput(e.amount), desc: e.desc || "", note: e.note || "",
       cat: (t === "expense" || t === "aporte") ? e.cat : c.catPadrao("expense"), incCat: t === "income" ? e.cat : "salario", date: e.date,
       paidBy: t === "income" ? e.receivedBy : e.paidBy, from: e.from, to: e.to, pay: e.pay || "", project: e.project || "", bill: !!e.bill, paid: !!e.paid, due: e.due,
-      installment: e.installment, splitMode: e.splitMode === "solo" ? "equal" : (e.splitMode || "equal"), custom, createdAt: e.createdAt, recurringId: e.recurringId, conta: e.conta || "",
+      installment: e.installment, splitMode: e.splitMode === "solo" ? "equal" : (e.splitMode || "equal"), custom, createdAt: e.createdAt, recurringId: e.recurringId, conta: e.conta || "", contaDestino: e.contaDestino || "",
       // abre "Mais opções" sozinho quando o lançamento usa algum campo avançado
       mais: !!(e.note || e.installment || e.bill || e.project || e.pay || (c.multi && e.splitMode && e.splitMode !== (c.d.defaultSplit === "ratio" ? "ratio" : "equal")))});
   }
   get c(){ return this.app.S.carteira; }
+  /* ---------- (v2.2.0) contas ---------- */
+  get k(){ return this.app.consol; }
+  /** O app usa contas (servidor com contas cadastradas)? Sem isso, nada é obrigatório. */
+  get temContas(){ return !!this.app.repo.emServidor && this.k.contasDisponiveis(this.c).length > 0; }
+  /** Pessoa de quem é o dinheiro deste lançamento (quem pagou, recebeu ou fez o acerto) */
+  get pagador(){ const c = this.c; return !c.multi ? c.ativos()[0]?.id : this.kind === "settle" ? this.from : this.paidBy; }
+  get ehMeu(){ return !this.c.multi || this.pagador === this.c.meuId(); }
+  get credito(){ return this.kind === "expense" && this.pay === "credito"; }
+  /** Conta obrigatória: sempre que o dinheiro é meu, menos no cartão de crédito (terá tela própria) */
+  get contaObrigatoria(){ return this.temContas && this.kind !== "transfer" && this.ehMeu && !this.credito; }
+  /** Saque: destino padrão é o Dinheiro em mãos; a origem não pode ser a mesma conta */
+  ajustarContasSaque(){
+    const din = this.k.contaDinheiro(), naoDin = id => id && !Consolidado.ehDinheiro(this.k.conta(id)) && this.k.conta(id)?.tipo !== "cartao";
+    if (!this.contaDestino && din) this.contaDestino = din.id;
+    if (!this.conta || this.conta === this.contaDestino || !naoDin(this.conta)){
+      const pad = FormLancamento.contaPadrao(this.app, this.c);
+      this.conta = naoDin(pad) && pad !== this.contaDestino ? pad : (this.k.contasDisponiveis(this.c).find(x => naoDin(x.id) && x.id !== this.contaDestino)?.id || "");
+    }
+  }
+  /** Gasto em dinheiro sai do Dinheiro em mãos; escolher o Dinheiro em mãos marca a forma "Dinheiro" */
+  sincronizarPagamento(origem){
+    if (this.kind !== "expense") return;
+    const din = this.k.contaDinheiro(), naConta = Consolidado.ehDinheiro(this.k.conta(this.conta));
+    if (origem === "conta"){ if (naConta) this.pay = "dinheiro"; else if (this.pay === "dinheiro") this.pay = ""; }
+    else if (this.pay === "dinheiro"){ if (din && this.ehMeu) this.conta = din.id; }
+    else if (naConta){ const pad = FormLancamento.contaPadrao(this.app, this.c); this.conta = pad && !Consolidado.ehDinheiro(this.k.conta(pad)) ? pad : ""; }
+  }
   get editando(){ return !!this.id; }
   classe(){ return "k-" + this.kind; }
 
@@ -46,25 +82,44 @@ class FormLancamento {
     const c = this.c, k = this.kind, ed = this.editando;
     let h = Janela.cabecalho(ed ? "Editar lançamento" : "Novo lançamento");
     if (!ed){
-      const tipos = [["expense", "Despesa"], ["income", "Receita"], ["aporte", "Aporte"]]; if (c.multi) tipos.push(["settle", "Acerto"]);
+      const tipos = [["expense", "Despesa"], ["income", "Receita"], ["aporte", "Aporte"]];
+      if (this.temContas || k === "transfer") tipos.push(["transfer", "Saque"]);   // (v2.2.0)
+      if (c.multi) tipos.push(["settle", "Acerto"]);
       h += Seg.html({acao: "fkind", opcoes: tipos, valor: k}) + (this.completo ? this.htmlFrase() : "");
     }
     if (this.installment) h += `<div style="align-self:flex-start">${Pill.html(`Parcela ${this.installment.n} de ${this.installment.of}`, "muted")}</div>`;
     h += `<input class="inp amount num" id="f-amount" inputmode="decimal" placeholder="R$ 0,00" value="${U.esc(this.amount)}" ${ed ? "" : "autofocus"} aria-label="Valor">`;
-    h += k === "settle" ? this.htmlAcerto() : k === "aporte" ? this.htmlAporte() : k === "income" ? this.htmlReceita() : this.htmlDespesa();
-    h += this.htmlConta();
-    if (this.app.simples && k !== "settle") h += `<button class="link-linha" data-act="fmais" style="align-self:flex-start">${this.mais ? "Menos opções ▴" : "Mais opções ▾ <span class=\"sub\">(observação, repetir, parcelas, forma de pagamento, divisão…)</span>"}</button>`;
+    h += k === "transfer" ? this.htmlSaque() : k === "settle" ? this.htmlAcerto() : k === "aporte" ? this.htmlAporte() : k === "income" ? this.htmlReceita() : this.htmlDespesa();
+    if (k !== "transfer") h += this.htmlConta();
+    if (this.app.simples && k !== "settle" && k !== "transfer") h += `<button class="link-linha" data-act="fmais" style="align-self:flex-start">${this.mais ? "Menos opções ▴" : "Mais opções ▾ <span class=\"sub\">(observação, repetir, parcelas, forma de pagamento, divisão…)</span>"}</button>`;
     if (this.error) h += `<div class="err">${U.esc(this.error)}</div>`;
     const apagar = ed ? `<div class="row" style="flex-wrap:wrap">${Botao.html({texto: this.installment ? "Excluir esta parcela" : "Excluir", acao: "fdelete", tom: "danger"})}${this.installment ? Botao.html({texto: "Excluir todas", acao: "fdelall", tom: "danger"}) : ""}</div>` : "<span></span>";
     return h + `<div class="row" style="justify-content:space-between;flex-wrap:wrap">${apagar}${Botao.html({texto: ed ? "Salvar alterações" : "Salvar", acao: "fsave", tom: "primary"})}</div>`;
   }
   /** (v2.0.0) De qual conta bancária saiu (ou em qual entrou) o dinheiro */
   htmlConta(){
-    const contas = this.app.consol.contasDisponiveis(this.c), atual = this.conta && !contas.some(k => k.id === this.conta) ? [[this.conta, this.app.consol.nomeConta(this.conta) || "conta arquivada"]] : [];
+    const contas = this.k.contasDisponiveis(this.c), atual = this.conta && !contas.some(k => k.id === this.conta) ? [[this.conta, this.k.nomeConta(this.conta) || "conta arquivada"]] : [];
     if (!contas.length && !atual.length) return this.app.repo.uid ? `<div class="hint">Dica: cadastre suas contas em Ajustes › Minhas contas para saber o saldo de cada uma.</div>` : "";
     const rot = this.kind === "income" ? "Entrou na conta" : this.kind === "settle" ? "Pago com a conta" : "Saiu da conta";
-    const ops = [["", "— sem conta —"], ...contas.map(k => [k.id, `${k.nome || Config.tipoConta(k.tipo)}${k.carteira ? " (conjunta)" : ""}`]), ...atual];
-    return Campo.select({rotulo: rot, id: "f-conta", opcoes: ops, valor: this.conta || ""});
+    // (v2.2.0) a opção vazia diz por que pode ficar sem conta (cartão, dinheiro de outra pessoa) ou pede a escolha
+    const vazio = this.credito ? "— cartão de crédito (sem conta) —" : !this.ehMeu ? `— conta de ${this.c.nomeDe(this.pagador)} —` : this.contaObrigatoria ? "— escolha a conta —" : "— sem conta —";
+    const ops = [["", vazio], ...contas.map(k => [k.id, `${k.nome || Config.tipoConta(k.tipo)}${k.carteira ? " (conjunta)" : ""}`]), ...atual];
+    let h = Campo.select({rotulo: rot + (this.contaObrigatoria ? " *" : ""), id: "f-conta", opcoes: ops, valor: this.conta || ""});
+    const cta = this.k.conta(this.conta);
+    if (this.contaObrigatoria && !contas.some(x => x.tipo !== "dinheiro" && x.tipo !== "cartao")) h += `<div class="hint">Ainda não cadastrou sua conta bancária? Faça isso em Ajustes › Minhas contas. Gasto em espécie: escolha o Dinheiro em mãos.</div>`;
+    if (Consolidado.ehDinheiro(cta)){ const sd = this.k.saldoConta(cta.id); if (sd !== null) h += `<div class="hint">Saldo em ${U.esc(cta.nome || "dinheiro")}: <b class="${sd < 0 ? "neg" : ""}">${U.money(sd)}</b>${sd <= 0 && this.kind === "expense" ? " · lance um saque para abastecer" : ""}</div>`; }
+    return h;
+  }
+  /** (v2.2.0) Saque (banco → Dinheiro em mãos) ou transferência entre contas: não é gasto nem receita */
+  htmlSaque(){
+    const k = this.k, nome = x => `${x.nome || Config.tipoConta(x.tipo)}${x.carteira ? " (conjunta)" : ""}`;
+    const contas = k.contasDisponiveis(this.c).filter(x => x.tipo !== "cartao"), destino = k.conta(this.contaDestino), saque = Consolidado.ehDinheiro(destino);
+    if (!contas.length) return `<div class="hint">Cadastre suas contas em Ajustes › Minhas contas para lançar saques e transferências.</div>`;
+    return this.campoItem(saque ? "Ex.: Saque no caixa eletrônico" : "Ex.: Pix para a poupança")
+      + `<div class="grid2">${Campo.select({rotulo: "Saiu da conta *", id: "f-conta", opcoes: [["", "— escolha —"], ...contas.filter(x => x.id !== this.contaDestino).map(x => [x.id, nome(x)])], valor: this.conta || ""})}
+        ${Campo.select({rotulo: "Foi para *", id: "f-destino", opcoes: [["", "— escolha —"], ...contas.filter(x => x.id !== this.conta).map(x => [x.id, nome(x)])], valor: this.contaDestino || ""})}</div>`
+      + this.campoData()
+      + `<div class="hint">${saque ? `Saque não é gasto: o dinheiro sai do banco e fica no seu <b>${U.esc(nome(destino))}</b>. Os gastos pagos em dinheiro baixam esse saldo.` : "Transferência entre contas não é gasto nem receita: só muda onde o dinheiro está."}</div>`;
   }
   htmlFrase(){
     const k = this.kind, multi = this.c.multi;
@@ -168,7 +223,8 @@ class FormLancamento {
   aplicar(r){
     const c = this.c, ok = id => c.ativos().some(m => m.id === id);
     if (!r || typeof r !== "object") return;
-    if (["expense", "income", "settle", "aporte"].includes(r.kind) && (r.kind !== "settle" || c.multi)){ if (r.kind !== this.kind) this.cat = c.catPadrao(r.kind); this.kind = r.kind; }
+    if (r.kind === "transfer" && this.temContas){ this.kind = "transfer"; this.ajustarContasSaque(); }   // (v2.2.0) "saquei 200"
+    else if (["expense", "income", "settle", "aporte"].includes(r.kind) && (r.kind !== "settle" || c.multi)){ if (r.kind !== this.kind) this.cat = c.catPadrao(r.kind); this.kind = r.kind; }
     if (+r.amount > 0) this.amount = U.fmtInput(+r.amount);
     if (typeof r.desc === "string" && r.desc.trim()) this.desc = r.desc.trim().slice(0, 60);
     if (typeof r.note === "string" && r.note.trim() && !this.note) this.note = r.note.trim().slice(0, 300);
@@ -178,7 +234,7 @@ class FormLancamento {
     if (ok(r.paidBy)) this.paidBy = r.paidBy;
     if (["equal", "ratio"].includes(r.split)) this.splitMode = r.split;
     if (r.split === "custom" && r.custom && typeof r.custom === "object"){ const x = {}; for (const [k, v] of Object.entries(r.custom)) if (ok(k) && isFinite(+v)) x[k] = String(U.r2(+v)).replace(".", ","); if (Object.keys(x).length){ this.custom = x; this.splitMode = "custom"; } }
-    if (Config.PAGAMENTOS.some(p => p.id === r.pay)) this.pay = r.pay;
+    if (Config.PAGAMENTOS.some(p => p.id === r.pay)){ this.pay = r.pay; this.sincronizarPagamento("pay"); }
     const n = parseInt(r.installments, 10); if (n >= 2 && n <= 48){ this.inst = n; this.freq = "none"; this.bill = false; this.instMode = r.amountIsInstallment ? "parcela" : "total"; }
     if (c.projetosAtivos().some(p => p.id === r.project)) this.project = r.project;
     if (r.bill === true && this.kind === "expense" && this.inst <= 1) this.bill = true;
@@ -202,6 +258,13 @@ class FormLancamento {
     if (!(amt > 0)) return this.falha("Informe um valor maior que zero."), null;
     if (!this.date) return this.falha("Escolha a data."), null;
     let doc;
+    if (this.kind === "transfer"){   // (v2.2.0)
+      if (!this.conta || !this.contaDestino) return this.falha("Escolha de qual conta o dinheiro saiu e para onde foi."), null;
+      if (this.conta === this.contaDestino) return this.falha("A conta de origem e a de destino precisam ser diferentes."), null;
+      doc = {kind: "transfer", desc: this.desc.trim(), amount: amt, date: this.date, conta: this.conta, contaDestino: this.contaDestino, paidBy: c.meuId(), createdAt: this.createdAt || agora};
+      if (this.note.trim()) doc.note = this.note.trim();
+      return doc;
+    }
     if (this.kind === "settle"){
       if (!this.from || !this.to || this.from === this.to) return this.falha("Escolha duas pessoas diferentes."), null;
       doc = {kind: "settle", from: this.from, to: this.to, amount: amt, date: this.date, desc: this.desc.trim(), createdAt: this.createdAt || agora};
@@ -217,7 +280,11 @@ class FormLancamento {
       if (this.bill){ doc.bill = true; doc.paid = !!this.paid; doc.due = this.due || this.date; }
     }
     if (this.recurringId && this.kind !== "settle") doc.recurringId = this.recurringId;
+    // (v2.2.0) pago em dinheiro sai do Dinheiro em mãos; conta obrigatória (menos cartão de crédito e dinheiro de outra pessoa)
+    if (this.kind === "expense" && this.pay === "dinheiro" && this.ehMeu && this.k.contaDinheiro()) this.conta = this.k.contaDinheiro().id;
+    if (this.contaObrigatoria && !this.conta) return this.falha(this.kind === "income" ? "Escolha em qual conta o dinheiro entrou." : "Escolha de qual conta saiu o dinheiro (se foi em espécie, escolha o Dinheiro em mãos)."), null;
     if (this.conta) doc.conta = this.conta;   // (v2.0.0)
+    if (this.kind === "expense" && Consolidado.ehDinheiro(this.k.conta(this.conta))) doc.pay = "dinheiro";
     if (this.kind !== "settle" && this.note.trim()) doc.note = this.note.trim();
     return doc;
   }
@@ -241,13 +308,25 @@ class FormLancamento {
     if (!ok) return this.falha("Não foi possível salvar agora. Confira a conexão e toque em Salvar de novo; nada do que você digitou foi perdido.");
     app.janela.fechar(); app.render();
     const freq = (Config.FREQ[this.freq] || "repete").toLowerCase();
-    if (doc.kind === "settle") return app.aviso.mostrar("Acerto registrado.");
-    const pessoal = !recorrente && nParc === 1 && !this.id ? app.consol.avisoLancamento(doc, c) : null;   // (V15) quanto saiu do saldo pessoal
+    // (v2.2.0) dinheiro em espécie negativo: avisa e deixa salvar (provavelmente faltou lançar um saque)
+    const neg = this.avisoDinheiroNegativo(doc);
+    const av = (m, tom = "") => app.aviso.mostrar(neg ? `${m} ${neg}` : m, neg ? "bad" : tom);
+    if (doc.kind === "transfer"){ const d = this.k.conta(doc.contaDestino); return av(Consolidado.ehDinheiro(d) ? `Saque registrado: ${U.money(doc.amount)} foi para ${d.nome || "Dinheiro em mãos"} (saldo ${U.money(this.k.saldoConta(d.id) ?? 0)}).` : "Transferência registrada."); }
+    if (doc.kind === "settle") return av("Acerto registrado.");
+    let pessoal = !recorrente && nParc === 1 && !this.id ? app.consol.avisoLancamento(doc, c) : null;   // (V15) quanto saiu do saldo pessoal
+    if (neg) pessoal = {txt: (pessoal ? pessoal.txt + " " : "") + neg, tom: "bad"};
     if (doc.kind === "aporte") return app.aviso.mostrar((recorrente ? `Aporte recorrente criado (${freq}).` : "Aporte registrado.") + (pessoal ? " " + pessoal.txt : ""), pessoal?.tom === "bad" ? "bad" : pessoal?.tom || "");
-    if (doc.kind === "income") return app.aviso.mostrar(recorrente ? `Receita recorrente criada (${freq}).` : "Receita registrada.");
-    if (nParc > 1) return app.aviso.mostrar(`${nParc} parcelas lançadas.`);
-    if (doc.bill && !doc.paid) return app.aviso.mostrar(recorrente ? `Conta recorrente criada (${freq}). Aparece em Contas a pagar.` : "Conta a pagar registrada.");
+    if (doc.kind === "income") return av(recorrente ? `Receita recorrente criada (${freq}).` : "Receita registrada.");
+    if (nParc > 1) return av(`${nParc} parcelas lançadas.`);
+    if (doc.bill && !doc.paid) return av(recorrente ? `Conta recorrente criada (${freq}). Aparece em Contas a pagar.` : "Conta a pagar registrada.");
     setTimeout(() => this.avisarMetas(doc, recorrente ? `Recorrente criada (${freq}).` : "Lançamento salvo.", pessoal), 350);
+  }
+  /** (v2.2.0) Texto de aviso se o dinheiro em espécie ficou negativo depois deste lançamento */
+  avisoDinheiroNegativo(doc){
+    const id = doc.conta; if (!id || Financas.pendente(doc)) return "";
+    const cta = this.k.conta(id); if (!Consolidado.ehDinheiro(cta)) return "";
+    const sd = this.k.saldoConta(id); if (sd === null || sd >= 0) return "";
+    return `Atenção: ${cta.nome || "Dinheiro em mãos"} ficou negativo (${U.money(sd)}). Faltou lançar um saque?`;
   }
   /** Depois de salvar uma despesa do mês: avisa se o grupo, a categoria ou o total passou ou chegou perto da meta */
   avisarMetas(doc, padrao, pessoal){
@@ -272,14 +351,18 @@ class FormLancamento {
   acoes(){
     const app = this.app, re = () => app.janela.desenhar();
     return {
-      fkind: el => { const v = el.dataset.v; if ((this.c.grupoDe(this.cat) === "inv") !== (v === "aporte")) this.cat = this.c.catPadrao(v); this.kind = v; this.error = ""; re(); },
+      fkind: el => { const v = el.dataset.v, era = this.kind; if (v !== "transfer" && (this.c.grupoDe(this.cat) === "inv") !== (v === "aporte")) this.cat = this.c.catPadrao(v); this.kind = v; this.error = "";
+        if (v === "transfer") this.ajustarContasSaque();
+        else if (era === "transfer"){ this.conta = FormLancamento.contaPadrao(app, this.c); this.sincronizarPagamento("pay"); }
+        re(); },
       fcat: el => { this.cat = el.dataset.v; re(); },
       fincat: el => { this.incCat = el.dataset.v; re(); },
-      fpaid: el => { this.paidBy = el.dataset.v; re(); },
+      // (v2.2.0) dinheiro de outra pessoa não sai da minha conta pessoal (só de uma conjunta)
+      fpaid: el => { this.paidBy = el.dataset.v; if (!this.ehMeu && this.conta && !this.k.conta(this.conta)?.carteira) this.conta = ""; else if (this.ehMeu && !this.conta){ this.conta = FormLancamento.contaPadrao(app, this.c); this.sincronizarPagamento("pay"); } re(); },
       fmais: () => { this.mais = !this.mais; re(); },
       ffrom: el => { this.from = el.dataset.v; re(); },
       fto: el => { this.to = el.dataset.v; re(); },
-      fpay: el => { this.pay = this.pay === el.dataset.v ? "" : el.dataset.v; re(); },
+      fpay: el => { this.pay = this.pay === el.dataset.v ? "" : el.dataset.v; this.sincronizarPagamento("pay"); re(); },
       fproj: el => { this.project = el.dataset.v; re(); },
       fprojnew: () => { this.newProj = ""; re(); setTimeout(() => U.$("#f-newproj")?.focus(), 20); },
       fprojadd: async () => { const n = (this.newProj || "").trim(); if (n){ this.project = await app.novoProjeto(n); this.newProj = null; } re(); },
@@ -332,7 +415,8 @@ class FormLancamento {
     else if (t.id === "f-inst"){ this.inst = +t.value; if (this.inst > 1){ this.freq = "none"; this.bill = false; } re(); }
     else if (t.id === "f-bill"){ this.bill = t.checked; re(); }
     else if (t.id === "f-paidchk"){ this.paid = t.checked; re(); }
-    else if (t.id === "f-conta") this.conta = t.value;
+    else if (t.id === "f-conta"){ this.conta = t.value; if (this.kind === "transfer" && this.conta === this.contaDestino) this.contaDestino = ""; this.sincronizarPagamento("conta"); re(); }
+    else if (t.id === "f-destino"){ this.contaDestino = t.value; if (this.conta === this.contaDestino) this.conta = ""; re(); }
   }
   /** Enter: na frase preenche; no novo projeto cria; nos demais campos salva */
   enter(t){

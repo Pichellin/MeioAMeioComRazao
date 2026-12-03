@@ -503,6 +503,81 @@ final class Financeiro {
       'carteira' => $r['carteira_id'], 'cor' => $r['cor'], 'arquivada' => self::b($r['arquivada']), 'criado' => self::i($r['criado'])], self::dejson($r['extra']));
   }
 
+  /* =========================================================== (v2.2.0) dinheiro em espécie e conta obrigatória */
+  /** Garante que o usuário tenha a conta "Dinheiro em mãos" (tipo dinheiro): é para onde vai o saque e de onde
+      saem os gastos pagos em dinheiro. A pessoa pode renomear (Bolso, Bolsa…). Devolve [id, criou]. */
+  public function garantirDinheiro(string $uid): array {
+    $q = $this->db->prepare("SELECT id FROM mmr_conta_banco WHERE usuario_id = ? AND tipo = 'dinheiro' AND apagado = 0 ORDER BY criado, id LIMIT 1"); $q->execute([$uid]);
+    $id = $q->fetchColumn(); if ($id) return [$id, false];
+    $id = 'din-' . $uid;
+    $this->gravarConta($id, ['nome' => 'Dinheiro em mãos', 'tipo' => 'dinheiro', 'saldoInicial' => 0, 'dono' => $uid, 'criado' => self::agora()], $uid, $this->proximoSeq());
+    return [$id, true];
+  }
+  /** Conta bancária padrão do usuário para ligar lançamentos antigos: a do perfil ou, se não houver, a primeira
+      conta pessoal que não seja dinheiro nem cartão de crédito. */
+  private function contaPadraoDe(string $uid): ?string {
+    $q = $this->db->prepare("SELECT c.id FROM mmr_perfil_renda p JOIN mmr_conta_banco c ON c.id = p.conta_padrao_id
+      WHERE p.usuario_id = ? AND c.apagado = 0 AND COALESCE(c.tipo, '') NOT IN ('dinheiro', 'cartao')"); $q->execute([$uid]);
+    $id = $q->fetchColumn(); if ($id) return $id;
+    $q = $this->db->prepare("SELECT id FROM mmr_conta_banco WHERE usuario_id = ? AND apagado = 0 AND COALESCE(arquivada, 0) = 0
+      AND COALESCE(tipo, '') NOT IN ('dinheiro', 'cartao') ORDER BY criado, id LIMIT 1"); $q->execute([$uid]);
+    return $q->fetchColumn() ?: null;
+  }
+  /** Migração da v2.2.0 (uma vez só): cria o "Dinheiro em mãos" de cada usuário e liga os lançamentos antigos sem conta:
+      pago em dinheiro → Dinheiro em mãos de quem pagou; cartão de crédito → fica sem conta (exceção);
+      o resto → conta padrão de quem pagou. Quem não tem conta bancária fica sem conta e o app pede para revisar.
+      Antes de mexer, salva as tabelas num backup. Devolve o resumo ou null se já foi feita. */
+  public function migrarContas220(Backup $backup): ?array {
+    $this->db->exec("CREATE TABLE IF NOT EXISTS mmr_meta (chave VARCHAR(40) PRIMARY KEY, valor VARCHAR(255) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    if ($this->db->query("SELECT 1 FROM mmr_meta WHERE chave = 'migracao_220'")->fetchColumn()) return null;
+    $semConta = "m.apagado = 0 AND m.conta_banco_id IS NULL AND m.tipo <> 'transferencia'";
+    $total = (int)$this->db->query("SELECT COUNT(*) FROM mmr_movimentacao m WHERE $semConta")->fetchColumn();
+    $res = ['quando' => date('Y-m-d H:i:s'), 'contasDinheiro' => 0, 'analisados' => $total, 'dinheiro' => 0, 'padrao' => 0, 'credito' => 0, 'semConta' => 0, 'semDono' => 0,
+      'recorrentes' => 0, 'backup' => null, 'porUsuario' => []];
+    if ($total > 0) $res['backup'] = basename($backup->salvarTabelas(['mmr_conta_banco', 'mmr_movimentacao', 'mmr_recorrencia', 'mmr_perfil_renda'], 'antes-v2.2.0'));
+    $din = []; $pad = [];
+    foreach ($this->db->query("SELECT id FROM mmr_usuario")->fetchAll(PDO::FETCH_COLUMN) as $u){
+      [$din[$u], $criou] = $this->garantirDinheiro($u); if ($criou) $res['contasDinheiro']++;
+      $pad[$u] = $this->contaPadraoDe($u);
+      $res['porUsuario'][$u] = ['dinheiro' => 0, 'padrao' => 0, 'credito' => 0, 'semConta' => 0];
+    }
+    // quem é o dono do lançamento: o login ligado à pessoa; numa carteira privada ou individual, o dono da carteira
+    $dono = function(?string $uidMembro, $privada, ?string $donoCart, ?string $tipoCart) use ($din){
+      $u = $uidMembro ?: (((int)$privada || $tipoCart === 'individual') ? $donoCart : null);
+      return ($u && isset($din[$u])) ? $u : null;
+    };
+    $escolher = function(?string $u, ?string $pay) use ($din, $pad, &$res){
+      if (!$u){ $res['semDono']++; return null; }
+      if ($pay === 'credito'){ $res['credito']++; $res['porUsuario'][$u]['credito']++; return null; }
+      if ($pay === 'dinheiro'){ $res['dinheiro']++; $res['porUsuario'][$u]['dinheiro']++; return $din[$u]; }
+      if ($pad[$u]){ $res['padrao']++; $res['porUsuario'][$u]['padrao']++; return $pad[$u]; }
+      $res['semConta']++; $res['porUsuario'][$u]['semConta']++; return null;
+    };
+    $q = $this->db->query("SELECT m.id, s.forma_pagamento, mb.usuario_id AS uid_membro, c.privada, c.dono_usuario_id, c.tipo AS tipo_cart
+      FROM mmr_movimentacao m JOIN mmr_carteira c ON c.id = m.carteira_id LEFT JOIN mmr_saida s ON s.movimentacao_id = m.id
+      LEFT JOIN mmr_carteira_membro mb ON mb.carteira_id = m.carteira_id AND mb.id = m.membro_id WHERE $semConta");
+    $upd = $this->db->prepare("UPDATE mmr_movimentacao SET conta_banco_id = ?, seq = ?, versao = versao + 1, atualizado = ? WHERE id = ?");
+    foreach ($q->fetchAll() as $r){
+      $conta = $escolher($dono($r['uid_membro'], $r['privada'], $r['dono_usuario_id'], $r['tipo_cart']), $r['forma_pagamento']);
+      if ($conta) $upd->execute([$conta, $this->proximoSeq(), self::agora(), $r['id']]);
+    }
+    // recorrências: o modelo também ganha a conta, para os próximos lançamentos já virem ligados
+    $q = $this->db->query("SELECT r.id, r.carteira_id, r.tipo, r.modelo, c.privada, c.dono_usuario_id, c.tipo AS tipo_cart FROM mmr_recorrencia r
+      JOIN mmr_carteira c ON c.id = r.carteira_id WHERE r.apagado = 0 AND r.tipo <> 'transferencia'");
+    $mb = $this->db->prepare("SELECT usuario_id FROM mmr_carteira_membro WHERE carteira_id = ? AND id = ?");
+    $updR = $this->db->prepare("UPDATE mmr_recorrencia SET modelo = ?, seq = ?, versao = versao + 1, atualizado = ? WHERE id = ?");
+    foreach ($q->fetchAll() as $r){
+      $m = self::dejson($r['modelo']); if (!empty($m['conta'])) continue;
+      $membro = $r['tipo'] === 'entrada' ? ($m['receivedBy'] ?? null) : ($r['tipo'] === 'acerto' ? ($m['from'] ?? null) : ($m['paidBy'] ?? null));
+      $uidM = null; if ($membro){ $mb->execute([$r['carteira_id'], $membro]); $uidM = $mb->fetchColumn() ?: null; }
+      $u = $dono($uidM, $r['privada'], $r['dono_usuario_id'], $r['tipo_cart']); if (!$u) continue;
+      $pay = $m['pay'] ?? null; $conta = $pay === 'credito' ? null : ($pay === 'dinheiro' ? $din[$u] : $pad[$u]);
+      if (!$conta) continue;
+      $m['conta'] = $conta; $updR->execute([json_encode($m, JSON_UNESCAPED_UNICODE), $this->proximoSeq(), self::agora(), $r['id']]); $res['recorrentes']++;
+    }
+    return $res;
+  }
+
   /* =========================================================== migração da tabela "documentos" (v1.x → v2.0.0) */
   /** Copia tudo de "documentos" para as tabelas mmr_, confere documento por documento e só então apaga "documentos".
       Se qualquer conferência falhar, desfaz a cópia e não apaga nada. */

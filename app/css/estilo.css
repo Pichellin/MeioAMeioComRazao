@@ -268,3 +268,9 @@ body.simples .hint{display:none}
 /* ===== v2.1.1 · aba "Minhas finanças" em duas linhas: ícones alinhados no topo ===== */
 .tabs a{justify-content:flex-start;line-height:1.15;font-size:11.5px}
 .tabs a svg{flex:none}
+
+/* ===== v2.2.0 · Saque / transferência (janela em cinza-azulado) ===== */
+#sheet.k-transfer{--accent:#5d6b7a; --accent-ink:#fff; --accent-soft:color-mix(in srgb,#5d6b7a 14%,var(--surface)); border-top:4px solid var(--accent)}
+#sheet.k-transfer .inp.amount{color:var(--accent)}
+#sheet.k-transfer .seg button.on{background:var(--accent);color:var(--accent-ink)}
+b.neg{color:var(--bad)}

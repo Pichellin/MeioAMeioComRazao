@@ -25,7 +25,7 @@ final class Api {
   private const MAX_TENTATIVAS = 5;          // erros de código antes de ele ser anulado
   private const INTERVALO_REENVIO = 60000;   // ms entre dois envios para o mesmo e-mail
 
-  public const VERSAO = '2.1.1';
+  public const VERSAO = '2.2.0';
   public function __construct(array $cfg, array $cfgEmail){
     $this->cfg = $cfg + ['email' => $cfgEmail, 'backup_dias' => 30, 'fuso' => 'America/Sao_Paulo'];
     @date_default_timezone_set((string)$this->cfg['fuso']);   // o XAMPP vem com o fuso da Alemanha: datas dos backups no horário de Brasília
@@ -90,6 +90,12 @@ final class Api {
       $this->fin->criarEsquema();
       $mig = $this->fin->migrarDocumentos($this->backup());
       if ($mig !== null) $this->db->prepare("REPLACE INTO mmr_meta (chave, valor) VALUES ('migracao_v2', ?)")->execute([json_encode($mig + ['quando' => date('Y-m-d H:i:s')])]);
+      // (v2.2.0) "Dinheiro em mãos" de cada usuário e lançamentos antigos ligados a uma conta (uma vez só, com backup antes)
+      $m220 = $this->fin->migrarContas220($this->backup());
+      if ($m220 !== null){
+        $this->db->exec("ALTER TABLE mmr_meta MODIFY valor MEDIUMTEXT NOT NULL");
+        $this->db->prepare("REPLACE INTO mmr_meta (chave, valor) VALUES ('migracao_220', ?)")->execute([json_encode($m220, JSON_UNESCAPED_UNICODE)]);
+      }
       $this->marcarEsquema();
     }
   }
@@ -165,6 +171,7 @@ final class Api {
     return $u;
   }
   private function novaSessao(array $u): array {
+    try { $this->fin?->garantirDinheiro($u['id']); } catch (Throwable $e) {}   // (v2.2.0) todo usuário tem o "Dinheiro em mãos"
     $token = bin2hex(random_bytes(32));
     $this->db->prepare('INSERT INTO mmr_sessao (token, usuario_id, expira) VALUES (?,?,?)')->execute([$token, $u['id'], self::agora() + $this->cfg['sessao_dias'] * 86400000]);
     $this->db->prepare('DELETE FROM mmr_sessao WHERE expira < ?')->execute([self::agora()]);
@@ -285,6 +292,13 @@ final class Api {
   }
 
   /** (V15) Pessoas com login ativo, para ligar cada pessoa da carteira ao seu usuário */
+  /** (v2.2.0) O que a migração da v2.2.0 fez com os lançamentos deste usuário (para o aviso no app) */
+  protected function acaoMigracao(array $c): array {
+    $v = $this->db->query("SELECT valor FROM mmr_meta WHERE chave = 'migracao_220'")->fetchColumn();
+    $m = $v ? (json_decode((string)$v, true) ?: []) : [];
+    $meu = $m['porUsuario'][$this->usuario['id']] ?? null;
+    return ['feita' => (bool)$m, 'quando' => $m['quando'] ?? null, 'meu' => $meu, 'backup' => $m['backup'] ?? null];
+  }
   protected function acaoPessoas(array $c): array {
     return ['pessoas' => array_map(fn($u) => ['id' => $u['id'], 'nome' => $u['nome'], 'email' => $u['email']],
       $this->db->query('SELECT id, nome, email FROM mmr_usuario WHERE verificado = 1 ORDER BY nome')->fetchAll())];

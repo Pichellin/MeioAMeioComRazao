@@ -119,14 +119,26 @@ class Consolidado {
   /** Todas as contas que eu vejo: minhas pessoais + conjuntas das minhas carteiras */
   minhasContas(){ const ids = new Set(this.S.carteiras().map(w => w.id)); return (this.S.contas || []).filter(k => k.dono === this.eu || (k.carteira && ids.has(k.carteira))); }
   nomeConta(id){ const k = (this.S.contas || []).find(x => x.id === id); return k ? k.nome || Config.tipoConta(k.tipo) : ""; }
-  /** Efeito de um lançamento na conta: entrada soma; saída, aporte e acerto diminuem (pendente não conta) */
-  static efeitoConta(e){ if (Financas.pendente(e)) return 0; const v = +e.amount || 0; return Financas.tipo(e) === "income" ? v : -v; }
+  /** Efeito de um lançamento na conta: entrada soma; saída, aporte e acerto diminuem (pendente não conta).
+      (v2.2.0) Saque/transferência: sai da conta de origem (e.conta) e entra na de destino (e.contaDestino). */
+  static efeitoConta(e, id = e.conta){
+    if (Financas.pendente(e)) return 0; const v = +e.amount || 0;
+    if (Financas.tipo(e) === "transfer") return (id === e.contaDestino ? v : 0) - (id === e.conta ? v : 0);
+    return id === e.conta ? (Financas.tipo(e) === "income" ? v : -v) : 0;
+  }
+  /** (v2.2.0) Minha conta de dinheiro em espécie ("Dinheiro em mãos", bolso, bolsa…) */
+  contaDinheiro(){ return (this.S.contas || []).find(k => k.dono === this.eu && k.tipo === "dinheiro" && !k.arquivada) || null; }
+  static ehDinheiro(k){ return !!k && k.tipo === "dinheiro"; }
+  conta(id){ return (this.S.contas || []).find(k => k.id === id) || null; }
+  /** Saldo atual de uma conta (ou null se eu não a vejo) */
+  saldoConta(id){ return this.saldosContas().find(x => x.conta.id === id)?.saldo ?? null; }
   /** Saldo de cada conta: saldo inicial + lançamentos de todas as carteiras que eu acompanho */
   saldosContas(){
     const contas = this.minhasContas(), mapa = new Map(contas.map(k => [k.id, {conta: k, saldo: +k.saldoInicial || 0, mov: 0}]));
     const vistas = new Set(), carteiras = [...this.minhas().map(x => x.w), ...this.S.carteiras().filter(w => w.id === this.S.wid)];
     for (const w of carteiras){ if (vistas.has(w.id)) continue; vistas.add(w.id);
-      for (const e of this.lancDe(w)){ const x = e.conta && mapa.get(e.conta); if (!x) continue; const ef = Consolidado.efeitoConta(e); if (ef){ x.saldo += ef; x.mov++; } } }
+      for (const e of this.lancDe(w)) for (const id of [e.conta, Financas.tipo(e) === "transfer" ? e.contaDestino : null]){
+        const x = id && mapa.get(id); if (!x) continue; const ef = Consolidado.efeitoConta(e, id); if (ef){ x.saldo += ef; x.mov++; } } }
     return [...mapa.values()].sort((a, b) => (a.conta.arquivada ? 1 : 0) - (b.conta.arquivada ? 1 : 0) || String(a.conta.nome).localeCompare(String(b.conta.nome)));
   }
 

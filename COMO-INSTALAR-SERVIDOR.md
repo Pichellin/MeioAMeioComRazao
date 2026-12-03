@@ -1,4 +1,4 @@
-# Como instalar o servidor no XAMPP (v2.1.1 — interface simples, banco financeiro mmr_, contas bancárias, login por e-mail, saldo da pessoa e backup)
+# Como instalar o servidor no XAMPP (v2.2.0 — saque e dinheiro em mãos, interface simples, banco financeiro mmr_, contas bancárias, login por e-mail, saldo da pessoa e backup)
 
 Com o servidor, o app guarda os dados no MySQL do notebook e todo mundo da casa usa os mesmos dados: pelo navegador do notebook, pelo navegador do celular ou pelo APK. Cada pessoa entra com o **seu e-mail** e a sua senha, e todo e-mail é validado com um **código de 6 números** enviado para ele.
 
@@ -139,6 +139,19 @@ O XAMPP vem com o usuário `root` **sem senha**. O `criar-usuario-mysql.bat` cri
 | Quer **apagar tudo e recomeçar** | Rode o **`zerar-banco.bat`** (pasta da versão). Ele pede para digitar `APAGAR`, faz um backup completo em `api\privado\backups\meioameio-antigas-zerar-….sql` e só então apaga e recria o banco vazio. Ao abrir o app, ele cria as tabelas e pede o administrador. Nos celulares, é preciso entrar de novo |
 
 A partir da **v2.0.0** as tabelas são as do banco financeiro `mmr_` (veja `BANCO-DE-DADOS.md`).
+
+## Atualizar para a v2.2.0 (saque, dinheiro em mãos e conta obrigatória)
+
+| Passo | O que fazer |
+|---|---|
+| 1 | Rode o `copiar-para-xampp.bat` da pasta v2.2.0 e abra o app com **Ctrl+F5** |
+| 2 | No primeiro acesso o servidor faz sozinho, uma vez só: backup (`api\privado\backups\meioameio-antigas-antesv220-….sql`), cria o **Dinheiro em mãos** de cada usuário e liga os lançamentos antigos a uma conta |
+| 3 | No Início, cada pessoa vê o aviso "Atualização 2.2.0" com quantos lançamentos foram ligados; os que ficaram sem conta aparecem em "revisar" |
+| 4 | Gere o APK de novo (versionCode 22) e atualize os celulares. O APK antigo continua abrindo e os totais ficam certos, mas ele não tem a aba Saque nem a conta obrigatória e mostra um saque na lista como se fosse despesa |
+
+| Para voltar atrás | Como |
+|---|---|
+| Desfazer a ligação das contas | Restaure o backup `antesv220` pelo phpMyAdmin (Importar) e use a pasta v2.1.1 |
 
 ## Atualizar para a v2.1.1 (voltar ao simples)
 
