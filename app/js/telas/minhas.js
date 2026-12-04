@@ -54,7 +54,7 @@ class TelaMinhas extends Tela {
       <div class="hint">Saldo = saldo inicial + entradas − saídas, aportes e acertos feitos com a conta, em todas as carteiras. Previstos e contas não pagas ainda não contam.</div>`});
   }
   cardRegra(p, s){
-    const g = this.k.porGrupo(p), gp = {nec: 50, des: 30, inv: 20, ...(s.pf.d.grupos || {})}, base = s.entradas;
+    const g = this.k.porGrupo(p), gp = this.k.percentuais(), base = s.entradas;
     const blocos = Config.GRUPOS.map(x => {
       const v = g[x.id], lim = base * (+gp[x.id] || 0) / 100;
       const tom = x.id === "inv" ? (lim && v >= lim ? "good" : "") : Financas.estadoMeta(v, lim);

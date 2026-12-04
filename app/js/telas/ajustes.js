@@ -10,7 +10,7 @@ class TelaAjustes extends Tela {
     const c = this.c;
     const secoes = [["perfil", "Meu perfil", () => this.secPerfil(c)], ["contas", "Minhas contas", () => this.secContas(c)],
       ["pessoas", c.tipo === "individual" ? "Titular" : "Pessoas e divisão", () => this.secPessoas(c)], ["renda", "Receitas e mês financeiro", () => this.secRenda(c)],
-      ["regra", "Regra 50/30/20", () => this.secRegra(c)], ["categorias", "Categorias", () => this.secCategorias(c)],
+      ["regra", `Regra ${c.rotuloRegra()}`, () => this.secRegra(c)], ["categorias", "Categorias", () => this.secCategorias(c)],
       ["recorrentes", "Recorrentes", () => this.secRecorrentes(c)], ["projetos", "Projetos", () => this.secProjetos(c)],
       ["carteira", "Carteira", () => this.secCarteira(c) + this.secCarteiras()], ["servidor", "Servidor e usuários", () => this.secServidor()],
       ["aparencia", "Exportar e tema", () => this.secAparencia()]];
@@ -84,7 +84,7 @@ class TelaAjustes extends Tela {
     const pcts = [50, 60, 70, 75, 80, 85, 90, 95, 100].map(n => [n, `${n}% da renda`]);
     // (v3.0.0) sem renda digitada: só preferências. A renda é o que foi lançado como Receita.
     const pp = pf.periodo(0), rr = k.resumo(pp);
-    let corpo = `<div class="sub">O app trabalha só com <b>valores reais</b>: a sua renda é o que você lança como <b>Receita</b> (salário, extras…), em qualquer carteira. Ela é a base das metas 50/30/20, do alerta e da divisão "com Razão %".</div>
+    let corpo = `<div class="sub">O app trabalha só com <b>valores reais</b>: a sua renda é o que você lança como <b>Receita</b> (salário, extras…), em qualquer carteira. Ela é a base das metas ${c.rotuloRegra()}, do alerta e da divisão "com Razão %".</div>
       ${Linha.html(`Receitas lançadas em ${U.esc(pp.mes || pp.label)}`, `<b class="num">${U.money(rr.entradas)}</b>`)}
       ${!rr.entradas && this.pode ? `<div class="row">${Botao.html({texto: "Lançar receita", acao: "primeirareceita", tam: "sm"})}</div>` : ""}
       <div class="grid2">${Campo.select({rotulo: "Meu mês pessoal começa no dia", id: "pf-dia", opcoes: Campo.DIAS_DO_MES, valor: pf.diaPagto})}${Campo.select({rotulo: "Avisar quando os gastos passarem de", id: "pf-alerta", opcoes: pcts.map(([n]) => [n, `${n}% das entradas`]), valor: pf.alertaPct})}</div>`;
@@ -169,7 +169,7 @@ class TelaAjustes extends Tela {
   /** (v3.0.0) Mês financeiro e receitas REAIS de cada pessoa (nada é digitado aqui: vem dos lançamentos) */
   secRenda(c){
     const ms = c.ativos(), p = c.periodo(0, "mes"), pa = c.periodo(-1, "mes");
-    let corpo = `<div class="sub">A renda é o que foi <b>lançado como Receita</b>. Para uma pessoa com login, contam as receitas dela em todas as carteiras. As metas 50/30/20 usam as receitas do próprio mês; a divisão "com Razão %" usa as do mês anterior fechado.</div>`;
+    let corpo = `<div class="sub">A renda é o que foi <b>lançado como Receita</b>. Para uma pessoa com login, contam as receitas dela em todas as carteiras. As metas ${c.rotuloRegra()} usam as receitas do próprio mês; a divisão "com Razão %" usa as do mês anterior fechado.</div>`;
     corpo += `<div class="kv sub"><span></span><span class="num">${U.esc(pa.short)} · ${U.esc(p.short)}</span></div>`
       + ms.map(m => Linha.html(U.esc(m.name) + (m.uid ? "" : ` <span class="sub">${this.app.repo.emServidor ? "(sem login: só desta carteira)" : ""}</span>`), `<span class="num">${U.money(c.rendaMembroNo(m, pa))} · <b>${U.money(c.rendaMembroNo(m, p))}</b></span>`)).join("");
     if (ms.length > 1) corpo += Linha.html("Total da carteira", `<span class="num">${U.money(c.renda(pa))} · <b>${U.money(c.renda(p))}</b></span>`, "sub");
@@ -185,7 +185,7 @@ class TelaAjustes extends Tela {
       <span class="sub num" style="text-align:right">${renda ? U.money(renda * (+gp[g.id] || 0) / 100) : "–"}</span></div>`).join("");
     if (!renda) corpo += `<div class="hint">Ainda não há receita lançada neste mês: as metas aparecem assim que a primeira entrar.</div>`;
     if (!ok) corpo += `<div class="err">Os três percentuais precisam somar 100%.</div>`;
-    return Card.html({titulo: "Regra 50/30/20", id: "regra", direita: ok ? Pill.html("soma 100%") : Pill.html(`soma ${U.r2(soma)}%`, "bad"), corpo});
+    return Card.html({titulo: `Regra ${Carteira.rotuloRegra(gp)}`, id: "regra", direita: ok ? Pill.html("soma 100%") : Pill.html(`soma ${U.r2(soma)}%`, "bad"), corpo});
   }
   /** Árvore de categorias: cada raiz pode abrir (▸) e mostrar as filhas; + Sub cria subcategoria; ✕ remove ou arquiva */
   linhaCat(c, cat, nivel){

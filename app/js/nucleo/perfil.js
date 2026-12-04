@@ -94,7 +94,12 @@ class Consolidado {
     }
     return [...mapa.values()].sort((a, b) => b.valor - a.valor);
   }
-  /** Regra 50/30/20 pessoal: Necessidades e Desejos (minha parte das despesas) e Reserva (meus aportes) */
+  /** (v3.1.1) % da regra na visão "Eu": os da minha carteira individual; sem individual, os da carteira atual; senão 50/30/20 */
+  percentuais(){
+    const ind = this.minhas().find(x => x.w.tipo === "individual")?.w || this.S.carteira;
+    return ind ? ind.percentuais() : {nec: 50, des: 30, inv: 20};
+  }
+  /** Regra pessoal: Necessidades e Desejos (minha parte das despesas) e Reserva (meus aportes) */
   porGrupo(p){
     const g = {nec: 0, des: 0, inv: 0};
     for (const {w, mid} of this.minhas()) for (const e of Financas.efetivos(Financas.noPeriodo(p, this.lancDe(w)))){

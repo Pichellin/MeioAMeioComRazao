@@ -105,6 +105,9 @@ class Carteira {
   /** (v3.0.0) Renda REAL da carteira no período: receitas lançadas de todas as pessoas (individual, casal ou grupo) */
   renda(p = this.periodo(0, "mes")){ return this.ativos().reduce((s, m) => s + this.rendaMembroNo(m, p), 0); }
   percentuais(){ return {nec: 50, des: 30, inv: 20, ...(this.d.groups || {})}; }
+  /** (v3.1.1) "50/30/20" com os % que a pessoa escolheu em Ajustes › Regra (ex.: "60/25/15") */
+  static rotuloRegra(g){ const f = v => String(U.r2(+v || 0)).replace(".", ","); return `${f(g.nec)}/${f(g.des)}/${f(g.inv)}`; }
+  rotuloRegra(){ return Carteira.rotuloRegra(this.percentuais()); }
   /** Metas valem só no mês e no ano; em % usam a renda real DO PRÓPRIO período (no ano, as receitas do ano) */
   static temMeta(p){ return !p || p.unit === "mes" || p.unit === "ano"; }
   limiteGrupo(g, p = this.periodo(0, "mes")){ return Carteira.temMeta(p) ? this.renda(p) * (+this.percentuais()[g] || 0) / 100 : 0; }

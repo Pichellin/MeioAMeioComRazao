@@ -146,10 +146,10 @@ class FormLancamento {
       + `<div class="f"><span>Destino</span>${new SeletorCategoria(this.c, this.cat).html(["inv"])}</div>` + this.campoData()
       + (this.c.multi ? this.pessoas("Quem aportou", "fpaid", this.paidBy) : "");
     return this.campoItem("Ex.: Reserva do mês, CDB 110%") + this.campoNota("Ex.: Aplicado no banco X, resgate em 2027")
-      + `<div class="f"><span>Destino (20% Reserva e investimento)</span>${new SeletorCategoria(this.c, this.cat).html(["inv"])}</div>`
+      + `<div class="f"><span>Destino (${this.c.percentuais().inv}% Reserva e investimento)</span>${new SeletorCategoria(this.c, this.cat).html(["inv"])}</div>`
       + `<div class="grid2">${this.campoData()}${this.campoRepetir()}</div>`
       + (this.c.multi ? this.pessoas("Quem aportou", "fpaid", this.paidBy) : "")
-      + `<div class="hint">Aporte é dinheiro guardado ou investido: conta para a meta de 20%, sai do saldo em conta e não entra como despesa.</div>`;
+      + `<div class="hint">Aporte é dinheiro guardado ou investido: conta para a meta de ${this.c.percentuais().inv}%, sai do saldo em conta e não entra como despesa.</div>`;
   }
   htmlReceita(){
     if (!this.completo) return this.campoItem("Ex.: Salário, Freela, Reembolso")

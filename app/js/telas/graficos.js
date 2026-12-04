@@ -19,7 +19,7 @@ class TelaGraficos extends Tela {
     if (this.app.simples)   // (v2.1.0) modo simples: só categorias e tendência
       return Card.html({titulo: "Por categoria", direita: `<span class="sub num">${U.money(Financas.soma(desp))}</span>`, corpo: desp.length ? this.caixa("chCat", "Gastos por categoria") : Vazio.html("Sem gastos neste período.")})
         + Card.html({titulo: `Últimos ${n} ${nome}`, corpo: this.caixa("chTrend", "Tendência")});
-    return (desp.length || ap.length ? Card.html({titulo: "Regra 50/30/20 na prática", corpo: this.caixa("chGrp", "Distribuição por grupo")}) : "")
+    return (desp.length || ap.length ? Card.html({titulo: `Regra ${c.rotuloRegra()} na prática`, corpo: this.caixa("chGrp", "Distribuição por grupo")}) : "")
       + Card.html({titulo: "Por categoria", direita: `<span class="sub num">${U.money(Financas.soma(desp))}</span>`, corpo: desp.length ? this.caixa("chCat", "Gastos por categoria") : Vazio.html("Sem gastos neste período.")})
       + (desp.some(e => e.pay) ? Card.html({titulo: "Por forma de pagamento", corpo: this.caixa("chPay", "Gastos por forma de pagamento")}) : "")
       + (c.multi && desp.length ? Card.html({titulo: "Comparação entre pessoas", direita: Pill.html("pagou × parte", "muted"), corpo: this.caixa("chMem", "Comparação entre pessoas")}) : "")
