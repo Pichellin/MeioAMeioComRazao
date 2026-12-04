@@ -134,7 +134,8 @@ class FormLancamento {
   campoRepetir(desativado){ return this.editando ? "<span></span>" : Campo.select({rotulo: "Repetir", id: "f-freq", opcoes: Object.entries(Config.FREQ), valor: this.freq, desativado}); }
   campoItem(ex){ return Campo.texto({rotulo: "Item - Produto", id: "f-desc", valor: this.desc, placeholder: ex}); }
   campoNota(ex){ return Campo.area({rotulo: "Descritivo", id: "f-note", valor: this.note, placeholder: ex}); }
-  pessoas(rotulo, acao, sel){ return Campo.rotulo(rotulo, Chips.html({acao, itens: this.c.ativos(), selecionado: sel})); }
+  /** (v3.1.0) Quem pagou / recebeu: cartões com as iniciais coloridas de cada pessoa */
+  pessoas(rotulo, acao, sel){ return Campo.rotulo(rotulo, Iniciais.escolha({acao, itens: this.c.ativos(), selecionado: sel})); }
 
   htmlAcerto(){
     return this.pessoas("Quem pagou", "ffrom", this.from) + this.pessoas("Para quem", "fto", this.to)
@@ -371,7 +372,18 @@ class FormLancamento {
       fsplit: el => { this.splitMode = el.dataset.v; if (this.splitMode === "custom" && !Object.keys(this.custom).length){ const r = this.c.partesRazao(this.date); this.c.ativos().forEach(m => this.custom[m.id] = String(U.r2(r[m.id])).replace(".", ",")); } re(); },
       phrase: () => this.preencher(),
       fsave: async el => { el.disabled = true; await this.salvar(); if (el.isConnected) el.disabled = false; },
-      fdelete: el => app.confirmar(el, "fdel", async () => { if (await app.repo.del(`${this.c.caminho}/expenses/${this.id}`)){ app.janela.fechar(); app.aviso.mostrar("Lançamento excluído."); if (this.kind === "income") app.carregarEntradas?.(); } }),
+      fdelete: el => app.confirmar(el, "fdel", async () => {
+        const caminho = `${this.c.caminho}/expenses/${this.id}`, antes = app.S.lancamentos.find(x => x.id === this.id), kind = this.kind;
+        if (await app.repo.del(caminho)){
+          app.janela.fechar(); if (kind === "income") app.carregarEntradas?.();
+          // (v3.1.0) apagou sem querer? DESFAZER grava o mesmo lançamento de volta (mesmo id)
+          if (!antes) return app.aviso.mostrar("Lançamento excluído.");
+          const doc = {...antes}; delete doc.id;
+          app.aviso.desfazer(`${antes.desc || "Lançamento"} excluído.`, async () => {
+            if (await app.repo.set(caminho, doc)){ app.sync.aplicarLocal?.(antes.id, doc); app.render(); app.aviso.mostrar("Lançamento de volta."); if (kind === "income") app.carregarEntradas?.(); }
+          });
+        }
+      }),
       fdelall: el => app.confirmar(el, "fdelall", async () => {
         const g = this.installment?.group; if (!g) return; const lista = app.S.lancamentos.filter(x => x.installment?.group === g);
         for (const x of lista) await app.repo.del(`${this.c.caminho}/expenses/${x.id}`);

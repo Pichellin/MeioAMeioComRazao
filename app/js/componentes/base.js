@@ -29,6 +29,42 @@ class Avatar {
   static html(m){ return `<span class="avatar" style="background:${U.esc(m?.color || "#5d6b7a")}">${U.esc((m?.name || "?").slice(0, 1).toUpperCase())}</span>`; }
 }
 
+/** (v3.1.0) Iniciais de uma pessoa (pessoa001 → P1; Ana Souza → AS) */
+class Iniciais {
+  static de(nome){
+    const n = String(nome || "?").trim(), num = n.match(/^([A-Za-zÀ-ÿ])[A-Za-zÀ-ÿ]*0*(\d+)$/);
+    if (num) return (num[1] + num[2]).toUpperCase().slice(0, 3);
+    const p = n.split(/\s+/).filter(Boolean);
+    return ((p[0] || "?")[0] + (p.length > 1 ? p[p.length - 1][0] : "")).toUpperCase();
+  }
+  /** Cartões de pessoas com iniciais coloridas (escolha de quem pagou/recebeu). Mesmos data-act/data-v dos chips. */
+  static escolha({acao, itens, selecionado}){
+    return `<div class="pessoas-av" role="radiogroup">${itens.map(x => `<button type="button" class="${selecionado === x.id ? "on" : ""}" role="radio" aria-checked="${selecionado === x.id}" data-act="${acao}" data-v="${U.esc(x.id)}" style="--pc:${U.esc(x.color || "#0f6e6a")}">
+      <span class="av" style="background:${U.esc(x.color || "#0f6e6a")}">${U.esc(Iniciais.de(x.name))}</span><span>${U.esc(x.name)}</span></button>`).join("")}</div>`;
+  }
+}
+
+/** (v3.1.0) Balança da Razão: dois pratos que pesam valores; o mais pesado desce.
+    esq/dir: {sigla, nome, valor (texto), cor, corTexto?}; pesoE/pesoD: números que decidem a inclinação. */
+class Balanca {
+  static html({esq, dir, pesoE, pesoD, frase = "", rodape = "", aria = "Balança"}){
+    const e = Math.max(0, +pesoE || 0), d = Math.max(0, +pesoD || 0);
+    const ang = e + d > 0 ? -Math.max(-12, Math.min(12, (e - d) / (e + d) * 40)) : 0;
+    const rad = ang * Math.PI / 180, meia = 130, yE = 72 - meia * Math.sin(rad), yD = 72 + meia * Math.sin(rad);
+    const prato = (lado, x, y) => `<div class="prato ${lado}" style="top:${Math.round(y - 30)}px"><span class="av" style="background:${U.esc(x.cor)};color:${U.esc(x.corTexto || "#fff")}">${U.esc(x.sigla)}</span>
+      <span class="nm">${U.esc(x.nome)}</span><b class="num">${x.valor}</b></div>`;
+    return `<div class="balanca" role="img" aria-label="${U.esc(aria)}"><div class="braco" style="transform:rotate(${ang.toFixed(1)}deg)"></div><div class="pe"></div><div class="eixo"></div><div class="base"></div>
+      ${prato("e", esq, yE)}${prato("d", dir, yD)}</div>${frase || rodape ? `<div class="balanca-frase">${frase ? `<b>${frase}</b>` : ""}${frase && rodape ? "<br>" : ""}${rodape ? `<span class="sub">${rodape}</span>` : ""}</div>` : ""}`;
+  }
+  /** Entrou × Saiu (visão "Eu" e carteira individual) */
+  static entradasSaidas(entra, sai){
+    const frase = !entra && !sai ? "" : entra >= sai ? "A balança pende para o lado bom." : "Saiu mais do que entrou.";
+    return Balanca.html({esq: {sigla: "+", nome: "Entrou", valor: U.money(entra), cor: "color-mix(in srgb,var(--good) 22%,var(--surface))", corTexto: "var(--good)"},
+      dir: {sigla: "−", nome: "Saiu", valor: U.money(sai), cor: "color-mix(in srgb,var(--bad) 20%,var(--surface))", corTexto: "var(--bad)"},
+      pesoE: entra, pesoD: sai, frase, aria: `Entrou ${U.money(entra)}, saiu ${U.money(sai)}`});
+  }
+}
+
 class Info {
   /** Botão (i) que mostra uma explicação */
   static html(texto){ return `<button class="info" data-act="info" data-txt="${U.esc(texto)}" aria-label="Sobre este número" title="${U.esc(texto)}">i</button>`; }
@@ -101,6 +137,13 @@ class Indicador {
 class Aviso {
   constructor(el){ this.el = el; this.t = null; }
   mostrar(msg, tom = ""){ this.el.textContent = msg; this.el.className = tom; clearTimeout(this.t); this.t = setTimeout(() => { this.el.textContent = ""; }, Math.max(3600, String(msg).length * 60)); }
+  /** (v3.1.0) Aviso com o botão DESFAZER por alguns segundos (ex.: lançamento apagado sem querer) */
+  desfazer(msg, fn, ms = 6000){
+    this.el.className = ""; this.el.textContent = msg;
+    const b = document.createElement("button"); b.className = "desfazer"; b.type = "button"; b.textContent = "DESFAZER";
+    b.addEventListener("click", ev => { ev.stopPropagation(); clearTimeout(this.t); this.el.textContent = ""; fn(); }, {once: true});
+    this.el.appendChild(b); clearTimeout(this.t); this.t = setTimeout(() => { this.el.textContent = ""; }, ms);
+  }
 }
 
 /** Janela que sobe de baixo (sheet). Guarda qual formulário/janela está aberta. */

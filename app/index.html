@@ -1,14 +1,14 @@
 <!DOCTYPE html>
-<html data-versao="3.0.0" lang="pt-BR">
+<html data-versao="3.1.0" lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Meio a Meio com Razão</title>
-<link rel="stylesheet" href="vendor/fonts/fontes.css?v=3.0.0">
-<script src="vendor/chart.umd.js?v=3.0.0"></script>
-<script src="vendor/xlsx.full.min.js?v=3.0.0"></script>
-<link rel="stylesheet" href="css/estilo.css?v=3.0.0">
-<link rel="stylesheet" href="css/inicio.css?v=3.0.0">
+<link rel="stylesheet" href="vendor/fonts/fontes.css?v=3.1.0">
+<script src="vendor/chart.umd.js?v=3.1.0"></script>
+<script src="vendor/xlsx.full.min.js?v=3.1.0"></script>
+<link rel="stylesheet" href="css/estilo.css?v=3.1.0">
+<link rel="stylesheet" href="css/inicio.css?v=3.1.0">
 </head>
 <body>
 <!-- Tela inicial: apresentação hoje, login no futuro (ver js/inicio.js) -->
@@ -39,24 +39,27 @@
       <button class="sp-enter" id="sp-enter" type="submit">ENTRAR</button>
       <p class="sp-note">O acesso com usuário e senha chega numa próxima versão. Por enquanto, é só entrar.</p>
     </form>
-    <span class="sp-foot">v3.0.0 · Só valores reais</span>
+    <span class="sp-foot">v3.1.0 · Reestruturação</span>
   </div>
 </section>
 <div id="app">
   <header class="top">
     <div class="top-row">
       <span class="brand">MEIO A MEIO <b>com Razão</b></span>
-      <span id="syncState" class="pill muted">carregando…</span>
+      <span class="row" style="gap:6px"><span id="syncState" class="pill muted">carregando…</span>
+        <a href="#ajustes" class="icon-btn gear" id="gearBtn" aria-label="Ajustes"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a></span>
     </div>
-    <div class="top-row">
-      <button class="wallet-btn" data-act="wallets" id="walletBtn" aria-label="Trocar carteira">
-        <h1 id="walletName">Meio a Meio</h1><span id="walletType" class="pill"></span><span aria-hidden="true">▾</span>
+    <!-- (v3.1.0) seletor no topo: Eu (todas as carteiras juntas) · cada carteira · ▾ gerenciar -->
+    <div class="visao-row">
+      <div class="visao-chips" id="visaoChips" role="tablist" aria-label="De quem é a visão"></div>
+      <button class="chip wallet-btn" data-act="wallets" id="walletBtn" aria-label="Carteiras: trocar, criar ou gerenciar">
+        <h1 id="walletName" class="sr-only">Meio a Meio</h1><span id="walletType" class="sr-only"></span><span aria-hidden="true">▾</span>
       </button>
-      <div class="month-nav">
-        <button class="icon-btn" data-act="prev" aria-label="Período anterior">‹</button>
-        <button class="month-label" data-act="thismonth" id="monthLabel" style="background:none;border:0;cursor:pointer"></button>
-        <button class="icon-btn" data-act="next" aria-label="Próximo período">›</button>
-      </div>
+    </div>
+    <div class="top-row mes-row">
+      <button class="icon-btn" data-act="prev" aria-label="Período anterior">‹</button>
+      <button class="month-label" data-act="thismonth" id="monthLabel" style="background:none;border:0;cursor:pointer"></button>
+      <button class="icon-btn" data-act="next" aria-label="Próximo período">›</button>
     </div>
     <div class="seg unit-seg" id="unitSeg" role="tablist" aria-label="Visão"></div>
   </header>
@@ -67,10 +70,10 @@
 <nav class="tabs" aria-label="Seções">
   <div class="tabs-inner">
     <a href="#inicio" data-tab="inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Início</a>
-    <a href="#lancamentos" data-tab="lancamentos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Lançamentos</a>
-    <a href="#minhas" data-tab="minhas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/><path d="M17 4.5h4M19 2.5v4"/></svg>Minhas finanças</a>
-    <a href="#graficos" data-tab="graficos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Gráficos</a>
-    <a href="#ajustes" data-tab="ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Ajustes</a>
+    <a href="#lancamentos" data-tab="lancamentos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Extrato</a>
+    <span class="tab-vao" aria-hidden="true"></span>
+    <a href="#planejar" data-tab="planejar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>Planejar</a>
+    <a href="#graficos" data-tab="graficos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Relatórios</a>
   </div>
 </nav>
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -86,29 +89,30 @@
   window.addEventListener("unhandledrejection", function(ev){ avisar((ev.reason && ev.reason.message) || "erro"); });
 })();
 </script>
-<script src="js/nucleo/util.js?v=3.0.0"></script>
-<script src="js/nucleo/nativo.js?v=3.0.0"></script>
-<script src="js/nucleo/config.js?v=3.0.0"></script>
-<script src="js/nucleo/servidor.js?v=3.0.0"></script>
-<script src="js/nucleo/repositorio.js?v=3.0.0"></script>
-<script src="js/nucleo/carteira.js?v=3.0.0"></script>
-<script src="js/nucleo/financas.js?v=3.0.0"></script>
-<script src="js/nucleo/perfil.js?v=3.0.0"></script>
-<script src="js/nucleo/estado.js?v=3.0.0"></script>
-<script src="js/componentes/base.js?v=3.0.0"></script>
-<script src="js/componentes/item-lancamento.js?v=3.0.0"></script>
-<script src="js/componentes/calendario.js?v=3.0.0"></script>
-<script src="js/componentes/cards.js?v=3.0.0"></script>
-<script src="js/formularios/leitor-frase.js?v=3.0.0"></script>
-<script src="js/formularios/lancamento.js?v=3.0.0"></script>
-<script src="js/formularios/janelas.js?v=3.0.0"></script>
-<script src="js/formularios/exportador.js?v=3.0.0"></script>
-<script src="js/telas/entrada.js?v=3.0.0"></script>
-<script src="js/telas/inicio.js?v=3.0.0"></script>
-<script src="js/telas/lancamentos.js?v=3.0.0"></script>
-<script src="js/telas/graficos.js?v=3.0.0"></script>
-<script src="js/telas/ajustes.js?v=3.0.0"></script>
-<script src="js/telas/minhas.js?v=3.0.0"></script>
-<script src="js/app.js?v=3.0.0"></script>
+<script src="js/nucleo/util.js?v=3.1.0"></script>
+<script src="js/nucleo/nativo.js?v=3.1.0"></script>
+<script src="js/nucleo/config.js?v=3.1.0"></script>
+<script src="js/nucleo/servidor.js?v=3.1.0"></script>
+<script src="js/nucleo/repositorio.js?v=3.1.0"></script>
+<script src="js/nucleo/carteira.js?v=3.1.0"></script>
+<script src="js/nucleo/financas.js?v=3.1.0"></script>
+<script src="js/nucleo/perfil.js?v=3.1.0"></script>
+<script src="js/nucleo/estado.js?v=3.1.0"></script>
+<script src="js/componentes/base.js?v=3.1.0"></script>
+<script src="js/componentes/item-lancamento.js?v=3.1.0"></script>
+<script src="js/componentes/calendario.js?v=3.1.0"></script>
+<script src="js/componentes/cards.js?v=3.1.0"></script>
+<script src="js/formularios/leitor-frase.js?v=3.1.0"></script>
+<script src="js/formularios/lancamento.js?v=3.1.0"></script>
+<script src="js/formularios/janelas.js?v=3.1.0"></script>
+<script src="js/formularios/exportador.js?v=3.1.0"></script>
+<script src="js/telas/entrada.js?v=3.1.0"></script>
+<script src="js/telas/inicio.js?v=3.1.0"></script>
+<script src="js/telas/lancamentos.js?v=3.1.0"></script>
+<script src="js/telas/graficos.js?v=3.1.0"></script>
+<script src="js/telas/ajustes.js?v=3.1.0"></script>
+<script src="js/telas/minhas.js?v=3.1.0"></script>
+<script src="js/telas/planejar.js?v=3.1.0"></script>
+<script src="js/app.js?v=3.1.0"></script>
 </body>
 </html>

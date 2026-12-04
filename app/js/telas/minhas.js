@@ -15,10 +15,10 @@ class TelaMinhas extends Tela {
     const s = this.k.resumo(p), pf = s.pf;
     let h = `<div class="greet"><h2>Minhas finanças</h2><p>${minhas.length} carteira${minhas.length > 1 ? "s" : ""} juntas · mês pessoal começa no dia ${pf.diaPagto}</p></div>`;
     if (this.app.simples){   // (v2.1.0) modo simples: o número que importa, as carteiras e as contas
-      h = `<div class="greet"><h2>Minhas finanças</h2></div>`;
+      h = `<div class="greet"><h2>Eu · tudo junto</h2></div>`;
       h += Card.html({classe: "saldo-simples", corpo: `<div class="sub">${s.sobra >= 0 ? "Sobra no mês" : "Falta no mês"} · ${U.esc(s.p.label)}</div><div class="big num ${s.sobra < 0 ? "c-bad" : ""}">${U.money(s.sobra)}</div>
-        ${s.entradas ? Barra.html(Math.min(100, s.pct), s.alerta) : ""}
-        <div class="row es"><span>Entradas <b class="num c-good">${U.money(s.entradas)}</b></span><span>Saídas <b class="num c-bad">${U.money(s.saidas)}</b></span></div>
+        ${this.app.telas.inicio.veioDe()}${s.entradas ? Barra.html(Math.min(100, s.pct), s.alerta) : ""}
+        ${Balanca.entradasSaidas(s.entradas, s.saidas)}
         ${!s.entradas && this.pode ? `<button class="link-linha" data-act="primeirareceita">Nenhuma receita lançada no mês · lançar ›</button>` : ""}`});
       return h + this.cardCarteiras(s) + this.cardContas();
     }

@@ -14,14 +14,14 @@ class App {
     this.aviso = new Aviso(U.$("#toast"));
     this.janela = new Janela(U.$("#scrim"), U.$("#sheet"));
     this.entrada = new TelaEntrada(this, U.$("#splash"));
-    this.telas = {inicio: new TelaInicio(this), lancamentos: new TelaLancamentos(this), graficos: new TelaGraficos(this), ajustes: new TelaAjustes(this), minhas: new TelaMinhas(this)};
+    this.telas = {inicio: new TelaInicio(this), lancamentos: new TelaLancamentos(this), graficos: new TelaGraficos(this), ajustes: new TelaAjustes(this), minhas: new TelaMinhas(this), planejar: new TelaPlanejar(this)};
     this.armados = {}; this.renderPendente = false;
     this.repo.aoPerderPermissao = () => { this.render(); this.aviso.mostrar("Você não tem permissão para alterar os dados desta página.", "bad"); };
     this.repo.aoErrar = msg => this.aviso.mostrar(msg, "bad");
     this.repo.aoSessaoExpirar = () => { this.aviso.mostrar("Sua sessão expirou. Entre de novo.", "bad"); this.repo.servidor?.esquecer(); setTimeout(() => location.reload(), 1500); };
     this.repo.aoMudarConexao = ok => { this.banner(ok ? "" : "Sem conexão com o servidor. O que você lançar agora não será salvo; confira o Wi-Fi e o XAMPP."); this.render(); };
   }
-  static ABAS = ["inicio", "lancamentos", "minhas", "graficos", "ajustes"];
+  static ABAS = ["inicio", "lancamentos", "minhas", "graficos", "ajustes", "planejar"];
   get tela(){ return this.telas[this.S.aba]; }
 
   async iniciar(){
@@ -67,7 +67,10 @@ class App {
     if (S.aba === "ajustes" && v.contains(document.activeElement) && document.activeElement.matches("input,select")){ this.renderPendente = true; return; }
     this.renderPendente = false;
     if (S.aba !== "graficos") this.telas.graficos.limpar();
-    U.$$(".tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === S.aba));
+    // (v3.1.0) "Eu · tudo junto" faz parte do Início; Ajustes abre pela engrenagem
+    U.$$(".tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === (S.aba === "minhas" ? "inicio" : S.aba)));
+    U.$("#gearBtn")?.classList.toggle("on", S.aba === "ajustes");
+    this.desenharVisao();
     U.$("#unitSeg").innerHTML = Seg.html({acao: "unit", opcoes: Object.entries(Config.UNIDADES), valor: S.unidade}).replace(/^<div[^>]*>|<\/div>$/g, "");
     U.$("#unitSeg").hidden = S.aba === "ajustes" || S.aba === "minhas";
     const sinc = U.$("#syncState"), r = this.repo;
@@ -86,6 +89,14 @@ class App {
     const p = S.aba === "minhas" ? this.consol.periodoDaTela() : S.periodo(); U.$("#monthLabel").textContent = p.label;
     v.innerHTML = this.tela.html(p) + this.rodapeModo();
     this.tela.depois(p);
+  }
+  /** (v3.1.0) Seletor no topo: "Eu · tudo junto" (quando a pessoa tem login) e uma pílula para cada carteira */
+  desenharVisao(){
+    const S = this.S, box = U.$("#visaoChips"); if (!box) return;
+    const eu = S.aba === "minhas", itens = [];
+    if (this.repo.uid) itens.push(`<button class="chip ${eu ? "on" : ""}" role="tab" aria-selected="${eu}" data-act="visao" data-v="eu">Eu · tudo junto</button>`);
+    for (const w of S.carteiras()) itens.push(`<button class="chip ${!eu && w.id === S.wid ? "on" : ""}" role="tab" aria-selected="${!eu && w.id === S.wid}" data-act="visao" data-v="${U.esc(w.id)}">${U.esc(w.nome)}</button>`);
+    const html = itens.join(""); if (box.innerHTML !== html) box.innerHTML = html;
   }
   boasVindas(){
     return Card.html({classe: "welcome", corpo: `${Pill.html("Bem-vindo")}<h2 class="big">Organize as contas sozinho, a dois ou com a república.</h2>
@@ -157,6 +168,12 @@ class App {
       editrec: () => this.aviso.mostrar("Lançamento previsto de uma recorrente. Para parar de repetir, vá em Ajustes."),
       info: el => this.aviso.mostrar(el.dataset.txt),
       minhas: () => { location.hash = "minhas"; },
+      visao: el => {   // (v3.1.0)
+        if (el.dataset.v === "eu"){ location.hash = "minhas"; return; }
+        const trocou = el.dataset.v !== S.wid;
+        if (trocou){ S.wid = el.dataset.v; S.off = 0; S.limparSelecao(); this.sync.aposCarteiras(); }
+        if (S.aba === "minhas" || S.aba === "ajustes") location.hash = "inicio"; else if (!trocou) this.render();
+      },
       modo: el => this.mudarModo(el.dataset.v),
       primeirareceita: () => this.novoLancamento("income", {incCat: "salario"}),   // (v3.0.0)
       meuperfil: () => { this.S.ajusteAberto = "perfil"; location.hash = "ajustes"; this.S.aba = "ajustes"; this.render(); setTimeout(() => U.$("#perfil")?.scrollIntoView({block: "start"}), 60); },

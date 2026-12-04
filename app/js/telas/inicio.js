@@ -49,6 +49,7 @@ class TelaInicio extends Tela {
       const l = [...Financas.noPeriodo(p, this.S.lancamentos), ...fin.previstos(p)].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       h += Card.html({titulo: "Transações do dia", corpo: l.length ? ItemLancamento.lista(c, l) : Vazio.html("Nada lançado neste dia.")});
     }
+    h += new CardBalanca(c, fin, p, this.pode).html();   // (v3.1.0)
     h += new CardContas(c, fin, this.pode).html();
     h += new CardDividas(c, fin, this.pode).html();
     h += new CardRegra(c, fin, p).html();
@@ -74,13 +75,16 @@ class TelaInicio extends Tela {
     const linhas = [];
     const contas = fin.contasAVencer(), atrasadas = contas.filter(b => U.daysBetween(U.today(), b.due || b.date) < 0).length;
     if (contas.length) linhas.push(`<button class="link-linha" data-act="vercontas">${atrasadas ? `⚠ ${atrasadas} conta${atrasadas > 1 ? "s" : ""} atrasada${atrasadas > 1 ? "s" : ""}` : `${contas.length} conta${contas.length > 1 ? "s" : ""} a pagar nos próximos dias`} ›</button>`);
-    if (c.multi){ const d = Financas.simplificar(fin.saldos())[0]; if (d) linhas.push(`<span class="sub">${U.esc(c.nomeDe(d.from))} deve <b class="num">${U.money(d.amount)}</b> a ${U.esc(c.nomeDe(d.to))}</span> ${this.pode ? Botao.html({texto: "Acertar", acao: "settle", tam: "sm", dados: {from: d.from, to: d.to, amount: d.amount}}) : ""}`); }
+    // (v3.1.0) quem deve a quem agora fica na Balança da carteira, logo abaixo
     const pr = this.pedidoReceita(false); if (pr) linhas.push(pr);   // (v3.0.0)
     const din = this.linhaDinheiro(false); if (din) linhas.unshift(din);   // (v2.2.0) primeiro da lista, longe do botão +
     const sem = this.qtdSemConta(); if (sem) linhas.push(`<button class="link-linha" data-act="versemconta">⚠ ${sem} lançamento${sem > 1 ? "s" : ""} sem conta — revisar ›</button>`);
-    h += Card.html({classe: "saldo-simples", corpo: `<div class="sub">${titulo}</div><div class="big num ${valor < 0 ? "c-bad" : ""}">${U.money(valor)}</div>${barra}
-      <div class="row es"><span>Entradas <b class="num c-good">${U.money(entra)}</b></span><span>Saídas <b class="num c-bad">${U.money(sai)}</b></span></div>
+    // (v3.1.0) Balança Entrou × Saiu e como o mês anterior fechou
+    const veio = pessoal ? this.veioDe() : "";
+    h += Card.html({classe: "saldo-simples", corpo: `<div class="sub">${titulo}</div><div class="big num ${valor < 0 ? "c-bad" : ""}">${U.money(valor)}</div>${veio}${barra}
+      ${Balanca.entradasSaidas(entra, sai)}
       ${linhas.map(l => `<div class="row" style="justify-content:space-between;gap:8px">${l}</div>`).join("")}`});
+    h += new CardBalanca(c, fin, p, this.pode).html();
     if (p.unit !== "dia"){
       const cal = new Calendario({periodo: p, lancamentos: Financas.noPeriodo(p, this.S.lancamentos), acao: "daysheet"});
       h += Card.html({titulo: U.esc(p.label), corpo: cal.html()});
@@ -91,6 +95,14 @@ class TelaInicio extends Tela {
     h += new CardRegra(c, fin, p).htmlSimples();
     h += `<div class="row" style="justify-content:center;margin:6px 0 10px">${Botao.html({texto: "Mostrar tudo (modo completo)", acao: "modo", tam: "sm", dados: {v: "completo"}})}</div>`;
     return h;
+  }
+  /** (v3.1.0) "Novembro fechou com + R$ 310,00": a sobra (ou falta) pessoal do mês anterior ao que está na tela */
+  veioDe(){
+    const k = this.app.consol; if (!this.app.repo.uid || !k.minhas().length) return "";
+    const pf = k.perfil(), off = this.S.aba === "minhas" || this.S.unidade === "mes" ? this.S.off : 0;
+    const ant = pf.periodo(off - 1), r = k.resumo(ant); if (!r.entradas && !r.saidas) return "";
+    const nome = (ant.mes || ant.label || "Mês anterior").replace(/^./, x => x.toUpperCase());
+    return `<div class="veio-de">${U.esc(nome)} fechou com <b class="num ${r.sobra < 0 ? "c-bad" : "c-good"}">${r.sobra < 0 ? "− " : "+ "}${U.money(Math.abs(r.sobra))}</b></div>`;
   }
   /* ---------- (v2.2.0) dinheiro em espécie, lançamentos sem conta e aviso da atualização ---------- */
   /** "Dinheiro em mãos: R$ X" com botão de saque (no modo completo vira um card) */

@@ -115,6 +115,26 @@ class CardProjetos {
 }
 
 /** (V15) Meu saldo geral: receitas lançadas (v3.0.0) e o que cada carteira consumiu delas no mês pessoal */
+/** (v3.1.0) Balança da carteira compartilhada: quanto cada pessoa pagou no período × a parte justa dela */
+class CardBalanca {
+  constructor(c, fin, p, podeGravar){ this.c = c; this.fin = fin; this.p = p; this.pode = podeGravar; }
+  html(){
+    const {c, fin, p} = this, ms = c.ativos(); if (!c.multi || ms.length < 2) return "";
+    const desp = Financas.efetivos(Financas.noPeriodo(p, fin.despesas())), pagou = {}, parte = {};
+    for (const m of ms){ pagou[m.id] = Financas.soma(desp.filter(e => e.paidBy === m.id)); parte[m.id] = Financas.consumo(desp, m.id); }
+    const d = Financas.simplificar(fin.saldos())[0];
+    let a = ms[0], b = ms[1];
+    if (ms.length > 2 && d){ a = c.membro(d.to) || a; b = c.membro(d.from) || b; }
+    const lado = m => ({sigla: Iniciais.de(m.name), nome: m.name, valor: `pagou ${U.money(pagou[m.id] || 0)}`, cor: m.color || "#0f6e6a"});
+    const frase = d ? `${U.esc(c.nomeDe(d.from))} deve ${U.money(d.amount)} a ${U.esc(c.nomeDe(d.to))}` : "Tudo acertado entre vocês.";
+    const rodape = [a, b].map(m => `${U.esc(m.name)} pagou ${U.money(pagou[m.id] || 0)} (parte ${U.money(parte[m.id] || 0)})`).join(" · ");
+    const btn = d && this.pode ? `<div class="row" style="justify-content:center">${Botao.html({texto: "Acertar", acao: "settle", tam: "sm", tom: "primary", dados: {from: d.from, to: d.to, amount: d.amount}})}</div>` : "";
+    return Card.html({titulo: `Balança da ${U.esc(c.nome)}`, classe: "card-balanca", direita: Pill.html(U.esc(p.label), "muted"), corpo:
+      Balanca.html({esq: lado(a), dir: lado(b), pesoE: pagou[a.id], pesoD: pagou[b.id], frase, rodape, aria: rodape.replace(/<[^>]+>/g, "")})
+      + `<div class="sub" style="text-align:center">${c.textoRazao ? c.textoRazao(p.end > U.today() ? U.today() : p.end) : ""}</div>${btn}`});
+  }
+}
+
 class CardSaldoGeral {
   /** @param {App} app */
   constructor(app){ this.app = app; this.k = app.consol; }
