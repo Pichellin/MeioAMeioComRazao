@@ -1,13 +1,12 @@
 /* Meio a Meio com Razão — css/inicio.css
-   Tela inicial (apresentação). No futuro vira a tela de login.
-   Visual de propósito sempre escuro (não segue o tema): azul-marinho profundo, linhas de livro-razão, marca 60:40. */
+   Tela de entrada (login). (v3.1.2) Segue o tema claro/escuro: as cores --sp-* vêm de css/tema.css.
+   Linhas de livro-razão ao fundo e a marca 60:40. */
 .splash{
-  --sp-bg:#050b17; --sp-bg2:#0b1d3a; --sp-ink:#eaf1fb; --sp-muted:#93a8c8; --sp-line:rgba(160,195,250,.10);
-  --sp-mint:#4a8cf7; --sp-mint-2:#a9c8ff; --sp-gold:#d9b46a; --sp-field:rgba(255,255,255,.04); --sp-field-line:rgba(200,220,250,.16);
-  position:fixed; inset:0; z-index:100; color:var(--sp-ink); color-scheme:dark;
+  --sp-field-line:var(--sp-card-line);
+  position:fixed; inset:0; z-index:100; color:var(--sp-ink);
   background:
-    radial-gradient(120% 80% at 50% -10%, #17407e 0%, transparent 60%),
-    radial-gradient(90% 60% at 100% 110%, #0f2d5c 0%, transparent 55%),
+    radial-gradient(120% 80% at 50% -10%, var(--sp-glow) 0%, transparent 60%),
+    radial-gradient(90% 60% at 100% 110%, var(--sp-glow2) 0%, transparent 55%),
     linear-gradient(180deg, var(--sp-bg2), var(--sp-bg));
   display:flex; align-items:center; justify-content:center; padding:24px 16px; overflow:auto;
 }
@@ -22,35 +21,34 @@
 .splash-inner{position:relative; width:100%; max-width:380px; display:flex; flex-direction:column; align-items:center; gap:28px}
 
 .sp-brand{display:flex; flex-direction:column; align-items:center; gap:14px; text-align:center}
-.sp-mark{width:76px; height:76px; filter:drop-shadow(0 10px 24px rgba(74,140,247,.35))}
+.sp-mark{width:76px; height:76px; filter:drop-shadow(0 10px 24px var(--sp-btn-shadow))}
 .sp-word{display:flex; flex-direction:column; align-items:center; line-height:1}
-.sp-title{font-family:"Sora", "Segoe UI", system-ui, sans-serif; font-weight:700; font-size:46px; letter-spacing:-.035em; margin:0;
-  background:linear-gradient(180deg, #ffffff 0%, #cddcf5 100%); -webkit-background-clip:text; background-clip:text; color:transparent}
-.sp-sub{font-family:"Instrument Serif", Georgia, "Times New Roman", serif; font-style:italic; font-weight:400; font-size:38px; color:var(--sp-mint-2); margin-top:-2px; letter-spacing:.005em}
+.sp-title{font-family:var(--display); font-weight:700; font-size:46px; letter-spacing:-.03em; margin:0; color:var(--sp-ink)}
+.sp-sub{font-family:"Instrument Serif", Georgia, "Times New Roman", serif; font-style:italic; font-weight:400; font-size:38px; color:var(--sp-sub); margin-top:-2px; letter-spacing:.005em}
 .sp-sub b{font-weight:400; color:var(--sp-gold)}
-.sp-rule{display:flex; align-items:center; gap:10px; width:220px; color:var(--sp-muted); font:600 11px/1 "IBM Plex Sans", system-ui, sans-serif; letter-spacing:.22em}
+.sp-rule{display:flex; align-items:center; gap:10px; width:220px; color:var(--sp-muted); font:600 11px/1 var(--body); letter-spacing:.22em}
 .sp-rule::before,.sp-rule::after{content:""; flex:1; height:1px; background:linear-gradient(90deg, transparent, var(--sp-field-line), transparent)}
-.sp-tag{margin:0; color:var(--sp-muted); font:400 15px/1.5 "IBM Plex Sans", system-ui, sans-serif; max-width:30ch; text-wrap:balance}
+.sp-tag{margin:0; color:var(--sp-muted); font:400 15px/1.5 var(--body); max-width:30ch; text-wrap:balance}
 
 .sp-card{width:100%; display:flex; flex-direction:column; gap:12px; padding:20px; border-radius:18px;
-  background:linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02)); border:1px solid var(--sp-field-line);
-  box-shadow:0 20px 50px rgba(0,0,0,.35); backdrop-filter:blur(6px)}
-.sp-field{display:flex; flex-direction:column; gap:6px; font:600 12px/1 "IBM Plex Sans", system-ui, sans-serif; color:var(--sp-muted)}
+  background:var(--sp-card); border:1px solid var(--sp-card-line);
+  box-shadow:0 20px 50px var(--sp-shadow); backdrop-filter:blur(6px)}
+.sp-field{display:flex; flex-direction:column; gap:6px; font:600 12px/1 var(--body); color:var(--sp-muted)}
 .sp-field .sp-lbl{display:flex; justify-content:space-between; align-items:center}
-.sp-soon{font-size:10px; letter-spacing:.08em; text-transform:uppercase; padding:3px 7px; border-radius:99px; color:var(--sp-gold); border:1px solid rgba(217,180,106,.4)}
+.sp-soon{font-size:10px; letter-spacing:.08em; text-transform:uppercase; padding:3px 7px; border-radius:99px; color:var(--sp-gold); border:1px solid color-mix(in srgb,var(--sp-gold) 45%,transparent)}
 .sp-input{position:relative}
 .sp-input svg{position:absolute; left:12px; top:50%; transform:translateY(-50%); width:16px; height:16px; color:var(--sp-muted); opacity:.7}
 .sp-input input{width:100%; box-sizing:border-box; padding:12px 12px 12px 38px; border-radius:11px; border:1px solid var(--sp-field-line); background:var(--sp-field);
-  color:var(--sp-ink); font:400 15px "IBM Plex Sans", system-ui, sans-serif}
+  color:var(--sp-ink); font:400 15px var(--body)}
 .sp-input input:disabled{opacity:.55; cursor:not-allowed}
 .sp-input input::placeholder{color:var(--sp-muted)}
 .sp-enter{margin-top:6px; width:100%; padding:14px; border:0; border-radius:12px; cursor:pointer;
-  background:linear-gradient(180deg, #6aa2ff, var(--sp-mint)); color:#ffffff;
-  font:700 15px/1 "Sora", system-ui, sans-serif; letter-spacing:.14em; box-shadow:0 8px 22px rgba(74,140,247,.4)}
+  background:linear-gradient(180deg, var(--sp-btn-a), var(--sp-btn-b)); color:var(--sp-btn-ink);
+  font:700 15px/1 var(--body); letter-spacing:.14em; box-shadow:0 8px 22px var(--sp-btn-shadow)}
 .sp-enter:hover{filter:brightness(1.06)}
-.sp-enter:focus-visible{outline:2px solid #fff; outline-offset:3px}
-.sp-note{margin:0; text-align:center; color:var(--sp-muted); font:400 12px/1.5 "IBM Plex Sans", system-ui, sans-serif}
-.sp-foot{color:rgba(147,168,200,.6); font:500 11px/1 "IBM Plex Sans", system-ui, sans-serif; letter-spacing:.06em}
+.sp-enter:focus-visible{outline:2px solid var(--sp-ink); outline-offset:3px}
+.sp-note{margin:0; text-align:center; color:var(--sp-muted); font:400 12px/1.5 var(--body)}
+.sp-foot{color:color-mix(in srgb,var(--sp-muted) 75%,transparent); font:500 11px/1 var(--body); letter-spacing:.06em}
 
 body.splash-on{overflow:hidden}
 @media (prefers-reduced-motion:no-preference){
@@ -65,13 +63,13 @@ body.splash-on{overflow:hidden}
 @media (max-height:640px){ .splash-inner{gap:18px} .sp-title{font-size:38px} .sp-sub{font-size:32px} .sp-mark{width:60px;height:60px} }
 
 /* ===== V13: login no servidor ===== */
-.sp-title2{margin:0;font:700 17px/1.3 "Sora", system-ui, sans-serif;color:var(--sp-ink);text-align:center}
-.sp-msg{margin:0;padding:8px 10px;border-radius:10px;background:rgba(240,113,106,.14);border:1px solid rgba(240,113,106,.4);color:#ffb4ae;font:500 13px/1.4 "IBM Plex Sans", system-ui, sans-serif}
-.sp-link{background:none;border:0;color:var(--sp-mint-2);font:500 13px "IBM Plex Sans", system-ui, sans-serif;text-decoration:underline;cursor:pointer;padding:4px;align-self:center}
+.sp-title2{margin:0;font:700 17px/1.3 var(--display);color:var(--sp-ink);text-align:center}
+.sp-msg{margin:0;padding:8px 10px;border-radius:10px;background:var(--sp-erro-bg);border:1px solid var(--sp-erro-line);color:var(--sp-erro-ink);font:500 13px/1.4 var(--body)}
+.sp-link{background:none;border:0;color:var(--sp-sub);font:500 13px var(--body);text-decoration:underline;cursor:pointer;padding:4px;align-self:center}
 .sp-enter:disabled{opacity:.7;cursor:wait}
 
 /* ===== V14: login por e-mail + código ===== */
-.sp-info{margin:0;padding:8px 10px;border-radius:10px;background:rgba(74,140,247,.14);border:1px solid rgba(106,162,255,.45);color:#cfe0ff;font:500 13px/1.4 "IBM Plex Sans", system-ui, sans-serif;overflow-wrap:anywhere}
+.sp-info{margin:0;padding:8px 10px;border-radius:10px;background:var(--sp-info-bg);border:1px solid var(--sp-info-line);color:var(--sp-info-ink);font:500 13px/1.4 var(--body);overflow-wrap:anywhere}
 .sp-links{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 14px}
-.sp-input input.sp-code{letter-spacing:.45em;font:600 18px "Sora", system-ui, sans-serif}
+.sp-input input.sp-code{letter-spacing:.45em;font:600 18px var(--body)}
 .sp-input input.sp-code::placeholder{letter-spacing:.45em}

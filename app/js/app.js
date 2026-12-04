@@ -12,6 +12,8 @@ class App {
     this.consol = new Consolidado(this);   // (V15) saldo pessoal juntando todas as carteiras
     Carteira.lancDe = w => this.consol.lancDe(w);   // (v3.0.0) renda real de quem não tem login vem das receitas da carteira
     this.aviso = new Aviso(U.$("#toast"));
+    // (v3.1.2) tema claro/escuro real; no Automático segue o sistema. Os gráficos (Chart.js) leem as cores ao desenhar: redesenha.
+    this.tema = new Tema(() => { if (this.S.carregado && (this.S.aba === "graficos" || this.S.aba === "ajustes")) this.render(); });
     this.janela = new Janela(U.$("#scrim"), U.$("#sheet"));
     this.entrada = new TelaEntrada(this, U.$("#splash"));
     this.telas = {inicio: new TelaInicio(this), lancamentos: new TelaLancamentos(this), graficos: new TelaGraficos(this), ajustes: new TelaAjustes(this), minhas: new TelaMinhas(this), planejar: new TelaPlanejar(this)};
@@ -52,7 +54,7 @@ class App {
 
   /* ================= desenho ================= */
   banner(msg){ U.$("#banner").textContent = msg || ""; }
-  aplicarTema(){ const t = U.lsGet("mam-theme") || "auto", r = document.documentElement; r.classList.toggle("force-light", t === "light"); r.classList.toggle("force-dark", t === "dark"); document.body.classList.toggle("simples", this.simples); }
+  aplicarTema(){ this.tema.aplicar(); document.body.classList.toggle("simples", this.simples); }
   /** (v2.1.0) Modo simples (padrão) mostra só o essencial; o completo mostra tudo. Escolha guardada neste aparelho. */
   get simples(){ return (U.lsGet("mam-modo") || "simples") !== "completo"; }
   mudarModo(modo){ U.lsSet("mam-modo", modo); this.aplicarTema(); this.render(); this.aviso.mostrar(modo === "completo" ? "Modo completo: tudo à mostra." : "Modo simples: só o essencial."); }
@@ -189,7 +191,6 @@ class App {
     document.addEventListener("keydown", ev => this.aoTeclar(ev));
     document.addEventListener("focusout", () => setTimeout(() => { if (this.renderPendente && !U.$("#view").contains(document.activeElement)) this.render(); }, 50));
     window.addEventListener("hashchange", () => { const h = location.hash.replace("#", ""); this.S.aba = App.ABAS.includes(h) ? h : "inicio"; this.render(); });
-    window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { if (this.S.aba === "graficos") this.render(); });
     this.telas.lancamentos.ligarArrasto(U.$("#view"));
   }
   aoClicar(ev){

@@ -226,7 +226,8 @@ class TelaAjustes extends Tela {
   }
   secAparencia(){
     return Card.html({titulo: "Exportar e aparência", corpo: Botao.html({texto: "Baixar planilha Excel (.xlsx)", acao: "export"})
-      + Campo.rotulo("Tema", Seg.html({acao: "theme", opcoes: [["auto", "Automático"], ["light", "Claro"], ["dark", "Escuro"]], valor: U.lsGet("mam-theme") || "auto"}))});
+      + Campo.rotulo("Tema", Seg.html({acao: "theme", opcoes: Tema.ESCOLHAS, valor: this.app.tema.escolha}))
+      + `<div class="sub">${U.esc(this.app.tema.descricao)}</div>`});
   }
   secCarteiras(){
     if (!this.pode) return "";
@@ -329,7 +330,7 @@ class TelaAjustes extends Tela {
         try { await app.repo.servidor.removerUsuario(el.dataset.id); this.usuarios = null; app.aviso.mostrar("Cadastro removido."); app.render(); }
         catch(e){ app.aviso.mostrar(e.message, "bad"); }
       }),
-      theme: el => { U.lsSet("mam-theme", el.dataset.v); app.aplicarTema(); app.render(); },
+      theme: el => { app.tema.escolha = el.dataset.v; app.render(); },   // (v3.1.2)
       delwallet: el => app.confirmar(el, "delw", async () => {
         const c = this.c;
         for (const e of this.S.lancamentos) await app.repo.del(`${c.caminho}/expenses/${e.id}`);

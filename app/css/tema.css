@@ -1,0 +1,72 @@
+/* Meio a Meio com Razão — css/tema.css  (v3.1.2)
+   FONTE ÚNICA DAS CORES. Nenhum outro arquivo CSS define cor fixa: todos usam estas variáveis.
+
+   Como funciona
+   - O <html> sempre recebe data-tema="claro" ou data-tema="escuro" (classe Tema, em js/nucleo/tema.js).
+   - "Automático" não é um terceiro conjunto de cores: o JavaScript lê o sistema operacional
+     (prefers-color-scheme) e aplica "claro" ou "escuro"; quando o sistema muda, o app muda junto.
+   - Um script curto no <head> do index.html aplica o tema antes da primeira pintura (sem piscar).
+   - color-scheme avisa o navegador/WebView: campos, barras de rolagem e o calendário nativo seguem o tema,
+     e o Android não "escurece por conta própria" a página.
+
+   Grupos de variáveis
+   - Superfícies: --bg (fundo da tela), --surface (cartões), --surface-2 (campos, trilhos), --line (bordas)
+   - Texto: --ink (principal), --muted (secundário), --on-color (texto sobre cor forte), --accent-ink (sobre o destaque)
+   - Marca e estados: --accent / --accent-soft, --good, --warn, --bad (e --good-ink/--bad-ink/--warn-ink: os mesmos tons
+     com mais contraste, para texto pequeno sobre fundo tingido), --inv (aportes), --neutral (saque/transferência),
+     --coral e --gold (ilustrações), --on-sem (texto sobre --good/--bad/--warn)
+   - Camadas: --scrim (fundo das janelas), --shadow-1/--shadow-2 (sombras), --toast-bg/--toast-ink (avisos)
+   - Tela de entrada: --sp-* (derivadas das de cima, com o brilho de marca) */
+
+:root,
+html[data-tema="claro"]{
+  color-scheme: light;
+  --bg:#f6efe4; --surface:#fffaf2; --surface-2:#f8f1e6; --line:#e6d9c6;
+  --ink:#22313a; --muted:#675e52; --on-color:#ffffff;
+  --accent:#0f6e6a; --accent-ink:#ffffff; --accent-soft:#dcede9;
+  --good:#2b7349; --warn:#9a5c00; --bad:#bf432c; --on-sem:#ffffff;
+  --good-ink:#1d5a35; --bad-ink:#962f1b; --warn-ink:#7a4800;
+  --inv:#6f45c4; --neutral:#5d6b7a; --coral:#e0603f; --gold:#b8862a;
+  --scrim:rgba(40,30,18,.42); --shadow-1:rgba(80,60,30,.07); --shadow-2:rgba(80,60,30,.16);
+  --toast-bg:#22313a; --toast-ink:#fffaf2; --toast-link:#8fd6cf;
+  /* tela de entrada */
+  --sp-bg:#f6efe4; --sp-bg2:#fbf6ee; --sp-glow:rgba(15,110,106,.14); --sp-glow2:rgba(224,96,63,.10);
+  --sp-ink:#22313a; --sp-muted:#675e52; --sp-line:rgba(34,49,58,.07);
+  --sp-mark-a:#7cc4bd; --sp-mark-b:#0f6e6a; --sp-sub:#0f6e6a; --sp-gold:#b8862a;
+  --sp-card:rgba(255,250,242,.82); --sp-card-line:#e6d9c6; --sp-field:#ffffff; --sp-shadow:rgba(80,60,30,.14);
+  --sp-btn-a:#16857f; --sp-btn-b:#0f6e6a; --sp-btn-ink:#ffffff; --sp-btn-shadow:rgba(15,110,106,.28);
+  --sp-erro-bg:rgba(191,67,44,.10); --sp-erro-line:rgba(191,67,44,.35); --sp-erro-ink:#9a3420;
+  --sp-info-bg:rgba(15,110,106,.08); --sp-info-line:rgba(15,110,106,.30); --sp-info-ink:#0d5a56;
+}
+
+html[data-tema="escuro"]{
+  color-scheme: dark;
+  --bg:#14110d; --surface:#1e1914; --surface-2:#28221b; --line:#3a3128;
+  --ink:#f2eadd; --muted:#b4a793; --on-color:#ffffff;
+  --accent:#4fb3ab; --accent-ink:#06201e; --accent-soft:#163633;
+  --good:#6cc28f; --warn:#e7a940; --bad:#f08a70; --on-sem:#14110d;
+  --good-ink:#9be0b6; --bad-ink:#ffb39f; --warn-ink:#f5c56b;
+  --inv:#ab90ff; --neutral:#9aa6b2; --coral:#f08a70; --gold:#e0b45a;
+  --scrim:rgba(0,0,0,.62); --shadow-1:rgba(0,0,0,.30); --shadow-2:rgba(0,0,0,.50);
+  --toast-bg:#f2eadd; --toast-ink:#14110d; --toast-link:#0f6e6a;
+  /* tela de entrada */
+  --sp-bg:#100d0a; --sp-bg2:#1b1611; --sp-glow:rgba(79,179,171,.16); --sp-glow2:rgba(240,138,112,.10);
+  --sp-ink:#f2eadd; --sp-muted:#b4a793; --sp-line:rgba(242,234,221,.06);
+  --sp-mark-a:#8fd6cf; --sp-mark-b:#2f8f88; --sp-sub:#8fd6cf; --sp-gold:#e0b45a;
+  --sp-card:rgba(255,255,255,.04); --sp-card-line:rgba(242,234,221,.14); --sp-field:rgba(255,255,255,.05); --sp-shadow:rgba(0,0,0,.45);
+  --sp-btn-a:#5cc2ba; --sp-btn-b:#3a9e97; --sp-btn-ink:#06201e; --sp-btn-shadow:rgba(79,179,171,.30);
+  --sp-erro-bg:rgba(240,138,112,.14); --sp-erro-line:rgba(240,138,112,.40); --sp-erro-ink:#ffc2b3;
+  --sp-info-bg:rgba(79,179,171,.12); --sp-info-line:rgba(79,179,171,.40); --sp-info-ink:#bfe9e4;
+}
+
+/* Fontes e raio fazem parte do tema (iguais nos dois) */
+:root{
+  --display:"Fraunces", Georgia, "Times New Roman", serif;
+  --body:"Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --r:20px;
+}
+
+/* Troca de tema suave (só cores; respeita quem pede menos movimento) */
+@media (prefers-reduced-motion:no-preference){
+  html.tema-trocando, html.tema-trocando *{transition:background-color .25s ease, color .25s ease, border-color .25s ease, fill .25s ease !important}
+}

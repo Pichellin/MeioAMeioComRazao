@@ -1,14 +1,26 @@
 <!DOCTYPE html>
-<html data-versao="3.1.1" lang="pt-BR">
+<html data-versao="3.1.2" lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Meio a Meio com Razão</title>
-<link rel="stylesheet" href="vendor/fonts/fontes.css?v=3.1.1">
-<script src="vendor/chart.umd.js?v=3.1.1"></script>
-<script src="vendor/xlsx.full.min.js?v=3.1.1"></script>
-<link rel="stylesheet" href="css/estilo.css?v=3.1.1">
-<link rel="stylesheet" href="css/inicio.css?v=3.1.1">
+<!-- (v3.1.2) Tema: o app suporta claro e escuro de verdade (o Android não escurece sozinho a página) -->
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6efe4">
+<script>
+/* (v3.1.2) Aplica o tema ANTES da primeira pintura, para não piscar. A lógica completa fica na classe Tema (js/nucleo/tema.js). */
+(function(){
+  var e = "auto"; try { e = localStorage.getItem("mam-theme") || "auto"; } catch(x) {}
+  var escuro = e === "dark" || (e !== "light" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.setAttribute("data-tema", escuro ? "escuro" : "claro");
+})();
+</script>
+<link rel="stylesheet" href="css/tema.css?v=3.1.2">
+<link rel="stylesheet" href="vendor/fonts/fontes.css?v=3.1.2">
+<script src="vendor/chart.umd.js?v=3.1.2"></script>
+<script src="vendor/xlsx.full.min.js?v=3.1.2"></script>
+<link rel="stylesheet" href="css/estilo.css?v=3.1.2">
+<link rel="stylesheet" href="css/inicio.css?v=3.1.2">
 </head>
 <body>
 <!-- Tela inicial: apresentação hoje, login no futuro (ver js/inicio.js) -->
@@ -16,11 +28,11 @@
   <div class="splash-inner">
     <div class="sp-brand">
       <svg class="sp-mark" viewBox="-4 -3 72 70" aria-hidden="true">
-        <defs><linearGradient id="spg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a9c8ff"/><stop offset="1" stop-color="#2f6fe0"/></linearGradient></defs>
+        <defs><linearGradient id="spg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--sp-mark-a)"/><stop offset="1" style="stop-color:var(--sp-mark-b)"/></linearGradient></defs>
         <!-- 60% da moeda -->
         <path d="M32 32 L32 2 A30 30 0 1 1 14.37 56.27 Z" fill="url(#spg)"/>
         <!-- 40% restantes, levemente afastados: a razão -->
-        <path class="slice-b" d="M32 32 L14.37 56.27 A30 30 0 0 1 32 2 Z" fill="none" stroke="#d9b46a" stroke-width="2.2" stroke-linejoin="round"/>
+        <path class="slice-b" d="M32 32 L14.37 56.27 A30 30 0 0 1 32 2 Z" fill="none" style="stroke:var(--sp-gold)" stroke-width="2.2" stroke-linejoin="round"/>
       </svg>
       <div class="sp-word">
         <h1 class="sp-title">Meio a Meio</h1>
@@ -39,7 +51,7 @@
       <button class="sp-enter" id="sp-enter" type="submit">ENTRAR</button>
       <p class="sp-note">O acesso com usuário e senha chega numa próxima versão. Por enquanto, é só entrar.</p>
     </form>
-    <span class="sp-foot">v3.1.1 · Regra ajustável</span>
+    <span class="sp-foot">v3.1.2 · Temas claro e escuro</span>
   </div>
 </section>
 <div id="app">
@@ -89,30 +101,31 @@
   window.addEventListener("unhandledrejection", function(ev){ avisar((ev.reason && ev.reason.message) || "erro"); });
 })();
 </script>
-<script src="js/nucleo/util.js?v=3.1.1"></script>
-<script src="js/nucleo/nativo.js?v=3.1.1"></script>
-<script src="js/nucleo/config.js?v=3.1.1"></script>
-<script src="js/nucleo/servidor.js?v=3.1.1"></script>
-<script src="js/nucleo/repositorio.js?v=3.1.1"></script>
-<script src="js/nucleo/carteira.js?v=3.1.1"></script>
-<script src="js/nucleo/financas.js?v=3.1.1"></script>
-<script src="js/nucleo/perfil.js?v=3.1.1"></script>
-<script src="js/nucleo/estado.js?v=3.1.1"></script>
-<script src="js/componentes/base.js?v=3.1.1"></script>
-<script src="js/componentes/item-lancamento.js?v=3.1.1"></script>
-<script src="js/componentes/calendario.js?v=3.1.1"></script>
-<script src="js/componentes/cards.js?v=3.1.1"></script>
-<script src="js/formularios/leitor-frase.js?v=3.1.1"></script>
-<script src="js/formularios/lancamento.js?v=3.1.1"></script>
-<script src="js/formularios/janelas.js?v=3.1.1"></script>
-<script src="js/formularios/exportador.js?v=3.1.1"></script>
-<script src="js/telas/entrada.js?v=3.1.1"></script>
-<script src="js/telas/inicio.js?v=3.1.1"></script>
-<script src="js/telas/lancamentos.js?v=3.1.1"></script>
-<script src="js/telas/graficos.js?v=3.1.1"></script>
-<script src="js/telas/ajustes.js?v=3.1.1"></script>
-<script src="js/telas/minhas.js?v=3.1.1"></script>
-<script src="js/telas/planejar.js?v=3.1.1"></script>
-<script src="js/app.js?v=3.1.1"></script>
+<script src="js/nucleo/util.js?v=3.1.2"></script>
+<script src="js/nucleo/tema.js?v=3.1.2"></script>
+<script src="js/nucleo/nativo.js?v=3.1.2"></script>
+<script src="js/nucleo/config.js?v=3.1.2"></script>
+<script src="js/nucleo/servidor.js?v=3.1.2"></script>
+<script src="js/nucleo/repositorio.js?v=3.1.2"></script>
+<script src="js/nucleo/carteira.js?v=3.1.2"></script>
+<script src="js/nucleo/financas.js?v=3.1.2"></script>
+<script src="js/nucleo/perfil.js?v=3.1.2"></script>
+<script src="js/nucleo/estado.js?v=3.1.2"></script>
+<script src="js/componentes/base.js?v=3.1.2"></script>
+<script src="js/componentes/item-lancamento.js?v=3.1.2"></script>
+<script src="js/componentes/calendario.js?v=3.1.2"></script>
+<script src="js/componentes/cards.js?v=3.1.2"></script>
+<script src="js/formularios/leitor-frase.js?v=3.1.2"></script>
+<script src="js/formularios/lancamento.js?v=3.1.2"></script>
+<script src="js/formularios/janelas.js?v=3.1.2"></script>
+<script src="js/formularios/exportador.js?v=3.1.2"></script>
+<script src="js/telas/entrada.js?v=3.1.2"></script>
+<script src="js/telas/inicio.js?v=3.1.2"></script>
+<script src="js/telas/lancamentos.js?v=3.1.2"></script>
+<script src="js/telas/graficos.js?v=3.1.2"></script>
+<script src="js/telas/ajustes.js?v=3.1.2"></script>
+<script src="js/telas/minhas.js?v=3.1.2"></script>
+<script src="js/telas/planejar.js?v=3.1.2"></script>
+<script src="js/app.js?v=3.1.2"></script>
 </body>
 </html>

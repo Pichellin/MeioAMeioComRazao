@@ -1,36 +1,7 @@
 /* Meio a Meio com Razão — estilos
-   Tokens de cor/fonte no :root; tema escuro via prefers-color-scheme, [data-theme] e classes force-light/force-dark. */
-/* Layout: uma coluna estreita tipo app de celular; cabeçalho com carteira e período, abas fixas embaixo, botão + flutuante. */
-:root{
-  --bg:#eef2f8; --surface:#ffffff; --surface-2:#f5f8fc; --ink:#0f1a2b; --muted:#5a6678; --line:#d8e0ea;
-  --accent:#1f63d6; --accent-ink:#ffffff; --accent-soft:#e2ecfc;
-  --good:#2f855a; --warn:#b26b00; --bad:#c2413b; --on-sem:#ffffff;
-  --display:"Sora", "Segoe UI", system-ui, sans-serif;
-  --body:"IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
-  --r:14px;
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){
-    --bg:#0b111b; --surface:#131b28; --surface-2:#192334; --ink:#e6edf7; --muted:#93a1b5; --line:#25324a;
-    --accent:#5b9bff; --accent-ink:#04122b; --accent-soft:#172a4d;
-    --good:#5cc48a; --warn:#e7a940; --bad:#f0716a; --on-sem:#0b111b; color-scheme: dark;
-  }
-}
-:root[data-theme="dark"]{
-  --bg:#0b111b; --surface:#131b28; --surface-2:#192334; --ink:#e6edf7; --muted:#93a1b5; --line:#25324a;
-  --accent:#5b9bff; --accent-ink:#04122b; --accent-soft:#172a4d;
-  --good:#5cc48a; --warn:#e7a940; --bad:#f0716a; --on-sem:#0b111b; color-scheme: dark;
-}
-/* Escolha manual de tema no app (vence o tema do visualizador) */
-html.force-light{
-  --bg:#eef2f8; --surface:#ffffff; --surface-2:#f5f8fc; --ink:#0f1a2b; --muted:#5a6678; --line:#d8e0ea;
-  --accent:#1f63d6; --accent-ink:#ffffff; --accent-soft:#e2ecfc; --good:#2f855a; --warn:#b26b00; --bad:#c2413b; --on-sem:#ffffff; color-scheme: light;
-}
-html.force-dark{
-  --bg:#0b111b; --surface:#131b28; --surface-2:#192334; --ink:#e6edf7; --muted:#93a1b5; --line:#25324a;
-  --accent:#5b9bff; --accent-ink:#04122b; --accent-soft:#172a4d; --good:#5cc48a; --warn:#e7a940; --bad:#f0716a; --on-sem:#0b111b; color-scheme: dark;
-}
+   Layout e componentes. As CORES, fontes e raio vêm de css/tema.css (fonte única; tema claro e escuro reais).
+   Aqui não há cor fixa: só var(--…) e misturas color-mix() delas.
+   Layout: uma coluna estreita tipo app de celular; cabeçalho com carteira e período, abas fixas embaixo, botão + no meio. */
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.45 var(--body);-webkit-font-smoothing:antialiased}
@@ -46,8 +17,8 @@ h2{font-size:15px;font-weight:600}
 .wallet-btn{display:flex;align-items:center;gap:8px;background:none;border:0;padding:0;cursor:pointer;text-align:left;min-width:0}
 .wallet-btn h1{font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pill{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
-.pill.warn{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
-.pill.bad{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+.pill.warn{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn-ink)}
+.pill.bad{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad-ink)}
 .pill.muted{background:var(--surface-2);color:var(--muted)}
 .month-nav{display:flex;align-items:center;gap:4px}
 .icon-btn{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:var(--surface);cursor:pointer;display:grid;place-items:center;font-size:16px}
@@ -67,7 +38,7 @@ main{padding:14px 16px;display:flex;flex-direction:column;gap:14px}
 .row .grow,.item .grow{flex:1;min-width:0}
 #app{overflow-x:clip}
 .dot{width:10px;height:10px;border-radius:50%;flex:none}
-.avatar{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;color:#fff;flex:none}
+.avatar{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;color:var(--on-color);flex:none}
 .ellipsis{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .list{display:flex;flex-direction:column}
 .item{display:flex;align-items:center;gap:10px;padding:10px 2px;border-top:1px solid var(--line);cursor:pointer;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;width:100%}
@@ -82,12 +53,12 @@ main{padding:14px 16px;display:flex;flex-direction:column;gap:14px}
 .btn:hover{border-color:var(--accent)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .btn.danger{color:var(--bad)}
-.btn.danger.armed{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn.danger.armed{background:var(--bad);border-color:var(--bad);color:var(--on-sem)}
 .btn.sm{padding:5px 10px;font-size:13px}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .seg{display:flex;background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:3px;gap:3px}
 .seg button{flex:1;border:0;background:none;padding:7px 8px;border-radius:8px;cursor:pointer;font-weight:600;font-size:13px;color:var(--muted)}
-.seg button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.seg button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px var(--shadow-2)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:6px 12px;cursor:pointer;font-size:13px;display:inline-flex;align-items:center;gap:6px}
 .chip.on{border-color:var(--accent);background:var(--accent-soft);color:var(--ink);font-weight:600}
@@ -104,15 +75,15 @@ label.f,div.f{display:flex;flex-direction:column;gap:5px;font-size:12px;font-wei
 .tabs a.on{color:var(--accent)}
 #fab{position:fixed;z-index:7;right:max(16px,calc(50% - 300px + 16px));bottom:82px;width:58px;height:58px;border-radius:18px;border:0;background:var(--accent);color:var(--accent-ink);font-size:30px;cursor:pointer;box-shadow:0 6px 18px color-mix(in srgb,var(--accent) 40%,transparent)}
 #fab[hidden]{display:none}
-.scrim{position:fixed;inset:0;background:rgba(5,10,20,.5);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.scrim{position:fixed;inset:0;background:var(--scrim);z-index:20;display:flex;align-items:flex-end;justify-content:center}
 .scrim[hidden]{display:none}
 .sheet{background:var(--bg);width:100%;max-width:600px;max-height:92%;overflow:auto;border-radius:20px 20px 0 0;padding:16px 16px 24px;display:flex;flex-direction:column;gap:14px}
 .sheet-head{display:flex;align-items:center;justify-content:space-between}
 .sheet-head h2{font-size:18px}
-#toast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:30;max-width:90%;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+#toast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);background:var(--toast-bg);color:var(--toast-ink);padding:10px 16px;border-radius:12px;font-size:14px;z-index:30;max-width:90%;box-shadow:0 6px 20px var(--shadow-2)}
 #toast:empty{display:none}
-#toast.bad{background:var(--bad);color:#fff}
-#toast.warn{background:var(--warn);color:#fff}
+#toast.bad{background:var(--bad);color:var(--on-sem)}
+#toast.warn{background:var(--warn);color:var(--on-sem)}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .cal .wd{font-size:11px;color:var(--muted);text-align:center;font-weight:600}
 .cal button{aspect-ratio:1/1.05;border:1px solid var(--line);background:var(--surface);border-radius:9px;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:4px 5px;font-size:12px;min-width:0}
@@ -179,12 +150,12 @@ textarea.inp{resize:vertical;min-height:64px;font:inherit;line-height:1.4}
 .dcal .wd{font-size:11px;font-weight:700;color:var(--muted);text-align:center;letter-spacing:.06em;padding-bottom:4px}
 .dcal .dc{position:relative;aspect-ratio:1.25/1;min-height:52px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);cursor:pointer;padding:6px 6px;text-align:left;min-width:0;overflow:hidden}
 .dcal .dc .dn{position:absolute;left:7px;top:6px;font-size:15px;font-weight:600;color:var(--ink)}
-.dcal .dc .ri{position:absolute;right:6px;top:6px;font-size:10px;font-weight:700;color:var(--good);white-space:nowrap}
-.dcal .dc .re{position:absolute;right:6px;bottom:5px;font-size:10px;font-weight:700;color:var(--bad);white-space:nowrap}
+.dcal .dc .ri{position:absolute;right:6px;top:6px;font-size:10px;font-weight:700;color:var(--good-ink);white-space:nowrap}
+.dcal .dc .re{position:absolute;right:6px;bottom:5px;font-size:10px;font-weight:700;color:var(--bad-ink);white-space:nowrap}
 .dcal .dc .none{position:absolute;right:7px;bottom:5px;font-size:11px;color:var(--muted)}
 .dcal .dc.h1{background:color-mix(in srgb,var(--bad) 8%,var(--surface-2))}
 .dcal .dc.h2{background:color-mix(in srgb,var(--bad) 17%,var(--surface-2))}
-.dcal .dc.h3{background:color-mix(in srgb,var(--bad) 30%,var(--surface-2))}
+.dcal .dc.h3{background:color-mix(in srgb,var(--bad) 24%,var(--surface-2))}
 .dcal .dc.today{outline:2px solid var(--accent);outline-offset:-2px}
 .dcal .dc.future .dn{color:var(--muted)}
 .dcal.year{grid-template-columns:repeat(3,1fr)}
@@ -200,7 +171,6 @@ textarea.inp{resize:vertical;min-height:64px;font:inherit;line-height:1.4}
 @media (max-width:560px){ .dcal:not(.year) .vf{display:none} .dcal:not(.year) .vs{display:inline} .dcal:not(.year) .dc{aspect-ratio:auto;min-height:58px} .dcal:not(.year) .dc .dn{font-size:13px;left:5px;top:4px} .dcal:not(.year) .dc .ri{right:4px;top:5px} .dcal:not(.year) .dc .re{right:4px} }
 
 /* ===== V06 ===== */
-:root{--inv:#7a4fd0} @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){--inv:#a98bff} } :root[data-theme="dark"],html.force-dark{--inv:#a98bff} html.force-light{--inv:#7a4fd0}
 .c-inv{color:var(--inv)}
 #sheet.k-aporte{--accent:var(--inv); --accent-ink:var(--on-sem); --accent-soft:color-mix(in srgb,var(--inv) 14%,var(--surface)); border-top:4px solid var(--accent)}
 #sheet.k-aporte .inp.amount{color:var(--accent)}
@@ -237,9 +207,9 @@ textarea.inp{resize:vertical;min-height:64px;font:inherit;line-height:1.4}
 .dcal .dc.sel .dn{color:var(--accent)}
 
 /* ===== V15: saldo da pessoa ===== */
-.warn-box{padding:8px 10px;border-radius:10px;background:color-mix(in srgb, var(--warn, #c98a12) 14%, transparent);color:var(--warn, #c98a12);font-size:13px;font-weight:600}
+.warn-box{padding:8px 10px;border-radius:10px;background:color-mix(in srgb, var(--warn) 14%, transparent);color:var(--warn-ink);font-size:13px;font-weight:600}
 .card.saldo-geral{border-left:4px solid var(--accent)}
-.card.saldo-geral.warn{border-left-color:var(--warn, #c98a12)}
+.card.saldo-geral.warn{border-left-color:var(--warn)}
 .card.saldo-geral.bad{border-left-color:var(--bad)}
 .member-link{display:flex;align-items:center;gap:8px;margin:-2px 0 8px 36px;font-size:13px;color:var(--muted)}
 .member-link .inp{max-width:280px;padding:6px 8px;font-size:13px}
@@ -270,7 +240,7 @@ body.simples .hint{display:none}
 .tabs a svg{flex:none}
 
 /* ===== v2.2.0 · Saque / transferência (janela em cinza-azulado) ===== */
-#sheet.k-transfer{--accent:#5d6b7a; --accent-ink:#fff; --accent-soft:color-mix(in srgb,#5d6b7a 14%,var(--surface)); border-top:4px solid var(--accent)}
+#sheet.k-transfer{--accent:var(--neutral); --accent-ink:var(--on-sem); --accent-soft:color-mix(in srgb,var(--neutral) 14%,var(--surface)); border-top:4px solid var(--accent)}
 #sheet.k-transfer .inp.amount{color:var(--accent)}
 #sheet.k-transfer .seg button.on{background:var(--accent);color:var(--accent-ink)}
 b.neg{color:var(--bad)}
@@ -278,14 +248,14 @@ b.neg{color:var(--bad)}
 /* ===== v2.3.0 · excluir a própria conta ===== */
 .zona-perigo{border:2px solid var(--bad)}
 .zona-perigo .card-head h2{color:var(--bad)}
-.ex-gigante{display:block;width:100%;min-height:64px;margin:12px 0 4px;font-size:18px;font-weight:800;letter-spacing:.3px;background:var(--bad);color:#fff;border:none;border-radius:16px;box-shadow:0 6px 18px color-mix(in srgb,var(--bad) 35%,transparent)}
+.ex-gigante{display:block;width:100%;min-height:64px;margin:12px 0 4px;font-size:18px;font-weight:800;letter-spacing:.3px;background:var(--bad);color:var(--on-sem);border:none;border-radius:16px;box-shadow:0 6px 18px color-mix(in srgb,var(--bad) 35%,transparent)}
 .ex-gigante:disabled{opacity:.6}
 #sheet.k-perigo{border-top:6px solid var(--bad)}
 .ex-aviso{background:color-mix(in srgb,var(--bad) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--bad) 45%,transparent);border-radius:12px;padding:12px 14px;line-height:1.45}
 .ex-aviso ul{margin:6px 0 8px;padding-left:20px}
 .ex-passo{display:flex;align-items:center;gap:6px;margin:2px 0 6px}
 .ex-passo span{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--line);color:var(--muted);font-weight:700;font-size:13px}
-.ex-passo span.on{background:var(--bad);color:#fff}
+.ex-passo span.on{background:var(--bad);color:var(--on-sem)}
 .ex-passo b{margin-left:6px}
 .ex-pergunta{font-size:18px;font-weight:700}
 .ex-op{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer}
@@ -293,29 +263,8 @@ b.neg{color:var(--bad)}
 .ex-op input{margin-top:4px}
 
 /* ===== v3.1.0 · Reestruturação: tema quente, navegação nova e Balança da Razão ===== */
-/* Tema claro quente (creme, verde-petróleo e coral) e escuro quente; vale também para a escolha manual de tema */
-:root,html.force-light{
-  --bg:#f6efe4; --surface:#fffaf2; --surface-2:#fbf4ea; --ink:#22313a; --muted:#6e6558; --line:#e8dccb;
-  --accent:#0f6e6a; --accent-ink:#ffffff; --accent-soft:#e0efec;
-  --good:#2f7d4f; --warn:#b26b00; --bad:#c4472f; --on-sem:#ffffff; --inv:#7a4fd0;
-  --coral:#e0603f; --gold:#c9932b;
-  --display:"Fraunces", Georgia, "Times New Roman", serif;
-  --body:"Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
-  --r:20px; color-scheme: light;
-}
-@media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]):not(.force-light){
-    --bg:#17130f; --surface:#211c17; --surface-2:#2a241d; --ink:#f3ebde; --muted:#b3a693; --line:#3a3128;
-    --accent:#4fb3ab; --accent-ink:#0b1a19; --accent-soft:#163532; --good:#6cc28f; --warn:#e7a940; --bad:#f08a70; --on-sem:#17130f; --inv:#a98bff;
-    --coral:#f08a70; --gold:#e0b45a; color-scheme: dark;
-  }
-}
-:root[data-theme="dark"],html.force-dark{
-  --bg:#17130f; --surface:#211c17; --surface-2:#2a241d; --ink:#f3ebde; --muted:#b3a693; --line:#3a3128;
-  --accent:#4fb3ab; --accent-ink:#0b1a19; --accent-soft:#163532; --good:#6cc28f; --warn:#e7a940; --bad:#f08a70; --on-sem:#17130f; --inv:#a98bff;
-  --coral:#f08a70; --gold:#e0b45a; color-scheme: dark;
-}
-.card,.tile{border-radius:var(--r);box-shadow:0 1px 3px rgba(80,60,30,.06)}
+/* (v3.1.2) as cores do tema foram para css/tema.css */
+.card,.tile{border-radius:var(--r);box-shadow:0 1px 3px var(--shadow-1)}
 .btn{border-radius:12px}
 .chip{border-radius:999px}
 .sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
@@ -340,7 +289,7 @@ b.neg{color:var(--bad)}
 .balanca .base{position:absolute;left:50%;top:138px;margin-left:-46px;width:92px;height:8px;border-radius:99px;background:color-mix(in srgb,var(--line) 70%,var(--muted))}
 .balanca .prato{position:absolute;width:104px;display:flex;flex-direction:column;align-items:center;text-align:center;transition:top .5s ease}
 .balanca .prato.e{left:0} .balanca .prato.d{right:0}
-.balanca .prato .av{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:15px;color:#fff;box-shadow:0 0 0 4px var(--surface),0 3px 8px rgba(80,60,30,.18)}
+.balanca .prato .av{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:15px;color:var(--on-color);box-shadow:0 0 0 4px var(--surface),0 3px 8px var(--shadow-2)}
 .balanca .prato .nm{font-size:12px;color:var(--muted);margin-top:4px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .balanca .prato b{font-size:14px}
 .balanca-frase{background:var(--surface-2);border-radius:14px;padding:10px 12px;text-align:center;font-size:13px}
@@ -349,10 +298,10 @@ b.neg{color:var(--bad)}
 /* Quem pagou: cartões com iniciais coloridas */
 .pessoas-av{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
 .pessoas-av button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px;border-radius:18px;border:2px solid var(--line);background:var(--surface-2);cursor:pointer;font-size:12px;font-weight:600;color:var(--ink);min-width:0}
-.pessoas-av button .av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-size:14px}
+.pessoas-av button .av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;color:var(--on-color);font-weight:700;font-size:14px}
 .pessoas-av button span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pessoas-av button.on{border-color:var(--pc,var(--accent));background:var(--surface);box-shadow:0 4px 12px rgba(80,60,30,.14)}
+.pessoas-av button.on{border-color:var(--pc,var(--accent));background:var(--surface);box-shadow:0 4px 12px var(--shadow-2)}
 /* Aviso com DESFAZER */
-#toast .desfazer{margin-left:14px;background:none;border:0;color:color-mix(in srgb,var(--accent) 55%,#fff);font:inherit;font-weight:800;letter-spacing:.04em;cursor:pointer;padding:2px 0}
+#toast .desfazer{margin-left:14px;background:none;border:0;color:var(--toast-link);font:inherit;font-weight:800;letter-spacing:.04em;cursor:pointer;padding:2px 0}
 /* Planejar */
 .plan-seg{margin-bottom:2px}
