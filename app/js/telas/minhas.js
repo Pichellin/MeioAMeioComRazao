@@ -13,9 +13,9 @@ class TelaMinhas extends Tela {
     if (!minhas.length) return Card.html({titulo: "Minhas finanças", corpo: `<div class="sub">Você ainda não está ligado(a) a nenhuma pessoa nas carteiras. Diga quem é você nesta carteira (${U.esc(c.nome)}):</div>${CardSaldoGeral.ligar(c)}
       <div class="hint">Nas outras carteiras, faça o mesmo em Ajustes › Pessoas.</div>`});
     const s = this.k.resumo(p), pf = s.pf;
-    let h = `<div class="greet"><h2>Minhas finanças</h2><p>${minhas.length} carteira${minhas.length > 1 ? "s" : ""} juntas · mês pessoal começa no dia ${pf.diaPagto}</p></div>`;
+    let h = `<div class="greet"><h2>Minhas finanças</h2><p>${minhas.length} carteira${minhas.length > 1 ? "s" : ""} juntas · mês pessoal começa no dia ${pf.diaPagto}</p></div>` + this.app.avisoSemConta();
     if (this.app.simples){   // (v2.1.0) modo simples: o número que importa, as carteiras e as contas
-      h = `<div class="greet"><h2>Eu · tudo junto</h2></div>`;
+      h = `<div class="greet"><h2>Eu · tudo junto</h2></div>` + this.app.avisoSemConta();   // (v3.2.0)
       h += Card.html({classe: "saldo-simples", corpo: `<div class="sub">${s.sobra >= 0 ? "Sobra no mês" : "Falta no mês"} · ${U.esc(s.p.label)}</div><div class="big num ${s.sobra < 0 ? "c-bad" : ""}">${U.money(s.sobra)}</div>
         ${this.app.telas.inicio.veioDe()}${s.entradas ? Barra.html(Math.min(100, s.pct), s.alerta) : ""}
         ${Balanca.entradasSaidas(s.entradas, s.saidas)}
@@ -47,7 +47,7 @@ class TelaMinhas extends Tela {
     const l = this.k.saldosContas().filter(x => !x.conta.arquivada);
     if (!l.length) return Card.html({titulo: "Minhas contas", corpo: `<div class="sub">Cadastre suas contas (corrente, poupança, cartão, dinheiro) para ver o saldo de cada uma.</div>${Botao.html({texto: "Cadastrar contas", acao: "minhascontas", tam: "sm", classe: "self-start"})}`});
     const total = l.reduce((t, x) => t + x.saldo, 0);
-    return Card.html({titulo: "Minhas contas", direita: Pill.html(`total ${U.money(total)}`, total < 0 ? "bad" : "muted"), corpo: `<div class="list">${l.map(x => `<div class="item" style="cursor:default">
+    return Card.html({titulo: "Minhas contas", direita: `<span class="row" style="gap:6px">${Pill.html(`total ${U.money(total)}`, total < 0 ? "bad" : "muted")}<button class="link-linha" data-act="vergestao" data-v="contas">Ver contas ›</button></span>`, corpo: `<div class="list">${l.map(x => `<div class="item" style="cursor:default">
         <span class="grow"><div class="item-title">${U.esc(x.conta.nome || Config.tipoConta(x.conta.tipo))} ${x.conta.carteira ? Pill.html("conjunta", "muted") : ""}</div>
         <div class="sub">${U.esc(Config.tipoConta(x.conta.tipo))}${x.conta.banco ? " · " + U.esc(x.conta.banco) : ""} · ${x.mov} lançamento${x.mov === 1 ? "" : "s"}</div></span>
         <span class="item-amt num ${x.saldo < 0 ? "c-bad" : ""}">${U.money(x.saldo)}</span></div>`).join("")}</div>
@@ -76,5 +76,5 @@ class TelaMinhas extends Tela {
       <span class="num ${x.sobra < 0 ? "c-bad" : ""}" style="text-align:right">${U.money(x.sobra)}</span></div>`).join("");
     return Card.html({titulo: "Últimos 6 meses", direita: Pill.html("entradas × saídas · sobra", "muted"), corpo: linhas});
   }
-  acoes(){ return {minhascontas: () => { this.S.ajusteAberto = "contas"; location.hash = "ajustes"; this.S.aba = "ajustes"; this.app.render(); setTimeout(() => U.$("#contas")?.scrollIntoView({block: "start"}), 60); }}; }
+  acoes(){ return {minhascontas: () => this.app.telas.gestao.abrir("contas")}; }   // (v3.2.0) página Contas e categorias
 }

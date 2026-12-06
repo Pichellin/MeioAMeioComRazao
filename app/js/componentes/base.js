@@ -56,12 +56,12 @@ class Balanca {
     return `<div class="balanca" role="img" aria-label="${U.esc(aria)}"><div class="braco" style="transform:rotate(${ang.toFixed(1)}deg)"></div><div class="pe"></div><div class="eixo"></div><div class="base"></div>
       ${prato("e", esq, yE)}${prato("d", dir, yD)}</div>${frase || rodape ? `<div class="balanca-frase">${frase ? `<b>${frase}</b>` : ""}${frase && rodape ? "<br>" : ""}${rodape ? `<span class="sub">${rodape}</span>` : ""}</div>` : ""}`;
   }
-  /** Entrou × Saiu (visão "Eu" e carteira individual) */
+  /** (v3.2.0) + Receita × − Despesas (visão "Eu" e carteira individual) */
   static entradasSaidas(entra, sai){
-    const frase = !entra && !sai ? "" : entra >= sai ? "A balança pende para o lado bom." : "Saiu mais do que entrou.";
-    return Balanca.html({esq: {sigla: "+", nome: "Entrou", valor: U.money(entra), cor: "color-mix(in srgb,var(--good) 22%,var(--surface))", corTexto: "var(--good)"},
-      dir: {sigla: "−", nome: "Saiu", valor: U.money(sai), cor: "color-mix(in srgb,var(--bad) 20%,var(--surface))", corTexto: "var(--bad)"},
-      pesoE: entra, pesoD: sai, frase, aria: `Entrou ${U.money(entra)}, saiu ${U.money(sai)}`});
+    const frase = !entra && !sai ? "" : entra >= sai ? "A balança pende para o lado bom." : "As despesas passaram das receitas.";
+    return Balanca.html({esq: {sigla: "+", nome: "Receita", valor: U.money(entra), cor: "color-mix(in srgb,var(--good) 22%,var(--surface))", corTexto: "var(--good)"},
+      dir: {sigla: "−", nome: "Despesas", valor: U.money(sai), cor: "color-mix(in srgb,var(--bad) 20%,var(--surface))", corTexto: "var(--bad)"},
+      pesoE: entra, pesoD: sai, frase, aria: `Receita ${U.money(entra)}, despesas ${U.money(sai)}`});
   }
 }
 

@@ -26,7 +26,7 @@ Banco `meioameio` (MySQL/MariaDB do XAMPP). Todas as tabelas têm o prefixo **`m
 | `mmr_carteira_membro` | Pessoas da carteira: nome, cor, peso da divisão, renda digitada, login ligado (`usuario_id`), arquivada | `carteira_id + id` | FK `mmr_carteira` |
 | `mmr_categoria` | Categorias e subcategorias (`pai_id`), grupo 50/30/20 | `carteira_id + id` | FK `mmr_carteira` |
 | `mmr_projeto` | Etiquetas de projeto (viagem, reforma) | `carteira_id + id` | FK `mmr_carteira` |
-| `mmr_conta_banco` | Contas: nome, banco, tipo, saldo inicial. **Pessoal** (`usuario_id`) ou **conjunta** (`carteira_id`) | `id` | `mmr_usuario` ou `mmr_carteira` |
+| `mmr_conta_banco` | Contas: nome, banco, código do banco (`compe`, v3.2.0, ex.: 260 Nubank), tipo, saldo inicial. **Pessoal** (`usuario_id`) ou **conjunta** (`carteira_id`) | `id` | `mmr_usuario` ou `mmr_carteira` |
 | **`mmr_movimentacao`** | **Toda** movimentação: tipo (`entrada`, `saida`, `investimento`, `acerto`, `transferencia`), valor, data, descrição, categoria, projeto, **conta**, pessoa, recorrência de origem | `id` | FK `mmr_carteira` |
 | `mmr_entrada` | Receita: quem recebeu, fonte (salário, extra, reembolso…) | `movimentacao_id` | FK `mmr_movimentacao` |
 | `mmr_saida` | Despesa: quem pagou, forma de pagamento, modo de divisão, parcela (grupo, n de N), conta a pagar, paga, vencimento | `movimentacao_id` | FK `mmr_movimentacao` |

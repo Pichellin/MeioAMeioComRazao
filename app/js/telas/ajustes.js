@@ -14,15 +14,23 @@ class TelaAjustes extends Tela {
       ["recorrentes", "Recorrentes", () => this.secRecorrentes(c)], ["projetos", "Projetos", () => this.secProjetos(c)],
       ["carteira", "Carteira", () => this.secCarteira(c) + this.secCarteiras()], ["servidor", "Servidor e usuários", () => this.secServidor()],
       ["aparencia", "Exportar e tema", () => this.secAparencia()]];
-    if (!this.app.simples) return this.secModo() + secoes.map(([, , fn]) => fn()).join("");
+    if (!this.app.simples) return this.secModo() + this.secGestao() + secoes.filter(([id]) => id !== "contas").map(([, , fn]) => fn()).join("");
     // (v2.1.0) modo simples: uma lista de seções; só a escolhida fica aberta
     const aberta = this.S.ajusteAberto;
     return this.secModo() + secoes.map(([id, titulo, fn]) => {
       if (id === aberta){ const h = fn(); if (h) return `<button class="ajs-fechar" data-act="ajsec" data-id="">▴ ${U.esc(titulo)}</button>${h}`; }
       if (id === "servidor" && !this.app.repo.emServidor && !Nativo.ativo) return "";
       if ((id === "perfil" || id === "contas") && !this.app.repo.uid) return "";
+      // (v3.2.0) contas e categorias abrem a página própria (Contas e categorias)
+      if (id === "contas" || id === "categorias") return `<button class="ajs-item" data-act="vergestao" data-v="${id}"><span>${id === "contas" ? "Contas bancárias" : "Categorias e subcategorias"}</span><span aria-hidden="true">›</span></button>`;
       return id === aberta ? "" : `<button class="ajs-item" data-act="ajsec" data-id="${id}"><span>${U.esc(titulo)}</span><span aria-hidden="true">›</span></button>`;
     }).join("");
+  }
+  /** (v3.2.0) Atalho para a página Contas e categorias (modo completo) */
+  secGestao(){
+    const k = this.app.consol, n = this.app.repo.uid ? k.minhasContas().filter(x => !x.arquivada).length : 0;
+    return Card.html({titulo: "Contas e categorias", corpo: `<div class="sub">${this.app.repo.uid ? `${n} conta${n === 1 ? "" : "s"} ativa${n === 1 ? "" : "s"} · ` : ""}${this.c.raizes().filter(r => !r.archived).length} categorias nesta carteira. Cadastre, renomeie e arquive numa página só.</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">${this.app.repo.uid ? Botao.html({texto: "Contas bancárias ›", acao: "vergestao", dados: {v: "contas"}, tam: "sm"}) : ""}${Botao.html({texto: "Categorias ›", acao: "vergestao", dados: {v: "categorias"}, tam: "sm"})}</div>`});
   }
   /** (v2.1.0) Modo simples ou completo (guardado neste aparelho) */
   secModo(){
@@ -227,7 +235,10 @@ class TelaAjustes extends Tela {
   secAparencia(){
     return Card.html({titulo: "Exportar e aparência", corpo: Botao.html({texto: "Baixar planilha Excel (.xlsx)", acao: "export"})
       + Campo.rotulo("Tema", Seg.html({acao: "theme", opcoes: Tema.ESCOLHAS, valor: this.app.tema.escolha}))
-      + `<div class="sub">${U.esc(this.app.tema.descricao)}</div>`});
+      + `<div class="sub">${U.esc(this.app.tema.descricao)}</div>`
+      // (v3.2.0) modo clássico: abas e cores das versões antigas, para quem preferir
+      + Campo.rotulo("Modo clássico", Seg.html({acao: "classico", opcoes: [["nao", "Desligado"], ["sim", "Ligado"]], valor: this.app.classico ? "sim" : "nao"}))
+      + `<div class="sub">Volta a barra de abas antiga (Início · Lançamentos · Minhas finanças · Gráficos · Ajustes) e as cores azuis. Fica guardado neste aparelho.</div>`});
   }
   secCarteiras(){
     if (!this.pode) return "";

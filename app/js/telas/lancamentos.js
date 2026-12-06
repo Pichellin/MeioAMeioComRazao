@@ -10,9 +10,10 @@ class TelaLancamentos extends Tela {
     if (c.multi) o.push(["k:settle", "Só acertos"]);
     // (v2.2.0) saques, lançamentos sem conta e por conta
     const k = this.app.consol; if (this.app.repo.emServidor && k.contasDisponiveis(c).length){
-      o.push(["k:transfer", "Só saques e transferências"], ["semconta", "Sem conta (para revisar)"]);
+      o.push(["k:transfer", "Só saques e transferências"]);
       k.contasDisponiveis(c).forEach(x => o.push([`conta:${x.id}`, `Conta: ${x.nome || Config.tipoConta(x.tipo)}`]));
     }
+    if (this.app.repo.emServidor) o.splice(o.findIndex(x => x[0] === "bill") + 1, 0, ["semconta", "Sem conta (para revisar)"]);   // (v3.2.0) vale mesmo sem conta cadastrada (aviso vermelho)
     Config.PAGAMENTOS.forEach(p => o.push([`pay:${p.id}`, `Pagamento: ${p.name}`]));
     c.projetos().forEach(p => o.push([`p:${p.id}`, `Projeto: ${p.name}`]));
     return o;

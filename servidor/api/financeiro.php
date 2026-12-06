@@ -100,8 +100,16 @@ final class Financeiro {
         seq BIGINT NULL, op_id VARCHAR(64) NULL, dispositivo VARCHAR(64) NULL, recebido BIGINT NOT NULL, INDEX (usuario_id), INDEX (op_id)) $e",
     ];
     foreach ($sql as $q) $this->db->exec($q);
+    $this->colunaSeFaltar('mmr_conta_banco', 'compe', "VARCHAR(8) NULL AFTER banco");   // (v3.2.0) código do banco no Banco Central (ex.: 260 = Nubank)
     $this->db->exec("INSERT IGNORE INTO mmr_sequencia (id, valor) VALUES (1, 0)");
     $this->criarVisoes();
+  }
+
+  /** (v3.2.0) Acrescenta uma coluna se ela ainda não existe (atualização sem apagar nada) */
+  private function colunaSeFaltar(string $tabela, string $coluna, string $definicao): void {
+    $q = $this->db->prepare("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?");
+    $q->execute([$tabela, $coluna]);
+    if (!(int)$q->fetchColumn()) $this->db->exec("ALTER TABLE `$tabela` ADD COLUMN `$coluna` $definicao");
   }
 
   /** Visões de saldo: calculam o efeito entre carteiras sem copiar dados. Pendente (data futura ou conta não paga) fica de fora. */
@@ -473,7 +481,7 @@ final class Financeiro {
   }
 
   /* =========================================================== conta bancária */
-  private const CONTA = ['nome', 'banco', 'tipo', 'saldoInicial', 'dono', 'carteira', 'cor', 'arquivada', 'criado'];
+  private const CONTA = ['nome', 'banco', 'compe', 'tipo', 'saldoInicial', 'dono', 'carteira', 'cor', 'arquivada', 'criado'];
   /** Pessoal: só o dono altera. Conjunta: quem enxerga a carteira altera. */
   private function exigirDonoConta(string $id, string $uid): void {
     $q = $this->db->prepare("SELECT usuario_id, carteira_id FROM mmr_conta_banco WHERE id = ?"); $q->execute([$id]); $r = $q->fetch(); if (!$r) return;
@@ -486,12 +494,12 @@ final class Financeiro {
     if (!$dono && !$cart) $dono = $uid;   // sem nada dito, é pessoal de quem criou
     if ($dono && $dono !== $uid) throw new ErroApi(403, 'Só dá para criar contas pessoais para você mesmo.');
     if ($cart && !in_array($cart, $this->carteirasVisiveis($uid), true)) throw new ErroApi(403, 'Carteira da conta conjunta não encontrada.');
-    $this->db->prepare("INSERT INTO mmr_conta_banco (id, usuario_id, carteira_id, nome, banco, tipo, saldo_inicial, cor, arquivada, extra, criado, atualizado, seq, versao, apagado, autor_usuario_id)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1,0,?)
-      ON DUPLICATE KEY UPDATE usuario_id = VALUES(usuario_id), carteira_id = VALUES(carteira_id), nome = VALUES(nome), banco = VALUES(banco), tipo = VALUES(tipo),
+    $this->db->prepare("INSERT INTO mmr_conta_banco (id, usuario_id, carteira_id, nome, banco, compe, tipo, saldo_inicial, cor, arquivada, extra, criado, atualizado, seq, versao, apagado, autor_usuario_id)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,0,?)
+      ON DUPLICATE KEY UPDATE usuario_id = VALUES(usuario_id), carteira_id = VALUES(carteira_id), nome = VALUES(nome), banco = VALUES(banco), compe = VALUES(compe), tipo = VALUES(tipo),
         saldo_inicial = VALUES(saldo_inicial), cor = VALUES(cor), arquivada = VALUES(arquivada), extra = VALUES(extra), atualizado = VALUES(atualizado), seq = VALUES(seq),
         versao = versao + 1, apagado = 0, autor_usuario_id = VALUES(autor_usuario_id)")
-      ->execute([$id, $cart ? null : $dono, $cart ?: null, self::texto($d['nome'] ?? null, 80), self::texto($d['banco'] ?? null, 80), self::texto($d['tipo'] ?? null, 16),
+      ->execute([$id, $cart ? null : $dono, $cart ?: null, self::texto($d['nome'] ?? null, 80), self::texto($d['banco'] ?? null, 80), self::texto(isset($d['compe']) ? preg_replace('/\D/', '', (string)$d['compe']) : null, 8), self::texto($d['tipo'] ?? null, 16),
         self::num($d['saldoInicial'] ?? null) ?? 0, self::texto($d['cor'] ?? null, 16), self::bool($d['arquivada'] ?? null), self::json(self::sobra($d, self::CONTA)),
         self::inteiro($d['criado'] ?? null) ?? self::agora(), self::agora(), $seq, $uid]);
   }
@@ -499,8 +507,29 @@ final class Financeiro {
     $q = $this->db->prepare("SELECT * FROM mmr_conta_banco WHERE id = ? AND apagado = 0"); $q->execute([$id]); $r = $q->fetch(); if (!$r) return null;
     if ($r['usuario_id'] !== null && $r['usuario_id'] !== $uid) return null;
     if ($r['carteira_id'] !== null && !in_array($r['carteira_id'], $this->carteirasVisiveis($uid), true)) return null;
-    return self::montar(['nome' => $r['nome'], 'banco' => $r['banco'], 'tipo' => $r['tipo'], 'saldoInicial' => (float)$r['saldo_inicial'], 'dono' => $r['usuario_id'],
+    return self::montar(['nome' => $r['nome'], 'banco' => $r['banco'], 'compe' => $r['compe'] ?? null, 'tipo' => $r['tipo'], 'saldoInicial' => (float)$r['saldo_inicial'], 'dono' => $r['usuario_id'],
       'carteira' => $r['carteira_id'], 'cor' => $r['cor'], 'arquivada' => self::b($r['arquivada']), 'criado' => self::i($r['criado'])], self::dejson($r['extra']));
+  }
+
+  /* =========================================================== (v3.2.0) lançamentos sem conta */
+  /** Varre o banco: lançamentos de quem está logado que ainda não têm conta (ignora saque/transferência, cartão de crédito,
+      previstos e apagados). "De quem está logado" = a pessoa da carteira ligada ao login; na carteira individual ou privada, o dono.
+      Devolve {total, porCarteira: {wid: n}}. Mesma regra do filtro "Sem conta" do Extrato. */
+  public function semContaDe(string $uid): array {
+    $vis = $this->carteirasVisiveis($uid); if (!$vis) return ['total' => 0, 'porCarteira' => []];
+    $in = implode(',', array_fill(0, count($vis), '?'));
+    $q = $this->db->prepare("SELECT m.carteira_id AS wid, COUNT(*) AS n
+      FROM mmr_movimentacao m JOIN mmr_carteira c ON c.id = m.carteira_id
+      LEFT JOIN mmr_saida s ON s.movimentacao_id = m.id
+      LEFT JOIN mmr_carteira_membro mb ON mb.carteira_id = m.carteira_id AND mb.id = m.membro_id
+      WHERE m.apagado = 0 AND m.carteira_id IN ($in) AND m.conta_banco_id IS NULL AND m.tipo <> 'transferencia'
+        AND NOT (m.tipo = 'saida' AND COALESCE(s.forma_pagamento, '') = 'credito')
+        AND (mb.usuario_id = ? OR (mb.usuario_id IS NULL AND (c.tipo = 'individual' OR c.privada = 1) AND c.dono_usuario_id = ?))
+      GROUP BY m.carteira_id");
+    $q->execute(array_merge($vis, [$uid, $uid]));
+    $por = []; $total = 0;
+    foreach ($q->fetchAll() as $r){ $por[$r['wid']] = (int)$r['n']; $total += (int)$r['n']; }
+    return ['total' => $total, 'porCarteira' => $por];
   }
 
   /* =========================================================== (v2.2.0) dinheiro em espécie e conta obrigatória */

@@ -10,7 +10,7 @@ class Config {
   static TENDENCIA_N = {dia: 14, semana: 8, mes: 6, ano: 5};
   static MAX_NIVEL_CAT = 4;
   /** (V10) Nomes das formas de divisão de uma despesa */
-  static DIVISOES = {equal: "Meio a Meio", ratio: "com Razão %", custom: "Personalizado", solo: "Individual"};
+  static DIVISOES = {equal: "Meio a Meio", ratio: "com Razão %", custom: "Personalizado %", valor: "Valor exato", todo: "Deve tudo", solo: "Individual"};   // (v3.2.0) valor exato e "deve tudo"
   static PAGAMENTOS = [["pix","Pix"],["debito","Débito"],["credito","Crédito"],["dinheiro","Dinheiro"],["boleto","Boleto"],["outro","Outro"]].map(([id, name]) => ({id, name}));
   static CORES_PAGAMENTO = {pix:"#2f9fc4", debito:"#4467d6", credito:"#9b4fd0", dinheiro:"#2f9e6e", boleto:"#c9932b", outro:"#5d6b7a"};
   static CATS_RECEITA = [["salario","Salário","#2f855a"],["extra","Renda extra","#3d8f8f"],["reembolso","Reembolso","#2f9fc4"],["outras","Outras receitas","#6e8a2e"]].map(([id, name, color]) => ({id, name, color}));

@@ -11,7 +11,8 @@ class Nativo {
   static ligarVoltar(app){
     const A = Nativo.plugin("App"); if (!Nativo.ativo || !A) return;
     A.addListener("backButton", () => {
-      if (app.janela.aberta) return app.acoesGerais().close();
+      if (app.janela.aberta) return app.janela.atual?.voltar?.() || app.acoesGerais().close();   // (v3.2.0) sub-tela da janela primeiro
+      if (app.S.aba === "gestao"){ location.hash = "ajustes"; return; }
       if (app.entrada.visivel) return A.exitApp();
       if (app.S.aba !== "inicio"){ location.hash = "inicio"; return; }
       A.exitApp();

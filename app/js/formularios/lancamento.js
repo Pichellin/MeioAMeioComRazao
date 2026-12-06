@@ -1,7 +1,9 @@
 /* Meio a Meio com Razão — js/formularios/lancamento.js
    FormLancamento: janela de Novo/Editar lançamento (Despesa, Receita, Aporte, Acerto), com Preencher por frase,
    categoria em árvore, parcelas, conta a pagar, projeto, quem pagou e divisão. Cor da janela muda com o tipo.
-   (v2.2.0) Saque/transferência entre contas e conta obrigatória (exceto cartão de crédito e lançamento de outra pessoa). */
+   (v2.2.0) Saque/transferência entre contas e conta obrigatória (exceto cartão de crédito e lançamento de outra pessoa).
+   (v3.2.0) A conta é escolhida numa lista dentro da própria janela, com "+ Cadastrar conta que está faltando" (nada do que
+   foi digitado se perde); divisão por valor exato e "deve tudo"; "Já está pago?" no modo simples. */
 "use strict";
 
 class FormLancamento {
@@ -12,7 +14,7 @@ class FormLancamento {
       splitMode: c.multi ? (c.d.defaultSplit === "ratio" ? "ratio" : "equal") : "solo", custom: {}, freq: "none",
       pay: app.simples ? "" : (U.lsGet("mam-pay") || ""), project: "", inst: 1, instMode: "total", bill: false, paid: false, newProj: null,
       phrase: "", phraseStatus: "", phraseBusy: false, from: me, to: c.ativos().find(m => m.id !== me)?.id, error: "", conta: FormLancamento.contaPadrao(app, c), mais: false,
-      contaDestino: app.consol.contaDinheiro()?.id || ""}, extra);
+      contaDestino: app.consol.contaDinheiro()?.id || "", valores: {}, devedor: "", escolhendo: null, criador: null}, extra);
     if (this.kind === "transfer") this.ajustarContasSaque();
   }
   /** (v2.1.0) No modo simples só os campos essenciais aparecem; o resto fica em "Mais opções" */
@@ -29,12 +31,15 @@ class FormLancamento {
   static editar(app, e){
     const t = Financas.tipo(e), c = app.S.carteira, custom = {};
     Object.entries(e.shares || {}).forEach(([k, p]) => custom[k] = String(U.r2(p)).replace(".", ","));
+    // (v3.2.0) valor exato: R$ de cada pessoa a partir dos percentuais gravados; "deve tudo": quem ficou com 100%
+    const valores = {}; if (e.splitMode === "valor") Object.entries(e.shares || {}).forEach(([k, p]) => valores[k] = U.fmtInput(U.r2((+e.amount || 0) * p / 100)));
+    const devedor = e.splitMode === "todo" ? (Object.entries(e.shares || {}).find(([, p]) => p >= 99.99)?.[0] || "") : "";
     return new FormLancamento(app, t, {id: e.id, amount: U.fmtInput(e.amount), desc: e.desc || "", note: e.note || "",
       cat: (t === "expense" || t === "aporte") ? e.cat : c.catPadrao("expense"), incCat: t === "income" ? e.cat : "salario", date: e.date,
       paidBy: t === "income" ? e.receivedBy : e.paidBy, from: e.from, to: e.to, pay: e.pay || "", project: e.project || "", bill: !!e.bill, paid: !!e.paid, due: e.due,
-      installment: e.installment, splitMode: e.splitMode === "solo" ? "equal" : (e.splitMode || "equal"), custom, createdAt: e.createdAt, recurringId: e.recurringId, conta: e.conta || "", contaDestino: e.contaDestino || "",
+      installment: e.installment, splitMode: e.splitMode === "solo" ? "equal" : (e.splitMode || "equal"), custom, valores, devedor, createdAt: e.createdAt, recurringId: e.recurringId, conta: e.conta || "", contaDestino: e.contaDestino || "",
       // abre "Mais opções" sozinho quando o lançamento usa algum campo avançado
-      mais: !!(e.note || e.installment || e.bill || e.project || e.pay || (c.multi && e.splitMode && e.splitMode !== (c.d.defaultSplit === "ratio" ? "ratio" : "equal")))});
+      mais: !!(e.note || e.installment || e.bill || e.project || e.pay || (c.multi && e.splitMode && !["valor", "todo"].includes(e.splitMode) && e.splitMode !== (c.d.defaultSplit === "ratio" ? "ratio" : "equal")))});
   }
   get c(){ return this.app.S.carteira; }
   /* ---------- (v2.2.0) contas ---------- */
@@ -74,11 +79,21 @@ class FormLancamento {
     if (!c.multi) return {[a[0].id]: 100};
     if (this.splitMode === "equal") return c.partesIguais();
     if (this.splitMode === "ratio") return c.partesRazao(this.date);   // (v3.0.0) receitas reais do mês anterior à data do gasto
+    if (this.splitMode === "todo"){ const o = {}; a.forEach(m => o[m.id] = m.id === this.devedor ? 100 : 0); return o; }   // (v3.2.0)
+    if (this.splitMode === "valor"){   // (v3.2.0) R$ de cada um → percentual do total
+      const amt = U.parseMoney(this.amount), o = {};
+      a.forEach(m => { const v = U.parseMoney(this.valores[m.id] || "0"); o[m.id] = amt > 0 && v > 0 ? Math.round(v / amt * 1e6) / 1e4 : 0; });
+      const soma = a.reduce((t, m) => t + o[m.id], 0), ult = [...a].reverse().find(m => o[m.id] > 0);
+      if (ult && Math.abs(soma - 100) < .01) o[ult.id] = Math.round((o[ult.id] + 100 - soma) * 1e4) / 1e4;   // fecha 100% sem sobra de arredondamento
+      return o;
+    }
     const o = {}; a.forEach(m => o[m.id] = parseFloat(String(this.custom[m.id] ?? 0).replace(",", ".")) || 0); return o;
   }
 
   /* ================= desenho ================= */
   html(){
+    if (this.criador) return this.htmlNovaConta();     // (v3.2.0) cadastro de conta por cima do lançamento
+    if (this.escolhendo) return this.htmlEscolhaConta();
     const c = this.c, k = this.kind, ed = this.editando;
     let h = Janela.cabecalho(ed ? "Editar lançamento" : "Novo lançamento");
     if (!ed){
@@ -91,35 +106,108 @@ class FormLancamento {
     h += `<input class="inp amount num" id="f-amount" inputmode="decimal" placeholder="R$ 0,00" value="${U.esc(this.amount)}" ${ed ? "" : "autofocus"} aria-label="Valor">`;
     h += k === "transfer" ? this.htmlSaque() : k === "settle" ? this.htmlAcerto() : k === "aporte" ? this.htmlAporte() : k === "income" ? this.htmlReceita() : this.htmlDespesa();
     if (k !== "transfer") h += this.htmlConta();
+    if (k === "expense" && !this.completo && !ed && this.inst <= 1) h += this.htmlJaPago();   // (v3.2.0)
     if (this.app.simples && k !== "settle" && k !== "transfer") h += `<button class="link-linha" data-act="fmais" style="align-self:flex-start">${this.mais ? "Menos opções ▴" : "Mais opções ▾ <span class=\"sub\">(observação, repetir, parcelas, forma de pagamento, divisão…)</span>"}</button>`;
     if (this.error) h += `<div class="err">${U.esc(this.error)}</div>`;
     const apagar = ed ? `<div class="row" style="flex-wrap:wrap">${Botao.html({texto: this.installment ? "Excluir esta parcela" : "Excluir", acao: "fdelete", tom: "danger"})}${this.installment ? Botao.html({texto: "Excluir todas", acao: "fdelall", tom: "danger"}) : ""}</div>` : "<span></span>";
     return h + `<div class="row" style="justify-content:space-between;flex-wrap:wrap">${apagar}${Botao.html({texto: ed ? "Salvar alterações" : "Salvar", acao: "fsave", tom: "primary"})}</div>`;
   }
+  /* ---------- (v3.2.0) escolha da conta numa lista, dentro da mesma janela ---------- */
+  /** Contas que podem ser escolhidas em cada campo (no Saque, sem cartão e sem a conta do outro campo) */
+  opcoesConta(alvo){
+    const todas = this.k.contasDisponiveis(this.c);
+    if (this.kind !== "transfer") return todas;
+    const outra = alvo === "conta" ? this.contaDestino : this.conta;
+    return todas.filter(x => x.tipo !== "cartao" && x.id !== outra);
+  }
+  /** Texto da escolha "sem conta" (cartão, dinheiro de outra pessoa) ou null quando ela não vale */
+  get textoSemConta(){
+    if (this.kind === "transfer") return null;
+    return this.credito ? "Cartão de crédito (sem conta)" : !this.ehMeu ? `Conta de ${this.c.nomeDe(this.pagador)}` : this.contaObrigatoria ? null : "Sem conta";
+  }
+  static avatarConta(ct){
+    if (!ct) return `<span class="cc-av vazio" aria-hidden="true">?</span>`;
+    if (Consolidado.ehDinheiro(ct)) return `<span class="cc-av din" aria-hidden="true">R$</span>`;
+    const ref = ct.banco || ct.nome || Config.tipoConta(ct.tipo);
+    return `<span class="cc-av" style="background:${Instituicoes.cor(ref)}" aria-hidden="true">${U.esc(Instituicoes.sigla(ref))}</span>`;
+  }
+  descConta(ct){
+    const w = ct.carteira ? this.app.S.carteiras().find(x => x.id === ct.carteira) : null;
+    return [Config.tipoConta(ct.tipo), ct.banco && ct.banco !== ct.nome ? ct.banco : "", w ? `conjunta · ${w.nome}` : ct.carteira ? "conjunta" : ""].filter(Boolean).map(U.esc).join(" · ");
+  }
+  /** Botão que mostra a conta escolhida e abre a lista */
+  campoConta(rotulo, alvo, obrig){
+    const id = this[alvo], ct = id ? this.k.conta(id) : null, sd = ct ? this.k.saldoConta(ct.id) : null;
+    const vazio = alvo === "conta" ? this.textoSemConta : null;
+    const nome = ct ? U.esc(ct.nome || Config.tipoConta(ct.tipo)) : id ? U.esc(this.k.nomeConta(id) || "conta arquivada") : vazio ? U.esc(vazio) : "Escolha a conta";
+    return `<div class="f"><span>${rotulo}${obrig ? " *" : ""}</span><button type="button" class="conta-pick${!id && !vazio ? " falta" : ""}" id="${alvo === "conta" ? "f-conta" : "f-destino"}" data-act="fcontaabrir" data-alvo="${alvo}">
+      ${FormLancamento.avatarConta(ct)}<span class="grow"><b class="ellipsis">${nome}</b>${ct ? `<span class="sub">${this.descConta(ct)}</span>` : ""}</span>
+      ${sd !== null && ct ? `<span class="num sub ${sd < 0 ? "neg" : ""}">${U.money(sd)}</span>` : ""}<span aria-hidden="true">›</span></button></div>`;
+  }
   /** (v2.0.0) De qual conta bancária saiu (ou em qual entrou) o dinheiro */
   htmlConta(){
-    const contas = this.k.contasDisponiveis(this.c), atual = this.conta && !contas.some(k => k.id === this.conta) ? [[this.conta, this.k.nomeConta(this.conta) || "conta arquivada"]] : [];
-    if (!contas.length && !atual.length) return this.app.repo.uid ? `<div class="hint">Dica: cadastre suas contas em Ajustes › Minhas contas para saber o saldo de cada uma.</div>` : "";
+    const contas = this.k.contasDisponiveis(this.c);
+    if (!contas.length && !this.conta){
+      if (!this.app.repo.uid || !this.app.repo.emServidor) return "";
+      return `<div class="f"><span>${this.kind === "income" ? "Entrou na conta" : "Saiu da conta"}</span><button type="button" class="conta-pick falta" id="f-conta" data-act="fcontanova" data-alvo="conta">
+        <span class="cc-av vazio" aria-hidden="true">+</span><span class="grow"><b>Cadastrar minha primeira conta</b><span class="sub">O que você já digitou fica guardado</span></span></button></div>`;
+    }
     const rot = this.kind === "income" ? "Entrou na conta" : this.kind === "settle" ? "Pago com a conta" : "Saiu da conta";
-    // (v2.2.0) a opção vazia diz por que pode ficar sem conta (cartão, dinheiro de outra pessoa) ou pede a escolha
-    const vazio = this.credito ? "— cartão de crédito (sem conta) —" : !this.ehMeu ? `— conta de ${this.c.nomeDe(this.pagador)} —` : this.contaObrigatoria ? "— escolha a conta —" : "— sem conta —";
-    const ops = [["", vazio], ...contas.map(k => [k.id, `${k.nome || Config.tipoConta(k.tipo)}${k.carteira ? " (conjunta)" : ""}`]), ...atual];
-    let h = Campo.select({rotulo: rot + (this.contaObrigatoria ? " *" : ""), id: "f-conta", opcoes: ops, valor: this.conta || ""});
+    let h = this.campoConta(rot, "conta", this.contaObrigatoria);
     const cta = this.k.conta(this.conta);
-    if (this.contaObrigatoria && !contas.some(x => x.tipo !== "dinheiro" && x.tipo !== "cartao")) h += `<div class="hint">Ainda não cadastrou sua conta bancária? Faça isso em Ajustes › Minhas contas. Gasto em espécie: escolha o Dinheiro em mãos.</div>`;
-    if (Consolidado.ehDinheiro(cta)){ const sd = this.k.saldoConta(cta.id); if (sd !== null) h += `<div class="hint">Saldo em ${U.esc(cta.nome || "dinheiro")}: <b class="${sd < 0 ? "neg" : ""}">${U.money(sd)}</b>${sd <= 0 && this.kind === "expense" ? " · lance um saque para abastecer" : ""}</div>`; }
+    if (Consolidado.ehDinheiro(cta)){ const sd = this.k.saldoConta(cta.id); if (sd !== null && sd <= 0 && this.kind === "expense") h += `<div class="hint">Saldo em ${U.esc(cta.nome || "dinheiro")}: <b class="neg">${U.money(sd)}</b> · lance um saque para abastecer</div>`; }
     return h;
+  }
+  /** Lista de contas (sub-tela da janela). O lançamento continua guardado em memória. */
+  htmlEscolhaConta(){
+    const alvo = this.escolhendo, lista = this.opcoesConta(alvo), atual = this[alvo];
+    const titulo = this.kind === "transfer" ? (alvo === "conta" ? "Saiu da conta" : "Foi para") : this.kind === "income" ? "Entrou na conta" : "Saiu da conta";
+    const sd = new Map(this.k.saldosContas().map(x => [x.conta.id, x.saldo]));
+    const item = (id, av, nome, sub, dir) => `<button type="button" class="cc-item${id === (atual || "") ? " on" : ""}" role="radio" aria-checked="${id === (atual || "")}" data-act="fcontaesc" data-v="${U.esc(id)}">${av}
+      <span class="grow"><b class="ellipsis">${nome}</b>${sub ? `<span class="sub">${sub}</span>` : ""}</span>${dir}</button>`;
+    let h = `<div class="sheet-head"><button type="button" class="btn sm" data-act="fcontavoltar">‹ Voltar</button><h2>${U.esc(titulo)}</h2>${Botao.icone({icone: "✕", acao: "close", aria: "Fechar"})}</div>`;
+    h += `<div class="hint">O lançamento de ${this.amount ? `<b>R$ ${U.esc(this.amount)}</b>` : "agora"} continua guardado: escolha a conta e você volta para ele.</div>`;
+    h += `<div class="cc-lista" role="radiogroup">`;
+    if (this.textoSemConta && alvo === "conta") h += item("", `<span class="cc-av vazio" aria-hidden="true">–</span>`, U.esc(this.textoSemConta), "", "");
+    h += lista.map(ct => { const v = sd.get(ct.id); return item(ct.id, FormLancamento.avatarConta(ct), U.esc(ct.nome || Config.tipoConta(ct.tipo)), this.descConta(ct),
+      v != null ? `<span class="num sub ${v < 0 ? "neg" : ""}">${U.money(v)}</span>` : ""); }).join("");
+    if (!lista.length) h += `<div class="sub" style="padding:8px 2px">Nenhuma conta para escolher aqui ainda.</div>`;
+    h += `</div><button type="button" class="cc-item cc-livre" data-act="fcontanova" data-alvo="${alvo}">+ Cadastrar conta que está faltando</button>`;
+    return h;
+  }
+  /** Cadastro da conta por cima do lançamento */
+  htmlNovaConta(){
+    return `<div class="sheet-head"><button type="button" class="btn sm" data-act="fcontavoltar">‹ Voltar</button><h2>Nova conta</h2>${Botao.icone({icone: "✕", acao: "close", aria: "Fechar"})}</div>`
+      + `<div class="hint">Depois de criar, a conta já volta escolhida no lançamento.</div>` + this.criador.html();
+  }
+  /** Volta um passo (cadastro → lista → lançamento). Devolve true se voltou (o Esc e o voltar do Android usam). */
+  voltar(){
+    if (this.criador){ this.criador = null; if (!this.k.contasDisponiveis(this.c).length) this.escolhendo = null; }
+    else if (this.escolhendo) this.escolhendo = null;
+    else return false;
+    this.app.janela.desenhar(); return true;
+  }
+  /** Escolheu uma conta (na lista ou recém-criada) para "conta" ou "contaDestino" */
+  escolherConta(alvo, id){
+    this[alvo] = id;
+    if (this.kind === "transfer"){ if (alvo === "conta" && this.conta === this.contaDestino) this.contaDestino = ""; if (alvo === "contaDestino" && this.conta === this.contaDestino) this.conta = ""; }
+    else this.sincronizarPagamento("conta");
+    this.escolhendo = null; this.criador = null; this.error = "";
+  }
+  /** (v3.2.0) "Já está pago?" no modo simples: Não vira conta a pagar (o vencimento é a data) */
+  htmlJaPago(){
+    return Campo.rotulo("Já está pago?", Seg.html({acao: "fjapago", opcoes: [["sim", "Sim, já paguei"], ["nao", "Não, vou pagar"]], valor: this.bill ? "nao" : "sim", id: "f-japago"}))
+      + (this.bill ? `<div class="hint">Fica em <b>Contas a pagar</b> com vencimento na data acima. Quando pagar, toque em "Paguei".</div>` : "");
   }
   /** (v2.2.0) Saque (banco → Dinheiro em mãos) ou transferência entre contas: não é gasto nem receita */
   htmlSaque(){
-    const k = this.k, nome = x => `${x.nome || Config.tipoConta(x.tipo)}${x.carteira ? " (conjunta)" : ""}`;
-    const contas = k.contasDisponiveis(this.c).filter(x => x.tipo !== "cartao"), destino = k.conta(this.contaDestino), saque = Consolidado.ehDinheiro(destino);
-    if (!contas.length) return `<div class="hint">Cadastre suas contas em Ajustes › Minhas contas para lançar saques e transferências.</div>`;
+    const k = this.k, destino = k.conta(this.contaDestino), saque = Consolidado.ehDinheiro(destino);
+    if (!k.contasDisponiveis(this.c).filter(x => x.tipo !== "cartao").length)
+      return `<div class="hint">Cadastre suas contas para lançar saques e transferências.</div>` + Botao.html({texto: "+ Cadastrar conta", acao: "fcontanova", dados: {alvo: "conta"}, classe: "self-start"});
     return this.campoItem(saque ? "Ex.: Saque no caixa eletrônico" : "Ex.: Pix para a poupança")
-      + `<div class="grid2">${Campo.select({rotulo: "Saiu da conta *", id: "f-conta", opcoes: [["", "— escolha —"], ...contas.filter(x => x.id !== this.contaDestino).map(x => [x.id, nome(x)])], valor: this.conta || ""})}
-        ${Campo.select({rotulo: "Foi para *", id: "f-destino", opcoes: [["", "— escolha —"], ...contas.filter(x => x.id !== this.conta).map(x => [x.id, nome(x)])], valor: this.contaDestino || ""})}</div>`
+      + this.campoConta("Saiu da conta", "conta", true) + this.campoConta("Foi para", "contaDestino", true)
       + this.campoData()
-      + `<div class="hint">${saque ? `Saque não é gasto: o dinheiro sai do banco e fica no seu <b>${U.esc(nome(destino))}</b>. Os gastos pagos em dinheiro baixam esse saldo.` : "Transferência entre contas não é gasto nem receita: só muda onde o dinheiro está."}</div>`;
+      + `<div class="hint">${saque ? `Saque não é gasto: o dinheiro sai do banco e fica no seu <b>${U.esc(destino.nome || "Dinheiro em mãos")}</b>. Os gastos pagos em dinheiro baixam esse saldo.` : "Transferência entre contas não é gasto nem receita: só muda onde o dinheiro está."}</div>`;
   }
   htmlFrase(){
     const k = this.kind, multi = this.c.multi;
@@ -179,7 +267,7 @@ class FormLancamento {
     h += this.htmlProjeto();
     if (c.multi){
       h += this.pessoas("Pago por", "fpaid", this.paidBy)
-        + Campo.rotulo("Divisão", Seg.html({acao: "fsplit", opcoes: [["equal", Config.DIVISOES.equal], ["ratio", Config.DIVISOES.ratio], ["custom", Config.DIVISOES.custom]], valor: this.splitMode}))
+        + Campo.rotulo("Divisão", Seg.html({acao: "fsplit", opcoes: ["equal", "ratio", "custom", "valor", "todo"].map(x => [x, Config.DIVISOES[x]]), valor: this.splitMode, classe: "seg-divisao"}))
         + (this.splitMode === "ratio" ? `<div class="hint">${c.textoRazao(this.date)}</div>` : "")
         + this.htmlDivisao(amt);
     }
@@ -200,6 +288,17 @@ class FormLancamento {
   htmlDivisao(amt){
     const c = this.c, ms = c.ativos(), sh = this.partes();
     const base = this.inst > 1 && amt > 0 ? FormLancamento.parcelas(this.instMode === "total" ? amt : amt * this.inst, this.inst)[this.inst - 1] : amt;
+    if (this.splitMode === "valor"){   // (v3.2.0) cada pessoa com o seu valor em R$
+      const soma = ms.reduce((t, m) => t + (U.parseMoney(this.valores[m.id] || "0") || 0), 0), falta = U.r2((amt || 0) - soma);
+      return `<div class="list">${ms.map(m => `<div class="row" style="padding:4px 0">${Ponto.html(m.color)}<span class="grow">${U.esc(m.name)}</span><span class="sub">R$</span>
+        <input class="inp num" style="width:110px;padding:6px 8px" inputmode="decimal" data-fvalor="${U.esc(m.id)}" value="${U.esc(this.valores[m.id] ?? "")}" placeholder="0,00" aria-label="Valor de ${U.esc(m.name)}"></div>`).join("")}</div>
+        <div class="sub" id="f-sum">${ms.length === 2 ? "Digite o valor de um e o outro fica com o resto. " : ""}${!(amt > 0) ? "Informe o valor total primeiro." : Math.abs(falta) < .01 ? `<b>Fechou ${U.money(amt)}.</b>` : falta > 0 ? `Falta dividir <b class="err">${U.money(falta)}</b>` : `Passou <b class="err">${U.money(-falta)}</b> do total`}</div>`;
+    }
+    if (this.splitMode === "todo"){   // (v3.2.0) uma pessoa deve o valor inteiro para quem pagou
+      const outros = ms.filter(m => m.id !== this.paidBy), dev = c.membro(this.devedor);
+      return (outros.length > 1 ? Campo.rotulo("Quem deve tudo", Iniciais.escolha({acao: "fdevedor", itens: outros, selecionado: this.devedor})) : "")
+        + `<div class="sub num" id="f-preview">${dev ? `${U.esc(dev.name)} deve ${amt > 0 ? U.money(base) : "o valor todo"} para ${U.esc(c.nomeDe(this.paidBy))}${this.inst > 1 ? " (por parcela)" : ""}.` : "Escolha quem deve o valor todo."}</div>`;
+    }
     if (this.splitMode === "custom"){
       const soma = Object.values(sh).reduce((a, b) => a + b, 0);
       return `<div class="list">${ms.map(m => `<div class="row" style="padding:4px 0">${Ponto.html(m.color)}<span class="grow">${U.esc(m.name)}</span>
@@ -273,7 +372,13 @@ class FormLancamento {
     else if (this.kind === "income") doc = {kind: "income", desc: this.desc.trim(), amount: amt, cat: this.incCat, date: this.date, receivedBy: quem, createdAt: this.createdAt || agora};
     else {
       const partes = this.partes(), soma = Object.values(partes).reduce((a, b) => a + b, 0);
-      if (Math.abs(soma - 100) > .01) return this.falha("A divisão personalizada precisa somar 100%."), null;
+      if (this.splitMode === "valor" && c.multi){
+        const t = c.ativos().reduce((s2, m) => s2 + (U.parseMoney(this.valores[m.id] || "0") || 0), 0);
+        if (Math.abs(t - amt) > .01) return this.falha(`Os valores de cada pessoa precisam somar ${U.money(amt)} (agora somam ${U.money(t)}).`), null;
+      }
+      if (this.splitMode === "todo" && c.multi && (!this.devedor || this.devedor === this.paidBy || !c.ativos().some(m => m.id === this.devedor)))
+        return this.falha("Escolha quem deve o valor todo (precisa ser outra pessoa, não quem pagou)."), null;
+      if (Math.abs(soma - 100) > .01) return this.falha(this.splitMode === "valor" ? "Os valores de cada pessoa precisam fechar o total." : "A divisão personalizada precisa somar 100%."), null;
       doc = {kind: "expense", desc: this.desc.trim(), amount: amt, cat: this.cat, date: this.date, paidBy: quem, splitMode: c.multi ? this.splitMode : "solo", shares: partes, createdAt: this.createdAt || agora};
       if (this.pay) doc.pay = this.pay;
       if (this.project) doc.project = this.project;
@@ -360,7 +465,7 @@ class FormLancamento {
       fcat: el => { this.cat = el.dataset.v; re(); },
       fincat: el => { this.incCat = el.dataset.v; re(); },
       // (v2.2.0) dinheiro de outra pessoa não sai da minha conta pessoal (só de uma conjunta)
-      fpaid: el => { this.paidBy = el.dataset.v; if (!this.ehMeu && this.conta && !this.k.conta(this.conta)?.carteira) this.conta = ""; else if (this.ehMeu && !this.conta){ this.conta = FormLancamento.contaPadrao(app, this.c); this.sincronizarPagamento("pay"); } re(); },
+      fpaid: el => { this.paidBy = el.dataset.v; if (this.splitMode === "todo") { this.devedor = ""; this.prepararDivisao(); } if (!this.ehMeu && this.conta && !this.k.conta(this.conta)?.carteira) this.conta = ""; else if (this.ehMeu && !this.conta){ this.conta = FormLancamento.contaPadrao(app, this.c); this.sincronizarPagamento("pay"); } re(); },
       fmais: () => { this.mais = !this.mais; re(); },
       ffrom: el => { this.from = el.dataset.v; re(); },
       fto: el => { this.to = el.dataset.v; re(); },
@@ -369,7 +474,15 @@ class FormLancamento {
       fprojnew: () => { this.newProj = ""; re(); setTimeout(() => U.$("#f-newproj")?.focus(), 20); },
       fprojadd: async () => { const n = (this.newProj || "").trim(); if (n){ this.project = await app.novoProjeto(n); this.newProj = null; } re(); },
       finstmode: el => { this.instMode = el.dataset.v; re(); },
-      fsplit: el => { this.splitMode = el.dataset.v; if (this.splitMode === "custom" && !Object.keys(this.custom).length){ const r = this.c.partesRazao(this.date); this.c.ativos().forEach(m => this.custom[m.id] = String(U.r2(r[m.id])).replace(".", ",")); } re(); },
+      fsplit: el => { this.splitMode = el.dataset.v; this.prepararDivisao(); if (this.splitMode === "custom" && !Object.keys(this.custom).length){ const r = this.c.partesRazao(this.date); this.c.ativos().forEach(m => this.custom[m.id] = String(U.r2(r[m.id])).replace(".", ",")); } re(); },
+      fdevedor: el => { this.devedor = el.dataset.v; re(); },
+      fjapago: el => { this.bill = el.dataset.v === "nao"; this.paid = false; re(); },
+      // (v3.2.0) escolha e cadastro de conta dentro da janela (o lançamento fica guardado)
+      fcontaabrir: el => { this.escolhendo = el.dataset.alvo || "conta"; re(); },
+      fcontaesc: el => { this.escolherConta(this.escolhendo || "conta", el.dataset.v); re(); },
+      fcontavoltar: () => this.voltar(),
+      fcontanova: el => { this.escolhendo = el.dataset.alvo || this.escolhendo || "conta"; this.criador = new CriadorConta(app, this.c); re(); setTimeout(() => U.$("#cc-busca")?.focus(), 30); },
+      ...(this.criador ? this.criador.acoes(re, id => { const alvo = this.escolhendo || "conta"; this.escolherConta(alvo, id); re(); app.aviso.mostrar(`Conta ${this.k.nomeConta(id)} criada e escolhida.`); }) : {}),
       phrase: () => this.preencher(),
       fsave: async el => { el.disabled = true; await this.salvar(); if (el.isConnected) el.disabled = false; },
       fdelete: el => app.confirmar(el, "fdel", async () => {
@@ -400,6 +513,8 @@ class FormLancamento {
     else if (t.id === "f-phrase") this.phrase = t.value;
     else if (t.id === "f-newproj") this.newProj = t.value;
     else if (t.dataset.fcustom) this.ajustarPersonalizado(t);
+    else if (t.dataset.fvalor) this.ajustarValor(t);
+    else if (this.criador) this.criador.digitou(t);
   }
   /** (V10) Personalizado: com duas pessoas, mudar uma ajusta a outra para fechar 100%.
       Com três ou mais, o campo nunca deixa a soma passar de 100%. */
@@ -421,6 +536,16 @@ class FormLancamento {
     }
     this.atualizarPrevias(this.app.janela.el);
   }
+  /** (v3.2.0) Valor exato: com duas pessoas, o outro fica com o que falta para o total */
+  ajustarValor(t){
+    const ms = this.c.ativos(), id = t.dataset.fvalor; this.valores[id] = t.value;
+    const amt = U.parseMoney(this.amount), v = U.parseMoney(t.value);
+    if (ms.length === 2 && amt > 0 && isFinite(v) && !/[.,]$/.test(t.value.trim())){
+      const outro = ms.find(m => m.id !== id), resto = U.fmtInput(Math.max(0, U.r2(amt - v)));
+      this.valores[outro.id] = resto; const campo = this.app.janela.el.querySelector(`[data-fvalor="${CSS.escape(outro.id)}"]`); if (campo) campo.value = resto;
+    }
+    this.atualizarPrevias(this.app.janela.el);
+  }
   /** Mudanças em selects e caixas de marcar */
   mudou(t){
     const re = () => this.app.janela.desenhar();
@@ -431,8 +556,17 @@ class FormLancamento {
     else if (t.id === "f-conta"){ this.conta = t.value; if (this.kind === "transfer" && this.conta === this.contaDestino) this.contaDestino = ""; this.sincronizarPagamento("conta"); re(); }
     else if (t.id === "f-destino"){ this.contaDestino = t.value; if (this.conta === this.contaDestino) this.conta = ""; re(); }
   }
+  /** (v3.2.0) Ao trocar a divisão: "deve tudo" já vem com a outra pessoa; "valor exato" parte da divisão atual */
+  prepararDivisao(){
+    const c = this.c, ms = c.ativos();
+    if (this.splitMode === "todo" && (!this.devedor || this.devedor === this.paidBy)) this.devedor = ms.find(m => m.id !== this.paidBy)?.id || "";
+    if (this.splitMode === "valor" && !Object.values(this.valores).some(v => String(v).trim())){
+      const amt = U.parseMoney(this.amount); if (amt > 0){ const r = c.partesIguais(); ms.forEach(m => this.valores[m.id] = U.fmtInput(U.r2(amt * (r[m.id] || 0) / 100))); }
+    }
+  }
   /** Enter: na frase preenche; no novo projeto cria; nos demais campos salva */
   enter(t){
+    if (this.criador){ if (t.id === "cc-busca") U.$("#sheet .cc-item[data-act=ccbanco]")?.click(); return; }   // (v3.2.0) Enter na busca pega o 1º banco
     if (t.id === "f-phrase") return this.preencher();
     if (t.id === "f-newproj") return this.acoes().fprojadd();
     if (t.matches("input:not([type=date]):not([type=checkbox])")) U.$("#sheet [data-act=fsave]")?.click();

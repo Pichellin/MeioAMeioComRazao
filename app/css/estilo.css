@@ -35,7 +35,7 @@ main{padding:14px 16px;display:flex;flex-direction:column;gap:14px}
 .bar>i{display:block;height:100%;background:var(--accent);border-radius:99px}
 .bar.warn>i{background:var(--warn)} .bar.bad>i{background:var(--bad)}
 .row{display:flex;align-items:center;gap:10px;min-width:0}
-.row .grow,.item .grow{flex:1;min-width:0}
+.row .grow,.item .grow,.cc-item .grow,.cc-escolhido .grow,.conta-pick .grow,.aviso-semconta .grow,.gestao-conta .grow,.mes-inicio .grow{flex:1;min-width:0}
 #app{overflow-x:clip}
 .dot{width:10px;height:10px;border-radius:50%;flex:none}
 .avatar{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;color:var(--on-color);flex:none}
@@ -305,3 +305,67 @@ b.neg{color:var(--bad)}
 #toast .desfazer{margin-left:14px;background:none;border:0;color:var(--toast-link);font:inherit;font-weight:800;letter-spacing:.04em;cursor:pointer;padding:2px 0}
 /* Planejar */
 .plan-seg{margin-bottom:2px}
+
+/* ===== (v3.2.0) Contas e categorias ===== */
+/* iniciais coloridas do banco (sem logotipos) */
+.cc-av{flex:0 0 auto;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:var(--on-color);font-weight:800;font-size:12px;letter-spacing:.3px}
+.cc-av.din{background:var(--good);color:var(--on-sem)}
+.cc-av.vazio{background:var(--surface-2);color:var(--muted);border:1px dashed var(--line)}
+.cc{display:flex;flex-direction:column;gap:12px}
+.cc-titulo{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin:2px 2px 6px}
+.cc-lista{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;background:var(--surface);overflow:hidden}
+.cc-item{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 12px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;font:inherit;color:inherit;cursor:pointer;width:100%}
+.cc-lista .cc-item:last-child{border-bottom:0}
+.cc-item:hover{background:var(--surface-2)}
+.cc-item.on{background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--accent)}
+.cc-item .grow{min-width:0;display:flex;flex-direction:column}
+.cc-item .sub{font-size:12px}
+.cc-livre{border:2px dashed color-mix(in srgb,var(--accent) 45%,var(--line));border-radius:14px;color:var(--accent);font-weight:700;justify-content:center;min-height:48px}
+.cc-escolhido{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--accent);background:var(--accent-soft);border-radius:14px}
+.cc-escolhido .grow{display:flex;flex-direction:column;min-width:0}
+.cc-criar{min-height:48px}
+/* campo de conta no lançamento (abre a lista dentro da janela) */
+.conta-pick{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;color:inherit;text-align:left;cursor:pointer}
+.conta-pick:hover{border-color:var(--accent)}
+.conta-pick .grow{min-width:0;display:flex;flex-direction:column}
+.conta-pick .sub{font-size:12px}
+.conta-pick.falta{border-style:dashed;border-color:color-mix(in srgb,var(--accent) 50%,var(--line))}
+.conta-pick .neg,.cc-item .neg{color:var(--bad-ink)}
+.seg.seg-divisao{flex-wrap:wrap}
+.seg.seg-divisao button{flex:1 1 30%;white-space:nowrap}
+/* aviso vermelho: lançamentos sem conta encontrados no banco */
+.aviso-semconta{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;margin:0 0 12px;border:0;border-radius:18px;background:var(--bad);color:var(--on-sem);font:inherit;text-align:left;cursor:pointer;box-shadow:0 6px 16px color-mix(in srgb,var(--bad) 30%,transparent)}
+.aviso-semconta .ic{width:34px;height:34px;border-radius:50%;background:color-mix(in srgb,var(--on-sem) 22%,transparent);display:grid;place-items:center;font-weight:800}
+.aviso-semconta .grow{display:flex;flex-direction:column}
+.aviso-semconta .grow b{font-size:15px}
+.aviso-semconta .grow span{font-size:12px;opacity:.92}
+/* página Contas e categorias */
+.gestao-topo{display:flex;align-items:center;gap:10px;margin:2px 2px 10px}
+.gestao-topo h2{font-family:var(--display);font-size:20px;margin:0}
+.gestao-topo .icon-btn{width:40px;height:40px;font-size:18px}
+.seg.gestao-abas{margin-bottom:12px}
+.gestao-total{display:flex;flex-direction:row;justify-content:space-between;align-items:flex-end;background:var(--ink);color:var(--bg);border:0}
+.gestao-total .sub{color:color-mix(in srgb,var(--bg) 78%,transparent)}
+.gestao-grupo{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.gestao-rot{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;padding:0 4px}
+.gestao-lista{padding:0 14px;margin:0}
+.gestao-conta{display:flex;align-items:center;gap:12px;min-height:62px;width:100%;border:0;border-bottom:1px solid var(--line);background:none;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.gestao-lista > :last-child{border-bottom:0}
+.gestao-conta .grow{min-width:0;display:flex;flex-direction:column}
+.gestao-conta .grow b{font-size:15px}
+.gestao-conta .nm{display:flex;align-items:center;gap:6px;min-width:0}
+.gestao-conta > .num,.conta-pick > .num,.cc-item > .num{white-space:nowrap}
+.gestao-conta .sub{font-size:12px}
+.gestao-edita{display:flex;flex-direction:column;gap:10px;padding:12px 0 14px;border-bottom:1px solid var(--line)}
+.btn-tracejado{width:100%;min-height:50px;border:2px dashed color-mix(in srgb,var(--accent) 40%,var(--line));background:var(--surface);border-radius:16px;color:var(--accent);font:700 14px var(--body);cursor:pointer;margin-bottom:8px}
+.gestao-grupos{display:flex;gap:6px;margin-bottom:12px}
+.gestao-grupos button{flex:1;border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:10px 6px;cursor:pointer;font:inherit;color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:2px;box-shadow:inset 0 3px 0 var(--g)}
+.gestao-grupos button span{font-size:12px;color:var(--muted)}
+.gestao-grupos button.on{border-color:var(--accent);background:var(--accent-soft)}
+/* Planejar: o dia em que o mês começa */
+.mes-inicio{display:flex;align-items:center;gap:12px;padding:12px 14px;margin:0 0 12px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+.mes-inicio .ic{width:38px;height:38px;border-radius:12px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:800;font-family:var(--display);font-size:18px}
+.mes-inicio .grow{display:flex;flex-direction:column}
+/* modo clássico: cinco abas, sem o vão do botão + (o + volta para o canto) */
+body.classico .tabs a{font-size:11px}
+body.classico #fab{left:auto;right:max(16px,calc(50% - 300px + 16px));transform:none;bottom:calc(82px + env(safe-area-inset-bottom,0px));border-radius:18px}

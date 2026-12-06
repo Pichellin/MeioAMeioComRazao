@@ -20,18 +20,27 @@ class TelaPlanejar extends Tela {
     }
     if (this.aba === "recorrentes") return h + this.app.telas.ajustes.secRecorrentes(c);
     // Metas
+    h += this.linhaMes(p);   // (v3.2.0) dia em que o mês começa, à vista
     h += this.app.simples ? new CardRegra(c, fin, p).htmlSimples() : new CardRegra(c, fin, p).html();
     h += this.cardLimite(p);
     return h;
   }
+  /** (v3.2.0) "O mês desta carteira começa no dia X" com o período e o atalho para mudar */
+  linhaMes(p){
+    const dia = this.c.diaInicio || 1, q = this.c.periodo(0, "mes");
+    return `<div class="mes-inicio"><span class="ic" aria-hidden="true">${dia}</span><span class="grow"><b>O mês começa no dia ${dia}</b>
+      <span class="sub">Mês atual: ${U.shortDate(q.start)} a ${U.shortDate(q.end)}${dia === 1 ? " · use o dia do salário se preferir" : ""}</span></span>
+      ${this.pode ? `<button class="link-linha" data-act="irmes">Alterar ›</button>` : ""}</div>`;
+  }
   /** Limite mensal total da carteira (Ajustes › Categorias) com a barra de quanto já foi */
   cardLimite(p){
-    const meta = this.c.limiteTotal(p); if (!meta) return Card.html({titulo: "Orçamento total do mês", corpo: `<div class="sub">Sem limite definido. Defina em Ajustes › Categorias (limite mensal total ou metas por categoria).</div>`});
+    const meta = this.c.limiteTotal(p); if (!meta) return Card.html({titulo: "Orçamento total do mês", corpo: `<div class="sub">Sem limite definido. Defina em Contas e categorias › Categorias (limite mensal total ou metas por categoria).</div>`});
     const gasto = Financas.soma(Financas.efetivos(Financas.noPeriodo(p, this.fin.despesas()))), pct = gasto / meta * 100;
     return Card.html({titulo: "Orçamento total do mês", direita: Pill.html(U.esc(p.label), "muted"), corpo: `<div class="row" style="align-items:baseline;gap:8px"><span class="big num">${U.money(gasto)}</span><span class="sub">de ${U.money(meta)}</span></div>
       ${Barra.html(Math.min(100, pct), Financas.estadoMeta(gasto, meta))}<div class="sub">${gasto <= meta ? `Restam ${U.money(meta - gasto)}` : `Passou ${U.money(gasto - meta)} do limite`}</div>`});
   }
   acoes(){
-    return {planaba: el => { this.S.planAba = el.dataset.v; this.app.render(); }};
+    return {planaba: el => { this.S.planAba = el.dataset.v; this.app.render(); },
+      irmes: () => { this.S.ajusteAberto = "renda"; location.hash = "ajustes"; setTimeout(() => U.$("#s-start")?.scrollIntoView({block: "center"}), 120); }};
   }
 }

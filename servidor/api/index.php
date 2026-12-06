@@ -25,7 +25,7 @@ final class Api {
   private const MAX_TENTATIVAS = 5;          // erros de código antes de ele ser anulado
   private const INTERVALO_REENVIO = 60000;   // ms entre dois envios para o mesmo e-mail
 
-  public const VERSAO = '3.1.2';
+  public const VERSAO = '3.2.0';
   public function __construct(array $cfg, array $cfgEmail){
     $this->cfg = $cfg + ['email' => $cfgEmail, 'backup_dias' => 30, 'fuso' => 'America/Sao_Paulo'];
     @date_default_timezone_set((string)$this->cfg['fuso']);   // o XAMPP vem com o fuso da Alemanha: datas dos backups no horário de Brasília
@@ -355,6 +355,8 @@ final class Api {
   }
 
   /* ---------- (v3.0.0) renda real: receitas lançadas, por pessoa e por dia (dos últimos 25 meses) ---------- */
+  /** (v3.2.0) Quantos lançamentos meus estão sem conta, em todas as carteiras (faixa vermelha do Início) */
+  protected function acaoSemConta(array $c): array { return $this->fin->semContaDe($this->usuario['id']); }
   protected function acaoEntradasReais(array $c): array {
     return $this->fin->entradasReais($this->usuario['id'], date('Y-m-d', strtotime('-25 months')));
   }

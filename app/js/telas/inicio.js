@@ -30,7 +30,7 @@ class TelaInicio extends Tela {
     const saldo = Financas.soma(Financas.efetivos(fin.receitas())) - Financas.soma(Financas.efetivos(fin.despesas())) - Financas.soma(Financas.efetivos(fin.aportes()));
     const renda = Carteira.temMeta(p) ? c.renda(p) : 0, meta = c.limiteTotal(p);   // (v3.0.0) renda = receitas lançadas no período
     let h = `<div class="greet"><h2>${U.greeting()}, ${U.esc(c.membro(c.meuId())?.name || "tudo certo")}!</h2><p>O que está acontecendo hoje?</p></div>`;
-    h += this.avisoMigracao() + this.linhaDinheiro(true);   // (v2.2.0)
+    h += this.app.avisoSemConta() + this.avisoMigracao() + this.linhaDinheiro(true);   // (v2.2.0) (v3.2.0) aviso vermelho
     h += new CardSaldoGeral(this.app).html(this.app.consol.periodoDaTela());   // (V15)
     h += this.pedidoReceita(true);   // (v3.0.0) primeira receita do mês
     h += `<div class="tiles">
@@ -62,7 +62,7 @@ class TelaInicio extends Tela {
     const {c, fin} = this, app = this.app, k = app.consol;
     const desp = Financas.efetivos(Financas.noPeriodo(p, fin.despesas())), rec = Financas.efetivos(Financas.noPeriodo(p, fin.receitas()));
     const ap = Financas.efetivos(Financas.noPeriodo(p, fin.aportes()));
-    let h = `<div class="greet"><h2>${U.greeting()}, ${U.esc(c.membro(c.meuId())?.name || "tudo certo")}!</h2></div>` + this.avisoMigracao();   // (v2.2.0)
+    let h = `<div class="greet"><h2>${U.greeting()}, ${U.esc(c.membro(c.meuId())?.name || "tudo certo")}!</h2></div>` + app.avisoSemConta() + this.avisoMigracao();   // (v2.2.0) (v3.2.0)
     // saldo: o pessoal (todas as carteiras) quando der; senão, o desta carteira
     const pessoal = app.repo.uid && k.minhas().length && p.unit === "mes" ? k.resumo(k.periodoDaTela()) : null;
     let titulo, valor, entra, sai, barra = "";
@@ -78,7 +78,9 @@ class TelaInicio extends Tela {
     // (v3.1.0) quem deve a quem agora fica na Balança da carteira, logo abaixo
     const pr = this.pedidoReceita(false); if (pr) linhas.push(pr);   // (v3.0.0)
     const din = this.linhaDinheiro(false); if (din) linhas.unshift(din);   // (v2.2.0) primeiro da lista, longe do botão +
-    const sem = this.qtdSemConta(); if (sem) linhas.push(`<button class="link-linha" data-act="versemconta">⚠ ${sem} lançamento${sem > 1 ? "s" : ""} sem conta — revisar ›</button>`);
+    // (v3.2.0) os sem conta viraram o aviso vermelho no topo (varredura no banco); aqui fica o atalho para as contas
+    const nCt = app.repo.uid && app.repo.emServidor ? k.minhasContas().filter(x => !x.arquivada).length : 0;
+    if (nCt) linhas.push(`<span class="sub">${nCt} conta${nCt === 1 ? "" : "s"} cadastrada${nCt === 1 ? "" : "s"}</span> <button class="link-linha" data-act="vergestao" data-v="contas">Ver contas ›</button>`);
     // (v3.1.0) Balança Entrou × Saiu e como o mês anterior fechou
     const veio = pessoal ? this.veioDe() : "";
     h += Card.html({classe: "saldo-simples", corpo: `<div class="sub">${titulo}</div><div class="big num ${valor < 0 ? "c-bad" : ""}">${U.money(valor)}</div>${veio}${barra}
@@ -122,7 +124,7 @@ class TelaInicio extends Tela {
       [meu.semConta, "ficou", "ficaram", "sem conta porque você ainda não tinha conta bancária — revise"]]
       .filter(([n]) => n).map(([n, um, varios, fim]) => `<li><b>${n}</b> ${n > 1 ? "lançamentos " + varios : "lançamento " + um} ${fim}</li>`).join("");
     return Card.html({titulo: "Atualização 2.2.0: contas nos lançamentos", classe: "setup", corpo: `<p class="sub">Agora todo lançamento fica ligado a uma conta. Nos seus lançamentos antigos:</p><ul class="sub" style="margin:6px 0 10px;padding-left:18px">${lin}</ul>
-      <div class="row" style="gap:8px;flex-wrap:wrap">${meu.semConta ? Botao.html({texto: "Revisar os sem conta", acao: "versemconta", tam: "sm"}) : ""}${Botao.html({texto: "Entendi", acao: "mig220ok", tam: "sm", tom: "primary"})}</div>`});
+      <div class="row" style="gap:8px;flex-wrap:wrap">${meu.semConta && this.app.semConta.total > 0 ? Botao.html({texto: "Revisar os sem conta", acao: "versemconta", tam: "sm", tom: "danger"}) : ""}${Botao.html({texto: "Entendi", acao: "mig220ok", tam: "sm", tom: "primary"})}</div>`});
   }
   /** (v3.0.0) Todo mês: enquanto não houver receita lançada no mês, pede a primeira entrada (metas e saldo usam só valores reais) */
   pedidoReceita(card){
@@ -139,7 +141,6 @@ class TelaInicio extends Tela {
     return {
       primeirareceita: () => this.app.novoLancamento("income", {incCat: "salario"}),
       saque: () => this.app.novoLancamento("transfer"),
-      versemconta: () => { this.S.filtro = "semconta"; this.S.modoLista = "lista"; location.hash = "lancamentos"; },
       mig220ok: () => { U.lsSet("mam-mig220", "1"); this.app.render(); },
       vercontas: () => { this.S.filtro = "bill"; location.hash = "lancamentos"; },
       daysheet: el => this.app.janela.abrir(new JanelaDia(this.app, el.dataset.day)),

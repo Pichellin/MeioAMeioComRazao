@@ -16,14 +16,19 @@ class App {
     this.tema = new Tema(() => { if (this.S.carregado && (this.S.aba === "graficos" || this.S.aba === "ajustes")) this.render(); });
     this.janela = new Janela(U.$("#scrim"), U.$("#sheet"));
     this.entrada = new TelaEntrada(this, U.$("#splash"));
-    this.telas = {inicio: new TelaInicio(this), lancamentos: new TelaLancamentos(this), graficos: new TelaGraficos(this), ajustes: new TelaAjustes(this), minhas: new TelaMinhas(this), planejar: new TelaPlanejar(this)};
+    this.telas = {inicio: new TelaInicio(this), lancamentos: new TelaLancamentos(this), graficos: new TelaGraficos(this), ajustes: new TelaAjustes(this), minhas: new TelaMinhas(this), planejar: new TelaPlanejar(this),
+      gestao: new TelaGestao(this)};   // (v3.2.0) Contas e categorias
+    this.semConta = {total: 0, porCarteira: {}};   // (v3.2.0) lançamentos meus sem conta, contados no servidor
+    this.abasModernas = U.$(".tabs-inner")?.innerHTML || "";
     this.armados = {}; this.renderPendente = false;
     this.repo.aoPerderPermissao = () => { this.render(); this.aviso.mostrar("Você não tem permissão para alterar os dados desta página.", "bad"); };
     this.repo.aoErrar = msg => this.aviso.mostrar(msg, "bad");
     this.repo.aoSessaoExpirar = () => { this.aviso.mostrar("Sua sessão expirou. Entre de novo.", "bad"); this.repo.servidor?.esquecer(); setTimeout(() => location.reload(), 1500); };
     this.repo.aoMudarConexao = ok => { this.banner(ok ? "" : "Sem conexão com o servidor. O que você lançar agora não será salvo; confira o Wi-Fi e o XAMPP."); this.render(); };
   }
-  static ABAS = ["inicio", "lancamentos", "minhas", "graficos", "ajustes", "planejar"];
+  static ABAS = ["inicio", "lancamentos", "minhas", "graficos", "ajustes", "planejar", "gestao"];
+  /** (v3.2.0) Abas que gravam ao sair do campo (não redesenhar enquanto a pessoa digita) */
+  static ABAS_FORM = ["ajustes", "gestao"];
   get tela(){ return this.telas[this.S.aba]; }
 
   async iniciar(){
@@ -35,7 +40,7 @@ class App {
     else if (!this.repo.podeGravar) this.banner("Você pode ver, mas não lançar. Peça ao dono acesso de Colaborador.");
     this.sync.ouvirCarteiras(); this.render();
     // (v3.0.0) renda real: totais das receitas lançadas de cada pessoa (inclusive de carteiras que eu não vejo)
-    this.carregarEntradas(); setInterval(() => this.carregarEntradas(), 60000);
+    this.carregarEntradas(); this.carregarSemConta(); setInterval(() => { this.carregarEntradas(); this.carregarSemConta(); }, 60000);
     // (v2.2.0) o que a atualização fez com os lançamentos antigos (aviso uma vez só no Início)
     if (this.repo.emServidor && !U.lsGet("mam-mig220")) this.repo.servidor?.chamar("migracao").then(r => { this.mig220 = r; this.render(); }).catch(() => {});
     LeitorFrase.obterIA(this.repo).then(ia => { LeitorFrase.pronta = !!ia; if (this.janela.atual instanceof FormLancamento) this.janela.desenhar(); });
@@ -52,9 +57,37 @@ class App {
     } catch(e) {}
   }
 
+  /** (v3.2.0) Varredura no banco: quantos lançamentos MEUS estão sem conta (o aviso vermelho só aparece se houver) */
+  async carregarSemConta(){
+    if (!this.repo.emServidor || !this.repo.servidor?.token) return;
+    try {
+      const r = await this.repo.servidor.chamar("semConta"), novo = {total: +r.total || 0, porCarteira: r.porCarteira || {}};
+      const mudou = JSON.stringify(novo) !== JSON.stringify(this.semConta); this.semConta = novo;
+      if (mudou && this.S.carregado && !App.ABAS_FORM.includes(this.S.aba)) this.render();
+    } catch(e) {}
+  }
+  /** Aviso vermelho "N lançamentos sem conta" (Início e Eu). Some quando a varredura não acha nenhum. */
+  avisoSemConta(){
+    const n = this.semConta.total; if (!n || !this.repo.uid) return "";
+    return `<button type="button" class="aviso-semconta" data-act="versemconta"><span class="ic" aria-hidden="true">!</span>
+      <span class="grow"><b>${n} lançamento${n > 1 ? "s" : ""} sem conta</b><span>encontrado${n > 1 ? "s" : ""} no banco · só os seus</span></span><b>Revisar ›</b></button>`;
+  }
+
   /* ================= desenho ================= */
   banner(msg){ U.$("#banner").textContent = msg || ""; }
-  aplicarTema(){ this.tema.aplicar(); document.body.classList.toggle("simples", this.simples); }
+  aplicarTema(){ this.tema.aplicar(); document.body.classList.toggle("simples", this.simples); this.aplicarClassico(); }
+  /** (v3.2.0) Modo clássico: a barra de abas antiga (Início · Lançamentos · Minhas finanças · Gráficos · Ajustes) e a paleta azul */
+  get classico(){ return U.lsGet("mam-classico") === "1"; }
+  mudarClassico(liga){ U.lsSet("mam-classico", liga ? "1" : "0"); this.aplicarTema(); this.render(); this.aviso.mostrar(liga ? "Modo clássico ligado: abas e cores antigas." : "Modo clássico desligado."); }
+  aplicarClassico(){
+    const c = this.classico, box = U.$(".tabs-inner"); document.documentElement.toggleAttribute("data-classico", c); document.body.classList.toggle("classico", c);
+    if (!box) return;
+    const ic = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="${d}"/></svg>`;
+    const html = c ? [["inicio", "Início", "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"], ["lancamentos", "Lançamentos", "M4 6h16M4 12h16M4 18h10"],
+      ["minhas", "Minhas finanças", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"], ["graficos", "Gráficos", "M5 20V10M12 20V4M19 20v-7"],
+      ["ajustes", "Ajustes", "M4 7h10M18 7h2M4 17h4M12 17h8M14 4v6M8 14v6"]].map(([t, n, d]) => `<a href="#${t}" data-tab="${t}">${ic(d)}${n}</a>`).join("") : this.abasModernas;
+    if (box.innerHTML !== html) box.innerHTML = html;
+  }
   /** (v2.1.0) Modo simples (padrão) mostra só o essencial; o completo mostra tudo. Escolha guardada neste aparelho. */
   get simples(){ return (U.lsGet("mam-modo") || "simples") !== "completo"; }
   mudarModo(modo){ U.lsSet("mam-modo", modo); this.aplicarTema(); this.render(); this.aviso.mostrar(modo === "completo" ? "Modo completo: tudo à mostra." : "Modo simples: só o essencial."); }
@@ -66,15 +99,16 @@ class App {
   render(){
     const S = this.S, v = U.$("#view");
     // não redesenha Ajustes enquanto a pessoa digita num campo (redesenha ao sair dele)
-    if (S.aba === "ajustes" && v.contains(document.activeElement) && document.activeElement.matches("input,select")){ this.renderPendente = true; return; }
+    if (App.ABAS_FORM.includes(S.aba) && v.contains(document.activeElement) && document.activeElement.matches("input,select")){ this.renderPendente = true; return; }
     this.renderPendente = false;
     if (S.aba !== "graficos") this.telas.graficos.limpar();
     // (v3.1.0) "Eu · tudo junto" faz parte do Início; Ajustes abre pela engrenagem
-    U.$$(".tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === (S.aba === "minhas" ? "inicio" : S.aba)));
-    U.$("#gearBtn")?.classList.toggle("on", S.aba === "ajustes");
+    const aba = this.classico ? (S.aba === "gestao" ? "ajustes" : S.aba === "planejar" ? "graficos" : S.aba) : (S.aba === "minhas" ? "inicio" : S.aba);   // (v3.2.0) clássico
+    U.$$(".tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === aba));
+    U.$("#gearBtn")?.classList.toggle("on", S.aba === "ajustes" || S.aba === "gestao");
     this.desenharVisao();
     U.$("#unitSeg").innerHTML = Seg.html({acao: "unit", opcoes: Object.entries(Config.UNIDADES), valor: S.unidade}).replace(/^<div[^>]*>|<\/div>$/g, "");
-    U.$("#unitSeg").hidden = S.aba === "ajustes" || S.aba === "minhas";
+    U.$("#unitSeg").hidden = S.aba === "ajustes" || S.aba === "minhas" || S.aba === "gestao";
     const sinc = U.$("#syncState"), r = this.repo;
     const offline = r.emServidor && r.banco?.falhas > 0;
     sinc.textContent = r.nuvem ? (r.podeGravar ? "sincronizado" : "somente leitura") : r.emServidor ? (offline ? "sem conexão" : "servidor") : r.modo === "local" ? "modo local" : "carregando…";
@@ -101,7 +135,7 @@ class App {
     const html = itens.join(""); if (box.innerHTML !== html) box.innerHTML = html;
   }
   boasVindas(){
-    return Card.html({classe: "welcome", corpo: `${Pill.html("Bem-vindo")}<h2 class="big">Organize as contas sozinho, a dois ou com a república.</h2>
+    return Card.html({classe: "welcome", corpo: `${Pill.html("Bem-vindo")}<h2 class="big">Organize as contas sozinho, a dois ou em grupo.</h2>
       <p class="sub">Crie uma carteira, convide quem divide as despesas com você e registre cada gasto em segundos. A divisão pode ser meio a meio ou na razão que vocês combinarem, como 60:40.</p>
       ${this.repo.podeGravar ? Botao.html({texto: "Criar minha primeira carteira", acao: "newwallet", tom: "primary"}) : `<p class="sub">Você está só visualizando esta página. Peça ao dono para te dar acesso de Colaborador.</p>`}`});
   }
@@ -177,6 +211,14 @@ class App {
         if (S.aba === "minhas" || S.aba === "ajustes") location.hash = "inicio"; else if (!trocou) this.render();
       },
       modo: el => this.mudarModo(el.dataset.v),
+      classico: el => this.mudarClassico(el.dataset.v === "sim"),   // (v3.2.0)
+      // (v3.2.0) aviso vermelho: abre o Extrato filtrado na carteira que tem lançamentos sem conta
+      versemconta: () => {
+        const pc = this.semConta.porCarteira || {}, aqui = (pc[S.wid] || 0) > 0, outra = Object.keys(pc).find(w => pc[w] > 0 && S.carteiras().some(x => x.id === w));
+        if (!aqui && outra && outra !== S.wid){ S.wid = outra; S.off = 0; S.limparSelecao(); this.sync.aposCarteiras(); }
+        S.filtro = "semconta"; S.modoLista = "lista"; location.hash = "lancamentos"; if (S.aba === "lancamentos") this.render();
+      },
+      vergestao: el => this.telas.gestao.abrir(el.dataset.v || "contas"),
       primeirareceita: () => this.novoLancamento("income", {incCat: "salario"}),   // (v3.0.0)
       meuperfil: () => { this.S.ajusteAberto = "perfil"; location.hash = "ajustes"; this.S.aba = "ajustes"; this.render(); setTimeout(() => U.$("#perfil")?.scrollIntoView({block: "start"}), 60); },
       ligarme: async el => { if (await this.ligarMembro(el.dataset.id, this.repo.uid)) this.aviso.mostrar("Pronto: esta pessoa agora é você em todos os aparelhos."); },
@@ -209,10 +251,10 @@ class App {
     const t = ev.target;
     if (this.janela.aberta && this.janela.el.contains(t)) return this.janela.atual?.mudou?.(t);
     if (t.id === "filter"){ this.S.filtro = t.value; return this.render(); }
-    if (this.S.carteira && U.$("#view").contains(t) && this.S.aba === "ajustes") this.telas.ajustes.mudou(t);
+    if (this.S.carteira && U.$("#view").contains(t) && App.ABAS_FORM.includes(this.S.aba)) this.tela.mudou(t);
   }
   aoTeclar(ev){
-    if (ev.key === "Escape" && this.janela.aberta) return this.acoesGerais().close();
+    if (ev.key === "Escape" && this.janela.aberta) return this.janela.atual?.voltar?.() || this.acoesGerais().close();   // (v3.2.0) sai da sub-tela primeiro
     if (ev.key === "Enter" && this.janela.aberta && this.janela.el.contains(ev.target) && ev.target.tagName === "INPUT" && ev.target.type !== "checkbox"){
       if (ev.target.dataset.suinc) return;   // na janela de renda o Enter não salva sozinho
       ev.preventDefault(); this.janela.atual?.enter?.(ev.target);

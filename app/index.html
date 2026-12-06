@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html data-versao="3.1.2" lang="pt-BR">
+<html data-versao="3.2.0" lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -13,14 +13,15 @@
   var e = "auto"; try { e = localStorage.getItem("mam-theme") || "auto"; } catch(x) {}
   var escuro = e === "dark" || (e !== "light" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.setAttribute("data-tema", escuro ? "escuro" : "claro");
+  try { if (localStorage.getItem("mam-classico") === "1") document.documentElement.setAttribute("data-classico", ""); } catch(x) {}   /* (v3.2.0) modo clássico */
 })();
 </script>
-<link rel="stylesheet" href="css/tema.css?v=3.1.2">
-<link rel="stylesheet" href="vendor/fonts/fontes.css?v=3.1.2">
-<script src="vendor/chart.umd.js?v=3.1.2"></script>
-<script src="vendor/xlsx.full.min.js?v=3.1.2"></script>
-<link rel="stylesheet" href="css/estilo.css?v=3.1.2">
-<link rel="stylesheet" href="css/inicio.css?v=3.1.2">
+<link rel="stylesheet" href="css/tema.css?v=3.2.0">
+<link rel="stylesheet" href="vendor/fonts/fontes.css?v=3.2.0">
+<script src="vendor/chart.umd.js?v=3.2.0"></script>
+<script src="vendor/xlsx.full.min.js?v=3.2.0"></script>
+<link rel="stylesheet" href="css/estilo.css?v=3.2.0">
+<link rel="stylesheet" href="css/inicio.css?v=3.2.0">
 </head>
 <body>
 <!-- Tela inicial: apresentação hoje, login no futuro (ver js/inicio.js) -->
@@ -39,7 +40,7 @@
         <span class="sp-sub">com <b>Razão</b></span>
       </div>
       <div class="sp-rule">CONTAS EM DIA</div>
-      <p class="sp-tag">Despesas divididas na medida certa, sozinho, a dois ou com a república.</p>
+      <p class="sp-tag">Despesas divididas na medida certa, sozinho, a dois ou em grupo.</p>
     </div>
     <form class="sp-card" id="sp-form" novalidate autocomplete="off">
       <label class="sp-field" for="sp-user"><span class="sp-lbl">Usuário <span class="sp-soon">em breve</span></span>
@@ -51,7 +52,7 @@
       <button class="sp-enter" id="sp-enter" type="submit">ENTRAR</button>
       <p class="sp-note">O acesso com usuário e senha chega numa próxima versão. Por enquanto, é só entrar.</p>
     </form>
-    <span class="sp-foot">v3.1.2 · Temas claro e escuro</span>
+    <span class="sp-foot">v3.2.0 · Contas e categorias</span>
   </div>
 </section>
 <div id="app">
@@ -101,31 +102,35 @@
   window.addEventListener("unhandledrejection", function(ev){ avisar((ev.reason && ev.reason.message) || "erro"); });
 })();
 </script>
-<script src="js/nucleo/util.js?v=3.1.2"></script>
-<script src="js/nucleo/tema.js?v=3.1.2"></script>
-<script src="js/nucleo/nativo.js?v=3.1.2"></script>
-<script src="js/nucleo/config.js?v=3.1.2"></script>
-<script src="js/nucleo/servidor.js?v=3.1.2"></script>
-<script src="js/nucleo/repositorio.js?v=3.1.2"></script>
-<script src="js/nucleo/carteira.js?v=3.1.2"></script>
-<script src="js/nucleo/financas.js?v=3.1.2"></script>
-<script src="js/nucleo/perfil.js?v=3.1.2"></script>
-<script src="js/nucleo/estado.js?v=3.1.2"></script>
-<script src="js/componentes/base.js?v=3.1.2"></script>
-<script src="js/componentes/item-lancamento.js?v=3.1.2"></script>
-<script src="js/componentes/calendario.js?v=3.1.2"></script>
-<script src="js/componentes/cards.js?v=3.1.2"></script>
-<script src="js/formularios/leitor-frase.js?v=3.1.2"></script>
-<script src="js/formularios/lancamento.js?v=3.1.2"></script>
-<script src="js/formularios/janelas.js?v=3.1.2"></script>
-<script src="js/formularios/exportador.js?v=3.1.2"></script>
-<script src="js/telas/entrada.js?v=3.1.2"></script>
-<script src="js/telas/inicio.js?v=3.1.2"></script>
-<script src="js/telas/lancamentos.js?v=3.1.2"></script>
-<script src="js/telas/graficos.js?v=3.1.2"></script>
-<script src="js/telas/ajustes.js?v=3.1.2"></script>
-<script src="js/telas/minhas.js?v=3.1.2"></script>
-<script src="js/telas/planejar.js?v=3.1.2"></script>
-<script src="js/app.js?v=3.1.2"></script>
+<script src="vendor/instituicoes.js?v=3.2.0"></script>
+<script src="js/nucleo/util.js?v=3.2.0"></script>
+<script src="js/nucleo/tema.js?v=3.2.0"></script>
+<script src="js/nucleo/nativo.js?v=3.2.0"></script>
+<script src="js/nucleo/config.js?v=3.2.0"></script>
+<script src="js/nucleo/servidor.js?v=3.2.0"></script>
+<script src="js/nucleo/repositorio.js?v=3.2.0"></script>
+<script src="js/nucleo/carteira.js?v=3.2.0"></script>
+<script src="js/nucleo/financas.js?v=3.2.0"></script>
+<script src="js/nucleo/perfil.js?v=3.2.0"></script>
+<script src="js/nucleo/estado.js?v=3.2.0"></script>
+<script src="js/nucleo/instituicoes.js?v=3.2.0"></script>
+<script src="js/componentes/base.js?v=3.2.0"></script>
+<script src="js/componentes/item-lancamento.js?v=3.2.0"></script>
+<script src="js/componentes/calendario.js?v=3.2.0"></script>
+<script src="js/componentes/cards.js?v=3.2.0"></script>
+<script src="js/formularios/leitor-frase.js?v=3.2.0"></script>
+<script src="js/formularios/lancamento.js?v=3.2.0"></script>
+<script src="js/formularios/conta.js?v=3.2.0"></script>
+<script src="js/formularios/janelas.js?v=3.2.0"></script>
+<script src="js/formularios/exportador.js?v=3.2.0"></script>
+<script src="js/telas/entrada.js?v=3.2.0"></script>
+<script src="js/telas/inicio.js?v=3.2.0"></script>
+<script src="js/telas/lancamentos.js?v=3.2.0"></script>
+<script src="js/telas/graficos.js?v=3.2.0"></script>
+<script src="js/telas/ajustes.js?v=3.2.0"></script>
+<script src="js/telas/minhas.js?v=3.2.0"></script>
+<script src="js/telas/planejar.js?v=3.2.0"></script>
+<script src="js/telas/gestao.js?v=3.2.0"></script>
+<script src="js/app.js?v=3.2.0"></script>
 </body>
 </html>
