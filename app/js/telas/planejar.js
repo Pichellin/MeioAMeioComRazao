@@ -21,16 +21,32 @@ class TelaPlanejar extends Tela {
     if (this.aba === "recorrentes") return h + this.app.telas.ajustes.secRecorrentes(c);
     // Metas
     h += this.linhaMes(p);   // (v3.2.0) dia em que o mês começa, à vista
+    h += this.cardReceitas(p);   // (v3.3.0) lançado × previsto
     h += this.app.simples ? new CardRegra(c, fin, p).htmlSimples() : new CardRegra(c, fin, p).html();
     h += this.cardLimite(p);
     return h;
   }
   /** (v3.2.0) "O mês desta carteira começa no dia X" com o período e o atalho para mudar */
   linhaMes(p){
-    const dia = this.c.diaInicio || 1, q = this.c.periodo(0, "mes");
-    return `<div class="mes-inicio"><span class="ic" aria-hidden="true">${dia}</span><span class="grow"><b>O mês começa no dia ${dia}</b>
-      <span class="sub">Mês atual: ${U.shortDate(q.start)} a ${U.shortDate(q.end)}${dia === 1 ? " · use o dia do salário se preferir" : ""}</span></span>
+    const c = this.c, q = c.periodo(0, "mes"), rg = c.regraRenda, dia = rg ? U.pd(q.start).getDate() : c.diaInicio || 1;
+    const titulo = rg ? `O mês começa no dia da renda de ${U.esc(c.membros().find(m => m.uid === c.d.monthStartRenda)?.name || "uma pessoa")}` : `O mês começa no dia ${dia}`;
+    return `<div class="mes-inicio"><span class="ic" aria-hidden="true">${dia}</span><span class="grow"><b>${titulo}</b>
+      <span class="sub">Mês atual: ${U.shortDate(q.start)} a ${U.shortDate(q.end)}${rg ? ` · ${U.esc(rg.renda.texto)}` : dia === 1 ? " · pode começar no dia da renda (ex.: 5º dia útil)" : ""}</span></span>
       ${this.pode ? `<button class="link-linha" data-act="irmes">Alterar ›</button>` : ""}</div>`;
+  }
+  /** (v3.3.0) Receitas do mês da carteira: o que já foi lançado e o que está previsto (renda com dia certo de quem tem login) */
+  cardReceitas(p){
+    if (p.unit !== "mes") return "";
+    const c = this.c, lanc = c.renda(p), prev = [];
+    for (const m of c.ativos()){ const pf = m.uid && Carteira.perfis.get(m.uid); if (!pf) continue;
+      for (const x of RendaPrevista.de(pf, p.start, p.end, Carteira.entradas.get(m.uid) || [])) if (!x.recebida && x.valor) prev.push({...x, quem: m.name}); }
+    if (!prev.length) return "";
+    const falta = prev.reduce((t, x) => t + x.valor, 0), total = lanc + falta;
+    return Card.html({titulo: "Receitas do mês", direita: Pill.html(U.esc(p.label), "muted"), corpo:
+      Linha.html("Lançado", `<b>${U.money(lanc)}</b>`)
+      + prev.map(x => Linha.html(`<span class="c-good">Previsto · ${U.esc(x.renda.nome)}${c.multi ? ` de ${U.esc(x.quem)}` : ""} (${U.shortDate(x.data)})</span>`, `<b class="c-good">${U.money(x.valor)}</b>`)).join("")
+      + `<div class="barra-prevista"><i style="width:${total ? lanc / total * 100 : 0}%"></i></div>
+      <div class="hint">As metas ${c.rotuloRegra()} passam a contar a renda quando ela for lançada. Até lá, a previsão mostra quanto vai entrar: ${U.money(total)} no mês.</div>`});
   }
   /** Limite mensal total da carteira (Ajustes › Categorias) com a barra de quanto já foi */
   cardLimite(p){

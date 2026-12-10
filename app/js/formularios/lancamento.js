@@ -239,13 +239,20 @@ class FormLancamento {
       + (this.c.multi ? this.pessoas("Quem aportou", "fpaid", this.paidBy) : "")
       + `<div class="hint">Aporte é dinheiro guardado ou investido: conta para a meta de ${this.c.percentuais().inv}%, sai do saldo em conta e não entra como despesa.</div>`;
   }
+  /** (v3.3.0) Data sugerida: o dia previsto da renda (ainda não lançada) ou hoje */
+  sugestaoData(){
+    if (this.editando || !this.app.repo.uid) return "";
+    const x = this.app.consol.rendasPrevistas(U.addDays(U.today(), -10), U.addDays(U.today(), 5)).find(r => !r.recebida); if (!x) return "";
+    const chip = (d, txt) => `<button type="button" class="chip ${this.date === d ? "on" : ""}" data-act="fdataprev" data-v="${d}" data-r="${U.esc(x.renda.id)}">${txt}</button>`;
+    return `<div class="chips sugestao-data">${chip(x.data, `${U.esc(U.shortDate(x.data))} · dia previsto (${U.esc(x.renda.nome)})`)}${x.data !== U.today() ? chip(U.today(), "Hoje") : ""}</div>`;
+  }
   htmlReceita(){
     if (!this.completo) return this.campoItem("Ex.: Salário, Freela, Reembolso")
-      + Campo.rotulo("Tipo de receita", Chips.html({acao: "fincat", itens: Config.CATS_RECEITA, selecionado: this.incCat})) + this.campoData()
+      + Campo.rotulo("Tipo de receita", Chips.html({acao: "fincat", itens: Config.CATS_RECEITA, selecionado: this.incCat})) + this.campoData() + this.sugestaoData()
       + (this.c.multi ? this.pessoas("Recebido por", "fpaid", this.paidBy) : "");
     return this.campoItem("Ex.: Salário, Freela, Reembolso") + this.campoNota("Ex.: Salário de novembro, já com descontos")
       + Campo.rotulo("Tipo de receita", Chips.html({acao: "fincat", itens: Config.CATS_RECEITA, selecionado: this.incCat}))
-      + `<div class="grid2">${this.campoData()}${this.campoRepetir()}</div>`
+      + `<div class="grid2">${this.campoData()}${this.campoRepetir()}</div>` + this.sugestaoData()
       + (this.c.multi ? this.pessoas("Recebido por", "fpaid", this.paidBy) : "");
   }
   htmlDespesa(){
@@ -475,6 +482,10 @@ class FormLancamento {
       fprojadd: async () => { const n = (this.newProj || "").trim(); if (n){ this.project = await app.novoProjeto(n); this.newProj = null; } re(); },
       finstmode: el => { this.instMode = el.dataset.v; re(); },
       fsplit: el => { this.splitMode = el.dataset.v; this.prepararDivisao(); if (this.splitMode === "custom" && !Object.keys(this.custom).length){ const r = this.c.partesRazao(this.date); this.c.ativos().forEach(m => this.custom[m.id] = String(U.r2(r[m.id])).replace(".", ",")); } re(); },
+      fdataprev: el => {   // (v3.3.0) dia previsto da renda: também preenche nome e valor se estiverem vazios
+        this.date = el.dataset.v; const pf = app.consol.perfil(), r = [pf.renda, ...pf.outrasRendas].find(x => x.id === el.dataset.r);
+        if (r){ if (!this.amount && r.valor) this.amount = U.fmtInput(r.valor); if (!this.desc) this.desc = r.nome; }
+        re(); },
       fdevedor: el => { this.devedor = el.dataset.v; re(); },
       fjapago: el => { this.bill = el.dataset.v === "nao"; this.paid = false; re(); },
       // (v3.2.0) escolha e cadastro de conta dentro da janela (o lançamento fica guardado)

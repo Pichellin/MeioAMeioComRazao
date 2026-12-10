@@ -5,10 +5,12 @@
 
 class TelaAjustes extends Tela {
   get ro(){ return this.pode ? "" : "disabled"; }
+  /** (v3.3.0) Renda e mês (quando a renda cai, quando o mês começa, dias úteis) */
+  get rendaMes(){ return this._rm || (this._rm = new SecaoRendaMes(this.app)); }
 
   html(){
     const c = this.c;
-    const secoes = [["perfil", "Meu perfil", () => this.secPerfil(c)], ["contas", "Minhas contas", () => this.secContas(c)],
+    const secoes = [["perfil", "Meu perfil", () => this.secPerfil(c)], ["rendames", "Renda e mês", () => this.rendaMes.html()], ["contas", "Minhas contas", () => this.secContas(c)],
       ["pessoas", c.tipo === "individual" ? "Titular" : "Pessoas e divisão", () => this.secPessoas(c)], ["renda", "Receitas e mês financeiro", () => this.secRenda(c)],
       ["regra", `Regra ${c.rotuloRegra()}`, () => this.secRegra(c)], ["categorias", "Categorias", () => this.secCategorias(c)],
       ["recorrentes", "Recorrentes", () => this.secRecorrentes(c)], ["projetos", "Projetos", () => this.secProjetos(c)],
@@ -20,7 +22,7 @@ class TelaAjustes extends Tela {
     return this.secModo() + secoes.map(([id, titulo, fn]) => {
       if (id === aberta){ const h = fn(); if (h) return `<button class="ajs-fechar" data-act="ajsec" data-id="">▴ ${U.esc(titulo)}</button>${h}`; }
       if (id === "servidor" && !this.app.repo.emServidor && !Nativo.ativo) return "";
-      if ((id === "perfil" || id === "contas") && !this.app.repo.uid) return "";
+      if ((id === "perfil" || id === "contas" || id === "rendames") && !this.app.repo.uid) return "";
       // (v3.2.0) contas e categorias abrem a página própria (Contas e categorias)
       if (id === "contas" || id === "categorias") return `<button class="ajs-item" data-act="vergestao" data-v="${id}"><span>${id === "contas" ? "Contas bancárias" : "Categorias e subcategorias"}</span><span aria-hidden="true">›</span></button>`;
       return id === aberta ? "" : `<button class="ajs-item" data-act="ajsec" data-id="${id}"><span>${U.esc(titulo)}</span><span aria-hidden="true">›</span></button>`;
@@ -95,7 +97,8 @@ class TelaAjustes extends Tela {
     let corpo = `<div class="sub">O app trabalha só com <b>valores reais</b>: a sua renda é o que você lança como <b>Receita</b> (salário, extras…), em qualquer carteira. Ela é a base das metas ${c.rotuloRegra()}, do alerta e da divisão "com Razão %".</div>
       ${Linha.html(`Receitas lançadas em ${U.esc(pp.mes || pp.label)}`, `<b class="num">${U.money(rr.entradas)}</b>`)}
       ${!rr.entradas && this.pode ? `<div class="row">${Botao.html({texto: "Lançar receita", acao: "primeirareceita", tam: "sm"})}</div>` : ""}
-      <div class="grid2">${Campo.select({rotulo: "Meu mês pessoal começa no dia", id: "pf-dia", opcoes: Campo.DIAS_DO_MES, valor: pf.diaPagto})}${Campo.select({rotulo: "Avisar quando os gastos passarem de", id: "pf-alerta", opcoes: pcts.map(([n]) => [n, `${n}% das entradas`]), valor: pf.alertaPct})}</div>`;
+      <div class="grid2">${Campo.select({rotulo: "Avisar quando os gastos passarem de", id: "pf-alerta", opcoes: pcts.map(([n]) => [n, `${n}% das entradas`]), valor: pf.alertaPct})}
+        ${Campo.rotulo("Renda e mês", `<button type="button" class="btn sm" data-act="ajsec" data-id="rendames">${U.esc(pf.renda.texto)} · ${U.esc(pf.periodo(0).label)} ›</button>`)}</div>`;   // (v3.3.0) dia do mês foi para Renda e mês
     corpo += minhas.length ? `<div class="sub">Você está em: ${minhas.map(x => `<b>${U.esc(x.w.nome)}</b> (como ${U.esc(x.w.nomeDe(x.mid))})`).join(", ")}.</div>`
       : `<div class="sub">Você ainda não está ligado(a) a nenhuma pessoa das carteiras. Faça isso em <b>Pessoas</b>, logo abaixo.</div>`;
     if (!r.emServidor) corpo += `<div class="hint">Sem servidor, o perfil fica só neste aparelho. Com o servidor do XAMPP ele sincroniza entre o computador e o celular.</div>`;
@@ -182,7 +185,11 @@ class TelaAjustes extends Tela {
       + ms.map(m => Linha.html(U.esc(m.name) + (m.uid ? "" : ` <span class="sub">${this.app.repo.emServidor ? "(sem login: só desta carteira)" : ""}</span>`), `<span class="num">${U.money(c.rendaMembroNo(m, pa))} · <b>${U.money(c.rendaMembroNo(m, p))}</b></span>`)).join("");
     if (ms.length > 1) corpo += Linha.html("Total da carteira", `<span class="num">${U.money(c.renda(pa))} · <b>${U.money(c.renda(p))}</b></span>`, "sub");
     if (this.pode) corpo += `<div class="row">${Botao.html({texto: "Lançar receita", acao: "primeirareceita", tam: "sm"})}</div>`;
-    corpo += Campo.select({rotulo: "O mês financeiro começa no dia", id: "s-start", opcoes: Campo.DIAS_DO_MES, valor: c.diaInicio, desativado: !this.pode});
+    // (v3.3.0) o mês da carteira pode começar no dia em que cai a renda de uma pessoa com login (dia fixo ou Nº dia útil)
+    const segue = ms.filter(m => m.uid && Carteira.perfis.get(m.uid)?.renda.temDia).map(m => [`r:${m.uid}`, `No dia da renda de ${m.name} (${Carteira.perfis.get(m.uid).renda.texto})`]);
+    corpo += Campo.select({rotulo: "O mês financeiro começa", id: "s-start", opcoes: [...Campo.DIAS_DO_MES.map(([v]) => [v, `No dia ${v}`]), ...segue], valor: c.regraRenda ? `r:${c.d.monthStartRenda}` : c.diaInicio, desativado: !this.pode});
+    if (c.regraRenda) corpo += `<div class="hint">Mês atual: ${U.esc(p.label)}. Muda a cada mês junto com a renda.</div>`;
+    else if (!segue.length && this.app.repo.uid) corpo += `<div class="hint">Para o mês começar no dia da sua renda (ex.: 5º dia útil), defina a renda em <b>Renda e mês</b>.</div>`;
     return Card.html({titulo: "Receitas e mês financeiro", id: "renda", corpo});
   }
   secRegra(c){
@@ -249,6 +256,7 @@ class TelaAjustes extends Tela {
   acoes(){
     const app = this.app;
     return {
+      ...this.rendaMes.acoes(),   // (v3.3.0)
       ajsec: el => { this.S.ajusteAberto = el.dataset.id || null; app.render(); if (el.dataset.id) setTimeout(() => window.scrollTo({top: Math.max(0, (U.$(`[data-act=ajsec][data-id=""]`)?.getBoundingClientRect().top || 0) + window.scrollY - 90)}), 30); },
       defsplit: el => app.salvarCarteira({defaultSplit: el.dataset.v}),
       ctnova: async () => {
@@ -359,9 +367,10 @@ class TelaAjustes extends Tela {
       if (!app.repo.emServidor && this.pode && c.membros().some(m => m.uid)) return app.ligarMembro(v, app.repo.uid);   // sem servidor, "eu" fica gravado na carteira
       app.sync.ouvirOutras(); app.render(); return true;
     }
+    { const rm = this.rendaMes.mudou(t); if (rm !== false) return rm; }   // (v3.3.0) Renda e mês
     // (V15) meu perfil: grava mesmo sem permissão de escrita na carteira
     if (d.pf){ const n = v.trim() ? U.parseMoney(v) : 0; if (isNaN(n) || n < 0){ app.aviso.mostrar("Valor inválido. Use números, como 3.000,00.", "bad"); return true; } return app.salvarPerfil({[d.pf]: n}).then(ok => ok && app.aviso.mostrar("Perfil salvo: vale para todas as suas carteiras.")); }
-    if (t.id === "pf-dia") return app.salvarPerfil({diaPagto: +v});
+    if (t.id === "pf-dia") return app.salvarPerfil({diaPagto: +v, mesInicio: +v === 1 ? "um" : "dia"});
     // (v2.0.0) contas: nome e saldo editáveis na própria lista
     if (d.ctnome != null){ if (!v.trim()) return true; return app.repo.upd(`contas/${d.ctnome}`, {nome: v.trim()}); }
     if (t.id === "pf-alerta") return app.salvarPerfil({alertaPct: +v});
@@ -370,7 +379,7 @@ class TelaAjustes extends Tela {
     const editaLista = (chave, id, fn) => app.salvarCarteira({[chave]: (c.d[chave] || []).map(x => x.id === id ? fn({...x}) : {...x})});
     if (t.id === "s-name" && v.trim()) return app.salvarCarteira({name: v.trim()});
     if (t.id === "s-type") return app.salvarCarteira({type: v});
-    if (t.id === "s-start") return app.salvarCarteira({monthStart: +v});
+    if (t.id === "s-start") return v.startsWith("r:") ? app.salvarCarteira({monthStartRenda: v.slice(2)}) : app.salvarCarteira({monthStart: +v, monthStartRenda: null});
     if (t.id === "s-budget") return app.salvarCarteira({budgetTotal: num()});
     if (d.minc){ const n = v.trim() ? U.parseMoney(v) : 0; if (isNaN(n) || n < 0){ app.aviso.mostrar("Renda inválida. Use números, como 5.000,00.", "bad"); return true; } return app.patchMembros(ms => { const m = ms.find(x => x.id === d.minc); if (m) m.income = n; }); }
     if (d.muid != null){

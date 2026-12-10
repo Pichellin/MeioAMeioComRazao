@@ -18,6 +18,12 @@ class Carteira {
   get caminho(){ return `${this.base}/${this.id}`; }
   get criadaEm(){ return this.d.createdAt || 0; }
   get diaInicio(){ return Math.min(28, Math.max(1, +this.d.monthStart || 1)); }
+  /** (v3.3.0) O mês da carteira pode começar no dia em que cai a renda de uma pessoa (monthStartRenda = login dela).
+      Vale só se essa pessoa definiu a renda com dia certo; senão volta ao dia fixo. */
+  get regraRenda(){
+    const uid = this.d.monthStartRenda, pf = uid && Carteira.perfis.get(uid);
+    return pf && pf.renda.temDia ? new InicioMes({tipo: "renda", renda: pf.renda, du: pf.diasUteis}) : null;
+  }
 
   /* ================= pessoas ================= */
   membros(){ return this.d.members || []; }
@@ -141,6 +147,7 @@ class Carteira {
       return {start: U.ds(s), end: U.ds(e), label: `${f(s)} – ${f(e)}`, unit: "semana", short: `${U.pad(s.getDate())}/${U.pad(s.getMonth() + 1)}`};
     }
     if (unidade === "ano"){ const y = t.getFullYear() + off; return {start: `${y}-01-01`, end: `${y}-12-31`, label: String(y), unit: "ano", short: String(y)}; }
+    const rg = this.regraRenda; if (rg) return rg.periodo(off, t);   // (v3.3.0) mês começa no dia da renda de uma pessoa
     const d = this.diaInicio; let y = t.getFullYear(), m = t.getMonth();
     if (t.getDate() < d) m--;
     m += off;

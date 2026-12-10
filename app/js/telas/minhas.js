@@ -13,12 +13,13 @@ class TelaMinhas extends Tela {
     if (!minhas.length) return Card.html({titulo: "Minhas finanças", corpo: `<div class="sub">Você ainda não está ligado(a) a nenhuma pessoa nas carteiras. Diga quem é você nesta carteira (${U.esc(c.nome)}):</div>${CardSaldoGeral.ligar(c)}
       <div class="hint">Nas outras carteiras, faça o mesmo em Ajustes › Pessoas.</div>`});
     const s = this.k.resumo(p), pf = s.pf;
-    let h = `<div class="greet"><h2>Minhas finanças</h2><p>${minhas.length} carteira${minhas.length > 1 ? "s" : ""} juntas · mês pessoal começa no dia ${pf.diaPagto}</p></div>` + this.app.avisoSemConta();
+    const ini = pf.tipoInicio === "renda" ? `mês pessoal começa na renda (${pf.renda.texto})` : `mês pessoal começa no dia ${pf.tipoInicio === "um" ? 1 : pf.diaPagto}`;
+    let h = `<div class="greet"><h2>Minhas finanças</h2><p>${minhas.length} carteira${minhas.length > 1 ? "s" : ""} juntas · ${U.esc(ini)}</p></div>` + this.app.avisoSemConta() + this.app.avisoRenda();
     if (this.app.simples){   // (v2.1.0) modo simples: o número que importa, as carteiras e as contas
-      h = `<div class="greet"><h2>Eu · tudo junto</h2></div>` + this.app.avisoSemConta();   // (v3.2.0)
+      h = `<div class="greet"><h2>Eu · tudo junto</h2></div>` + this.app.avisoSemConta() + this.app.avisoRenda();   // (v3.2.0)
       h += Card.html({classe: "saldo-simples", corpo: `<div class="sub">${s.sobra >= 0 ? "Sobra no mês" : "Falta no mês"} · ${U.esc(s.p.label)}</div><div class="big num ${s.sobra < 0 ? "c-bad" : ""}">${U.money(s.sobra)}</div>
         ${this.app.telas.inicio.veioDe()}${s.entradas ? Barra.html(Math.min(100, s.pct), s.alerta) : ""}
-        ${Balanca.entradasSaidas(s.entradas, s.saidas)}
+        ${Balanca.entradasSaidas(s.entradas, s.saidas, this.S.off === 0 ? this.app.previstoNo(s.p) : 0)}
         ${!s.entradas && this.pode ? `<button class="link-linha" data-act="primeirareceita">Nenhuma receita lançada no mês · lançar ›</button>` : ""}`});
       return h + this.cardCarteiras(s) + this.cardContas();
     }

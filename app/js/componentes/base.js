@@ -57,11 +57,12 @@ class Balanca {
       ${prato("e", esq, yE)}${prato("d", dir, yD)}</div>${frase || rodape ? `<div class="balanca-frase">${frase ? `<b>${frase}</b>` : ""}${frase && rodape ? "<br>" : ""}${rodape ? `<span class="sub">${rodape}</span>` : ""}</div>` : ""}`;
   }
   /** (v3.2.0) + Receita × − Despesas (visão "Eu" e carteira individual) */
-  static entradasSaidas(entra, sai){
+  static entradasSaidas(entra, sai, previsto = 0){   // (v3.3.0) previsto: renda que ainda não caiu (não pesa na balança)
     const frase = !entra && !sai ? "" : entra >= sai ? "A balança pende para o lado bom." : "As despesas passaram das receitas.";
+    const rodape = previsto > 0 ? `<span class="previsto">+ ${U.money(previsto)} de receita prevista, ainda não lançada</span>` : "";
     return Balanca.html({esq: {sigla: "+", nome: "Receita", valor: U.money(entra), cor: "color-mix(in srgb,var(--good) 22%,var(--surface))", corTexto: "var(--good)"},
       dir: {sigla: "−", nome: "Despesas", valor: U.money(sai), cor: "color-mix(in srgb,var(--bad) 20%,var(--surface))", corTexto: "var(--bad)"},
-      pesoE: entra, pesoD: sai, frase, aria: `Receita ${U.money(entra)}, despesas ${U.money(sai)}`});
+      pesoE: entra, pesoD: sai, frase, rodape, aria: `Receita ${U.money(entra)}, despesas ${U.money(sai)}${previsto > 0 ? `, ${U.money(previsto)} previsto` : ""}`});
   }
 }
 

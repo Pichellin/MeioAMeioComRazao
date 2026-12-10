@@ -30,7 +30,7 @@ class TelaInicio extends Tela {
     const saldo = Financas.soma(Financas.efetivos(fin.receitas())) - Financas.soma(Financas.efetivos(fin.despesas())) - Financas.soma(Financas.efetivos(fin.aportes()));
     const renda = Carteira.temMeta(p) ? c.renda(p) : 0, meta = c.limiteTotal(p);   // (v3.0.0) renda = receitas lançadas no período
     let h = `<div class="greet"><h2>${U.greeting()}, ${U.esc(c.membro(c.meuId())?.name || "tudo certo")}!</h2><p>O que está acontecendo hoje?</p></div>`;
-    h += this.app.avisoSemConta() + this.avisoMigracao() + this.linhaDinheiro(true);   // (v2.2.0) (v3.2.0) aviso vermelho
+    h += this.app.avisoSemConta() + this.app.avisoRenda() + this.avisoMigracao() + this.linhaDinheiro(true);   // (v2.2.0) (v3.2.0) aviso vermelho
     h += new CardSaldoGeral(this.app).html(this.app.consol.periodoDaTela());   // (V15)
     h += this.pedidoReceita(true);   // (v3.0.0) primeira receita do mês
     h += `<div class="tiles">
@@ -62,7 +62,7 @@ class TelaInicio extends Tela {
     const {c, fin} = this, app = this.app, k = app.consol;
     const desp = Financas.efetivos(Financas.noPeriodo(p, fin.despesas())), rec = Financas.efetivos(Financas.noPeriodo(p, fin.receitas()));
     const ap = Financas.efetivos(Financas.noPeriodo(p, fin.aportes()));
-    let h = `<div class="greet"><h2>${U.greeting()}, ${U.esc(c.membro(c.meuId())?.name || "tudo certo")}!</h2></div>` + app.avisoSemConta() + this.avisoMigracao();   // (v2.2.0) (v3.2.0)
+    let h = `<div class="greet"><h2>${U.greeting()}, ${U.esc(c.membro(c.meuId())?.name || "tudo certo")}!</h2></div>` + app.avisoSemConta() + app.avisoRenda() + this.avisoMigracao();   // (v2.2.0) (v3.2.0) (v3.3.0)
     // saldo: o pessoal (todas as carteiras) quando der; senão, o desta carteira
     const pessoal = app.repo.uid && k.minhas().length && p.unit === "mes" ? k.resumo(k.periodoDaTela()) : null;
     let titulo, valor, entra, sai, barra = "";
@@ -84,7 +84,7 @@ class TelaInicio extends Tela {
     // (v3.1.0) Balança Entrou × Saiu e como o mês anterior fechou
     const veio = pessoal ? this.veioDe() : "";
     h += Card.html({classe: "saldo-simples", corpo: `<div class="sub">${titulo}</div><div class="big num ${valor < 0 ? "c-bad" : ""}">${U.money(valor)}</div>${veio}${barra}
-      ${Balanca.entradasSaidas(entra, sai)}
+      ${Balanca.entradasSaidas(entra, sai, pessoal && this.S.off === 0 ? app.previstoNo(k.periodoDaTela()) : 0)}
       ${linhas.map(l => `<div class="row" style="justify-content:space-between;gap:8px">${l}</div>`).join("")}`});
     h += new CardBalanca(c, fin, p, this.pode).html();
     if (p.unit !== "dia"){

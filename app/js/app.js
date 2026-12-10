@@ -66,6 +66,21 @@ class App {
       if (mudou && this.S.carregado && !App.ABAS_FORM.includes(this.S.aba)) this.render();
     } catch(e) {}
   }
+  /** (v3.3.0) Aviso do dia da renda (Início e Eu): "Hoje é dia de renda" ou "Faltam N dias". Some quando a receita é lançada. */
+  avisoRenda(){
+    if (!this.repo.uid || !this.repo.podeGravar) return "";
+    const hoje = U.today(), lista = this.consol.rendasParaAvisar(hoje).filter(x => U.lsGet(`mam-renda-adiada-${x.renda.id}-${x.data}`) !== hoje);
+    if (!lista.length) return "";
+    const x = lista[0], dias = U.daysBetween(hoje, x.data), quando = U.pd(x.data).toLocaleDateString("pt-BR", {day: "2-digit", month: "short", weekday: "short"});
+    const valor = x.valor ? U.money(x.valor) : "", dados = {id: x.renda.id, data: x.data};
+    if (dias > 0) return `<div class="aviso-renda futuro"><span class="ic" aria-hidden="true">${dias}</span><span class="grow"><b>Falta${dias > 1 ? "m" : ""} ${dias} dia${dias > 1 ? "s" : ""} para a renda</b>
+      <span>${U.esc(x.renda.nome)}${valor ? " " + valor : ""} previsto para ${U.esc(quando)}</span></span></div>`;
+    return `<div class="aviso-renda"><div class="row" style="gap:12px"><span class="ic" aria-hidden="true">${U.pd(x.data).getDate()}</span><span class="grow"><b>${dias === 0 ? "Hoje é dia de renda" : `A renda estava prevista para ${U.esc(quando)}`}</b>
+      <span>${U.esc(x.renda.nome)}${valor ? " " + valor : ""} · ${U.esc(x.renda.texto)}</span></span></div>
+      <div class="row" style="gap:8px">${Botao.html({texto: "Caiu · lançar receita", acao: "rendalancar", dados, classe: "grow"})}${Botao.html({texto: "Ainda não caiu", acao: "rendaadiar", dados, classe: "grow"})}</div></div>`;
+  }
+  /** (v3.3.0) Quanto da renda prevista ainda não caiu no período (aparece separado: não entra na sobra nem nas metas) */
+  previstoNo(p){ return this.repo.uid && p?.unit === "mes" ? RendaPrevista.falta(this.consol.rendasPrevistas(p.start, p.end)) : 0; }
   /** Aviso vermelho "N lançamentos sem conta" (Início e Eu). Some quando a varredura não acha nenhum. */
   avisoSemConta(){
     const n = this.semConta.total; if (!n || !this.repo.uid) return "";
@@ -212,6 +227,10 @@ class App {
       },
       modo: el => this.mudarModo(el.dataset.v),
       classico: el => this.mudarClassico(el.dataset.v === "sim"),   // (v3.2.0)
+      // (v3.3.0) aviso do dia da renda
+      rendalancar: el => { const r = [this.consol.perfil().renda, ...this.consol.perfil().outrasRendas].find(x => x.id === el.dataset.id);
+        this.novoLancamento("income", {incCat: "salario", desc: r?.nome || "Salário", amount: r?.valor ? U.fmtInput(r.valor) : "", date: el.dataset.data > U.today() ? U.today() : el.dataset.data}); },
+      rendaadiar: el => { U.lsSet(`mam-renda-adiada-${el.dataset.id}-${el.dataset.data}`, U.today()); this.render(); this.aviso.mostrar("Combinado: o aviso volta amanhã. A receita continua prevista até você lançar."); },
       // (v3.2.0) aviso vermelho: abre o Extrato filtrado na carteira que tem lançamentos sem conta
       versemconta: () => {
         const pc = this.semConta.porCarteira || {}, aqui = (pc[S.wid] || 0) > 0, outra = Object.keys(pc).find(w => pc[w] > 0 && S.carteiras().some(x => x.id === w));

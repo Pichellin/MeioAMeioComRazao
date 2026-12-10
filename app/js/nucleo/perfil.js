@@ -11,19 +11,31 @@ class Perfil {
   /** @param {object} doc documento de perfis/<uid> @param {string} uid */
   constructor(doc, uid){ this.d = doc || {}; this.uid = uid; }
   static caminho(uid){ return `perfis/${uid}`; }
-  /** (v3.0.0) A renda digitada no perfil foi aposentada: só o que é lançado conta */
-  renda(){ return 0; }
+  /* (v3.0.0) A renda digitada no perfil foi aposentada: só o que é lançado conta. (v3.3.0) "renda" agora é a regra de quando ela cai. */
   get diaPagto(){ return Math.min(28, Math.max(1, +this.d.diaPagto || 1)); }
   get alertaPct(){ return Math.min(100, Math.max(50, +this.d.alertaPct || 90)); }
   get existe(){ return Object.keys(this.d).length > 0; }
-  /** Mês pessoal: começa no dia do pagamento. off = meses a partir do atual. */
-  periodo(off = 0){
-    const t = new Date(), d = this.diaPagto; let m = t.getMonth();
-    if (t.getDate() < d) m--;
-    m += off;
-    const s = new Date(t.getFullYear(), m, d), e = new Date(t.getFullYear(), m + 1, d - 1), mes = s.toLocaleDateString("pt-BR", {month: "long"});
-    const label = d === 1 ? `${U.cap(mes)} ${s.getFullYear()}` : `${s.toLocaleDateString("pt-BR", {day: "2-digit", month: "short"})} – ${e.toLocaleDateString("pt-BR", {day: "2-digit", month: "short"})}`;
-    return {start: U.ds(s), end: U.ds(e), label, unit: "mes", short: s.toLocaleDateString("pt-BR", {month: "short"}).replace(".", ""), mes: U.cap(mes)};
+  /* ---------- (v3.3.0) renda e mês ---------- */
+  /** Regras de dia útil escolhidas pela pessoa */
+  get diasUteis(){ return this._du || (this._du = new DiasUteis(this.d.diasUteis || {})); }
+  /** Renda principal (dia fixo, Nº dia útil ou sem dia certo) */
+  get renda(){ return new RegraRenda({...(this.d.renda || {}), id: "principal"}); }
+  /** Outras rendas com dia certo (ex.: aluguel recebido, pensão) */
+  get outrasRendas(){ return (Array.isArray(this.d.rendasExtras) ? this.d.rendasExtras : []).map(x => new RegraRenda(x)).filter(x => x.temDia); }
+  /** Todas as rendas com dia certo */
+  get rendasComDia(){ return [this.renda, ...this.outrasRendas].filter(x => x.temDia); }
+  /** Como o mês começa: "um", "dia" (diaPagto) ou "renda". Sem escolha feita vale o dia já gravado (como até a v3.2.0). */
+  get tipoInicio(){ const t = this.d.mesInicio; return ["um", "dia", "renda"].includes(t) ? t : (this.diaPagto === 1 ? "um" : "dia"); }
+  get inicioMes(){ return new InicioMes({tipo: this.tipoInicio, dia: this.diaPagto, renda: this.renda, du: this.diasUteis}); }
+  /** Mês pessoal: off = meses a partir do atual. */
+  periodo(off = 0){ return this.inicioMes.periodo(off); }
+  /** Quando cada renda com dia certo cai no mês (y, m): [{renda, data:"AAAA-MM-DD"}] */
+  rendasNoMes(y, m){ return this.rendasComDia.map(r => ({renda: r, data: U.ds(r.data(y, m, this.diasUteis))})); }
+  /** Próximas datas de cada renda a partir de hoje (inclusive), olhando o mês passado, o atual e o próximo */
+  previstas(hoje = U.today()){
+    const t = U.pd(hoje), out = [];
+    for (const k of [-1, 0, 1]){ const r = new Date(t.getFullYear(), t.getMonth() + k, 1); out.push(...this.rendasNoMes(r.getFullYear(), r.getMonth())); }
+    return out;
   }
 }
 
@@ -34,6 +46,10 @@ class Consolidado {
   get eu(){ return this.app.repo.uid; }
   /** Meu perfil (vazio se ainda não existe) */
   perfil(){ return Carteira.perfis.get(this.eu) || new Perfil({}, this.eu); }
+  /** (v3.3.0) Minhas rendas previstas entre ini e fim (com a marca de já recebida) */
+  rendasPrevistas(ini, fim){ return RendaPrevista.de(this.perfil(), ini, fim, Carteira.entradas.get(this.eu) || []); }
+  /** (v3.3.0) Rendas para o aviso do Início: de 10 dias atrás até 3 dias à frente, ainda não lançadas */
+  rendasParaAvisar(hoje = U.today()){ return this.rendasPrevistas(U.addDays(hoje, -10), U.addDays(hoje, 3)).filter(x => !x.recebida); }
   /** Carteiras em que eu sou uma das pessoas: [{w, mid}] */
   minhas(){ return this.S.carteiras().map(w => ({w, mid: w.meuLigado()})).filter(x => x.mid); }
   /** Lançamentos de uma carteira: a atual vem da tela (sempre em dia); as outras, da escuta em segundo plano */

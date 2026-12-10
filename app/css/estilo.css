@@ -369,3 +369,33 @@ b.neg{color:var(--bad)}
 /* modo clássico: cinco abas, sem o vão do botão + (o + volta para o canto) */
 body.classico .tabs a{font-size:11px}
 body.classico #fab{left:auto;right:max(16px,calc(50% - 300px + 16px));transform:none;bottom:calc(82px + env(safe-area-inset-bottom,0px));border-radius:18px}
+
+/* ===== (v3.3.0) Renda e mês ===== */
+.rm-sec{display:flex;flex-direction:column;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.rm-sec:first-child{padding-top:0}
+.seg.seg-quebra{flex-wrap:wrap}
+.seg.seg-quebra button{flex:1 1 30%;white-space:nowrap}
+.rm-extras{display:flex;flex-direction:column;gap:6px}
+.rm-extra{display:grid;grid-template-columns:1.3fr .9fr 1fr .8fr auto;gap:6px;align-items:center}
+.rm-extra .inp{padding:8px;font-size:14px}
+.rm-previa{display:flex;flex-direction:column;gap:2px;margin-top:12px;padding:6px 14px 10px;border-radius:16px;background:var(--ink);color:var(--bg)}
+.rm-previa > b{padding:8px 0 4px}
+.rm-previa .sub{color:color-mix(in srgb,var(--bg) 75%,transparent);font-size:12px}
+.rm-mes{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid color-mix(in srgb,var(--bg) 14%,transparent)}
+.rm-mes > b{min-width:64px}
+.rm-mes .grow{display:flex;flex-direction:column;flex:1;min-width:0}
+/* aviso do dia da renda */
+.aviso-renda{display:flex;flex-direction:column;gap:10px;padding:14px 16px;margin:0 0 12px;border-radius:18px;background:var(--accent);color:var(--accent-ink);box-shadow:0 6px 16px color-mix(in srgb,var(--accent) 28%,transparent)}
+.aviso-renda .ic{width:38px;height:38px;border-radius:12px;background:color-mix(in srgb,var(--accent-ink) 18%,transparent);display:grid;place-items:center;font:700 18px var(--display);flex:0 0 auto}
+.aviso-renda .grow{display:flex;flex-direction:column;flex:1;min-width:0}
+.aviso-renda .grow b{font-size:15px}
+.aviso-renda .grow span{font-size:12px;opacity:.92}
+.aviso-renda .btn{background:var(--surface);color:var(--accent);border-color:transparent}
+.aviso-renda .btn + .btn{background:transparent;color:var(--accent-ink);border-color:color-mix(in srgb,var(--accent-ink) 50%,transparent)}
+.aviso-renda.futuro{flex-direction:row;align-items:center;gap:12px;background:var(--surface);color:var(--ink);border:1px solid var(--line);box-shadow:none}
+.aviso-renda.futuro .ic{background:var(--accent-soft);color:var(--accent)}
+.aviso-renda.futuro .grow span{color:var(--muted);opacity:1}
+.balanca-frase .previsto{display:inline-block;margin-top:4px;color:var(--good-ink);border-top:1px dashed color-mix(in srgb,var(--good) 50%,transparent);padding-top:4px;font-weight:600}
+.barra-prevista{height:10px;border-radius:99px;background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--good) 30%,var(--surface)) 0 8px,var(--surface-2) 8px 12px);overflow:hidden;margin:6px 0}
+.barra-prevista i{display:block;height:100%;background:var(--good)}
+.sugestao-data{margin-top:-4px}
