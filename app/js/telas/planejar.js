@@ -4,6 +4,8 @@
 "use strict";
 
 class TelaPlanejar extends Tela {
+  /** (v3.4.0) Divisão do orçamento (também usada em Ajustes › Regra) */
+  get editor(){ return this._ed || (this._ed = new EditorDivisao(this.app)); }
   static ABAS = [["metas", "Metas"], ["contas", "Contas a pagar"], ["recorrentes", "Recorrentes"]];
   get aba(){ return this.S.planAba || "metas"; }
 
@@ -22,7 +24,8 @@ class TelaPlanejar extends Tela {
     // Metas
     h += this.linhaMes(p);   // (v3.2.0) dia em que o mês começa, à vista
     h += this.cardReceitas(p);   // (v3.3.0) lançado × previsto
-    h += this.app.simples ? new CardRegra(c, fin, p).htmlSimples() : new CardRegra(c, fin, p).html();
+    // (v3.4.0) divisão do orçamento editável (modelo, potes, % e uso) no lugar do card fixo da regra
+    h += p.unit === "mes" ? this.editor.html(c, p) : (this.app.simples ? new CardRegra(c, fin, p).htmlSimples() : new CardRegra(c, fin, p).html());
     h += this.cardLimite(p);
     return h;
   }
@@ -56,7 +59,8 @@ class TelaPlanejar extends Tela {
       ${Barra.html(Math.min(100, pct), Financas.estadoMeta(gasto, meta))}<div class="sub">${gasto <= meta ? `Restam ${U.money(meta - gasto)}` : `Passou ${U.money(gasto - meta)} do limite`}</div>`});
   }
   acoes(){
-    return {planaba: el => { this.S.planAba = el.dataset.v; this.app.render(); },
+    return {...this.editor.acoes(),   // (v3.4.0)
+      planaba: el => { this.S.planAba = el.dataset.v; this.app.render(); },
       irmes: () => { this.S.ajusteAberto = "renda"; location.hash = "ajustes"; setTimeout(() => U.$("#s-start")?.scrollIntoView({block: "center"}), 120); }};
   }
 }

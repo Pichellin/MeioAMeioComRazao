@@ -57,14 +57,15 @@ class TelaGestao extends Tela {
   /* ---------- categorias ---------- */
   htmlCategorias(){
     const c = this.c, aj = this.ajustes, pct = c.percentuais();
-    let h = `<div class="gestao-grupos">${Config.GRUPOS.map(g => `<button type="button" class="${this.grupo === g.id ? "on" : ""}" data-act="gcatg" data-v="${g.id}" style="--g:${g.color}">
-      <b>${U.esc(g.name)}</b><span>${pct[g.id]}%</span></button>`).join("")}</div>`;
-    const g = Config.grupo(this.grupo), raizes = c.raizes().filter(r => Carteira.grupoDaRaiz(r) === g.id);
+    const potes = c.potes(); if (!potes.some(x => x.id === this.grupo)) this.grupo = potes[0].id;   // (v3.4.0) um botão por pote do modelo da carteira
+    let h = `<div class="gestao-grupos${potes.length > 3 ? " muitos" : ""}">${potes.map(g => `<button type="button" class="${this.grupo === g.id ? "on" : ""}" data-act="gcatg" data-v="${U.esc(g.id)}" style="--g:${g.color}">
+      <b>${U.esc(g.short || g.name)}</b><span>${pct[g.id]}%</span></button>`).join("")}</div>`;
+    const g = c.pote(this.grupo), raizes = c.raizes().filter(r => c.poteDaRaiz(r) === g.id);
     const pctMeta = c.modoMeta() === "percent";
     h += Card.html({corpo: Campo.rotulo("Metas opcionais por categoria em", Seg.html({acao: "bmode", opcoes: [["percent", "% da renda"], ["valor", "Valor (R$)"]], valor: c.modoMeta(), desativado: !this.pode}))
       + (pctMeta ? "" : Campo.texto({rotulo: "Limite mensal total (R$)", id: "s-budget", valor: U.fmtInput(c.d.budgetTotal || ""), placeholder: "Sem limite", modo: "decimal", classe: "num", desativado: !this.pode}))});
     h += Card.html({titulo: `${U.esc(g.name)} · ${raizes.filter(r => !r.archived).length} categoria${raizes.length === 1 ? "" : "s"}`, corpo:
-      `<div class="sub">Até ${Config.MAX_NIVEL_CAT} níveis, por exemplo Transporte › Carro › Combustível. <b>▸</b> abre as subcategorias, <b>+ Sub</b> cria uma nova. Categoria com lançamentos é arquivada, não apagada.${g.id === "inv" ? " Estas aparecem no tipo Aporte." : ""}</div>
+      `<div class="sub">Até ${Config.MAX_NIVEL_CAT} níveis, por exemplo Transporte › Carro › Combustível. <b>▸</b> abre as subcategorias, <b>+ Sub</b> cria uma nova. Categoria com lançamentos é arquivada, não apagada.${g.guardar ? " Pote de guardar: as categorias dele aparecem no tipo Aporte." : ""}</div>
       ${raizes.map(r => aj.linhaCat(c, r, 0)).join("") || `<div class="sub">Nenhuma categoria neste grupo.</div>`}
       ${this.pode ? `<div class="row">${Campo.texto({id: `newCat-${g.id}`, placeholder: `Nova categoria em ${g.name}`, max: 30})}${Botao.html({texto: "Adicionar", acao: "addcat", dados: {g: g.id}})}</div>` : ""}`});
     h += `<div class="hint">As categorias valem para a carteira <b>${U.esc(c.nome)}</b>. O campo ao lado do nome é a meta opcional da categoria.</div>`;

@@ -28,7 +28,7 @@ final class Financeiro {
   public function __construct(private PDO $db){}
 
   /** Tabelas na ordem de dependência (usada no backup e na conferência) */
-  public const TABELAS = ['mmr_perfil_renda', 'mmr_carteira', 'mmr_carteira_membro', 'mmr_categoria', 'mmr_projeto', 'mmr_conta_banco',
+  public const TABELAS = ['mmr_perfil_renda', 'mmr_carteira', 'mmr_carteira_membro', 'mmr_categoria', 'mmr_pote', 'mmr_projeto', 'mmr_conta_banco',
     'mmr_movimentacao', 'mmr_entrada', 'mmr_saida', 'mmr_saida_divisao', 'mmr_investimento', 'mmr_transferencia', 'mmr_acerto',
     'mmr_recorrencia', 'mmr_sequencia', 'mmr_sincronizacao'];
   private const TIPO_MOV = ['expense' => 'saida', 'income' => 'entrada', 'aporte' => 'investimento', 'settle' => 'acerto', 'transfer' => 'transferencia'];
@@ -56,6 +56,11 @@ final class Financeiro {
         carteira_id VARCHAR(64) NOT NULL, id VARCHAR(64) NOT NULL, ordem SMALLINT NOT NULL DEFAULT 0, pai_id VARCHAR(64) NULL, nome VARCHAR(80) NULL,
         cor VARCHAR(16) NULL, grupo VARCHAR(8) NULL, arquivada TINYINT NULL, extra JSON NULL, PRIMARY KEY (carteira_id, id),
         CONSTRAINT fk_mmr_categoria_carteira FOREIGN KEY (carteira_id) REFERENCES mmr_carteira(id) ON DELETE CASCADE) $e",
+      // (v3.4.0) potes da divisão do orçamento de cada carteira: "potes" (6 potes) e "meu" (do meu jeito). O 50/30/20 continua em config.groups.
+      "CREATE TABLE IF NOT EXISTS mmr_pote (
+        carteira_id VARCHAR(64) NOT NULL, modelo VARCHAR(8) NOT NULL, id VARCHAR(32) NOT NULL, ordem SMALLINT NOT NULL DEFAULT 0, nome VARCHAR(60) NULL,
+        cor VARCHAR(16) NULL, pct DECIMAL(6,2) NOT NULL DEFAULT 0, guardar TINYINT NOT NULL DEFAULT 0, extra JSON NULL, PRIMARY KEY (carteira_id, modelo, id),
+        CONSTRAINT fk_mmr_pote_carteira FOREIGN KEY (carteira_id) REFERENCES mmr_carteira(id) ON DELETE CASCADE) $e",
       "CREATE TABLE IF NOT EXISTS mmr_projeto (
         carteira_id VARCHAR(64) NOT NULL, id VARCHAR(64) NOT NULL, ordem SMALLINT NOT NULL DEFAULT 0, nome VARCHAR(80) NULL,
         cor VARCHAR(16) NULL, arquivado TINYINT NULL, extra JSON NULL, PRIMARY KEY (carteira_id, id),
@@ -100,7 +105,9 @@ final class Financeiro {
         seq BIGINT NULL, op_id VARCHAR(64) NULL, dispositivo VARCHAR(64) NULL, recebido BIGINT NOT NULL, INDEX (usuario_id), INDEX (op_id)) $e",
     ];
     foreach ($sql as $q) $this->db->exec($q);
-    $this->colunaSeFaltar('mmr_conta_banco', 'compe', "VARCHAR(8) NULL AFTER banco");   // (v3.2.0) código do banco no Banco Central (ex.: 260 = Nubank)
+    $this->colunaSeFaltar('mmr_conta_banco', 'compe', "VARCHAR(8) NULL AFTER banco");
+    $this->colunaSeFaltar('mmr_carteira', 'modelo_divisao', "VARCHAR(8) NULL AFTER divisao_padrao");   // (v3.4.0) regra | potes | meu
+    $this->colunaSeFaltar('mmr_categoria', 'pote', "VARCHAR(32) NULL AFTER grupo");                    // (v3.4.0) pote da categoria nos 6 potes / do meu jeito   // (v3.2.0) código do banco no Banco Central (ex.: 260 = Nubank)
     $this->db->exec("INSERT IGNORE INTO mmr_sequencia (id, valor) VALUES (1, 0)");
     $this->criarVisoes();
   }
@@ -301,29 +308,35 @@ final class Financeiro {
   }
 
   /* =========================================================== carteira */
-  private const CARTEIRA = ['name', 'type', 'monthStart', 'defaultSplit', 'members', 'categories', 'projects', 'createdAt'];
+  private const CARTEIRA = ['name', 'type', 'monthStart', 'defaultSplit', 'modelo', 'potes6', 'potesMeu', 'members', 'categories', 'projects', 'createdAt'];
+  private const MODELOS_POTE = ['potes6' => 'potes', 'potesMeu' => 'meu'];
   private function gravarCarteira(string $wid, int $privada, ?string $dono, array $d, string $uid, int $seq): void {
     $q = $this->db->prepare("SELECT privada, dono_usuario_id FROM mmr_carteira WHERE id = ?"); $q->execute([$wid]); $ex = $q->fetch();
     if ($ex && ((int)$ex['privada'] !== $privada || ($privada && $ex['dono_usuario_id'] !== $dono))) throw new ErroApi(403, 'Sem permissão para esta carteira.');
     $donoFinal = $privada ? $dono : ($ex['dono_usuario_id'] ?? $uid);
-    $this->db->prepare("INSERT INTO mmr_carteira (id, tipo, nome, privada, dono_usuario_id, dia_inicio, divisao_padrao, config, criado, atualizado, seq, versao, apagado, autor_usuario_id)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,1,0,?)
-      ON DUPLICATE KEY UPDATE tipo = VALUES(tipo), nome = VALUES(nome), dia_inicio = VALUES(dia_inicio), divisao_padrao = VALUES(divisao_padrao),
+    $this->db->prepare("INSERT INTO mmr_carteira (id, tipo, nome, privada, dono_usuario_id, dia_inicio, divisao_padrao, modelo_divisao, config, criado, atualizado, seq, versao, apagado, autor_usuario_id)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1,0,?)
+      ON DUPLICATE KEY UPDATE tipo = VALUES(tipo), nome = VALUES(nome), dia_inicio = VALUES(dia_inicio), divisao_padrao = VALUES(divisao_padrao), modelo_divisao = VALUES(modelo_divisao),
         config = VALUES(config), criado = VALUES(criado), atualizado = VALUES(atualizado), seq = VALUES(seq), versao = versao + 1, apagado = 0, autor_usuario_id = VALUES(autor_usuario_id)")
       ->execute([$wid, self::texto($d['type'] ?? null, 12), self::texto($d['name'] ?? null, 80), $privada, $donoFinal, self::inteiro($d['monthStart'] ?? null),
-        self::texto($d['defaultSplit'] ?? null, 12), self::json(self::sobra($d, self::CARTEIRA)), self::inteiro($d['createdAt'] ?? null), self::agora(), $seq, $uid]);
-    foreach (['mmr_carteira_membro', 'mmr_categoria', 'mmr_projeto'] as $t) $this->db->prepare("DELETE FROM $t WHERE carteira_id = ?")->execute([$wid]);
+        self::texto($d['defaultSplit'] ?? null, 12), self::texto($d['modelo'] ?? null, 8), self::json(self::sobra($d, self::CARTEIRA)), self::inteiro($d['createdAt'] ?? null), self::agora(), $seq, $uid]);
+    foreach (['mmr_carteira_membro', 'mmr_categoria', 'mmr_pote', 'mmr_projeto'] as $t) $this->db->prepare("DELETE FROM $t WHERE carteira_id = ?")->execute([$wid]);
+    // (v3.4.0) potes dos modelos "6 potes" e "do meu jeito"
+    $insP = $this->db->prepare("INSERT INTO mmr_pote (carteira_id, modelo, id, ordem, nome, cor, pct, guardar, extra) VALUES (?,?,?,?,?,?,?,?,?)");
+    foreach (self::MODELOS_POTE as $campo => $modelo) foreach (array_values((array)($d[$campo] ?? [])) as $i => $pt) if (is_array($pt) && isset($pt['id']))
+      $insP->execute([$wid, $modelo, self::texto((string)$pt['id'], 32), $i, self::texto($pt['name'] ?? null, 60), self::texto($pt['color'] ?? null, 16), self::num($pt['pct'] ?? null) ?? 0,
+        self::bool($pt['guardar'] ?? null) ?? 0, self::json(self::sobra($pt, ['id', 'name', 'color', 'pct', 'guardar']))]);
     $ins = $this->db->prepare("INSERT INTO mmr_carteira_membro (carteira_id, id, ordem, nome, cor, peso, renda, usuario_id, arquivado, extra) VALUES (?,?,?,?,?,?,?,?,?,?)");
     foreach (array_values((array)($d['members'] ?? [])) as $i => $m) if (is_array($m) && isset($m['id']))
       $ins->execute([$wid, (string)$m['id'], $i, self::texto($m['name'] ?? null, 80), self::texto($m['color'] ?? null, 16), self::num($m['weight'] ?? null), self::num($m['income'] ?? null),
         self::texto($m['uid'] ?? null, 32), self::bool($m['archived'] ?? null), self::json(self::sobra($m, ['name', 'color', 'weight', 'income', 'uid', 'archived']))]);
-    $ins = $this->db->prepare("INSERT INTO mmr_categoria (carteira_id, id, ordem, pai_id, nome, cor, grupo, arquivada, extra) VALUES (?,?,?,?,?,?,?,?,?)");
+    $ins = $this->db->prepare("INSERT INTO mmr_categoria (carteira_id, id, ordem, pai_id, nome, cor, grupo, pote, arquivada, extra) VALUES (?,?,?,?,?,?,?,?,?,?)");
     $temParent = [];
     foreach (array_values((array)($d['categories'] ?? [])) as $i => $k) if (is_array($k) && isset($k['id'])){
-      $extra = self::sobra($k, ['name', 'color', 'group', 'parent', 'archived']);
+      $extra = self::sobra($k, ['name', 'color', 'group', 'pote', 'parent', 'archived']);
       if (array_key_exists('parent', $k) && $k['parent'] === null) $extra['__parentNull'] = true;   // diferença entre "parent: null" e sem parent
       $ins->execute([$wid, (string)$k['id'], $i, self::texto($k['parent'] ?? null, 64), self::texto($k['name'] ?? null, 80), self::texto($k['color'] ?? null, 16),
-        self::texto($k['group'] ?? null, 8), self::bool($k['archived'] ?? null), self::json($extra)]);
+        self::texto($k['group'] ?? null, 8), self::texto($k['pote'] ?? null, 32), self::bool($k['archived'] ?? null), self::json($extra)]);
     }
     $ins = $this->db->prepare("INSERT INTO mmr_projeto (carteira_id, id, ordem, nome, cor, arquivado, extra) VALUES (?,?,?,?,?,?,?)");
     foreach (array_values((array)($d['projects'] ?? [])) as $i => $p) if (is_array($p) && isset($p['id']))
@@ -336,13 +349,16 @@ final class Financeiro {
   public function lerCarteira(string $wid): ?array {
     $q = $this->db->prepare("SELECT * FROM mmr_carteira WHERE id = ? AND apagado = 0"); $q->execute([$wid]); $r = $q->fetch(); if (!$r) return null;
     $cfg = self::dejson($r['config']); $listas = $cfg['__listas'] ?? ['members', 'categories', 'projects']; unset($cfg['__listas']);
-    $d = self::montar(['name' => $r['nome'], 'type' => $r['tipo'], 'monthStart' => self::i($r['dia_inicio']), 'defaultSplit' => $r['divisao_padrao'], 'createdAt' => self::i($r['criado'])], $cfg);
+    $d = self::montar(['name' => $r['nome'], 'type' => $r['tipo'], 'monthStart' => self::i($r['dia_inicio']), 'defaultSplit' => $r['divisao_padrao'], 'modelo' => $r['modelo_divisao'] ?? null, 'createdAt' => self::i($r['criado'])], $cfg);
+    $pq = $this->db->prepare("SELECT * FROM mmr_pote WHERE carteira_id = ? ORDER BY modelo, ordem"); $pq->execute([$wid]);
+    foreach ($pq->fetchAll() as $pt){ $campo = array_search($pt['modelo'], self::MODELOS_POTE, true); if (!$campo) continue;
+      $d[$campo][] = self::montar(['id' => $pt['id'], 'name' => $pt['nome'], 'color' => $pt['cor'], 'pct' => (float)$pt['pct'], 'guardar' => (bool)$pt['guardar']], self::dejson($pt['extra'])); }
     $ms = $this->db->prepare("SELECT * FROM mmr_carteira_membro WHERE carteira_id = ? ORDER BY ordem"); $ms->execute([$wid]);
     $membros = array_map(fn($m) => self::montar(['id' => $m['id'], 'name' => $m['nome'], 'color' => $m['cor'], 'weight' => self::f($m['peso']), 'income' => self::f($m['renda']),
       'uid' => $m['usuario_id'], 'archived' => self::b($m['arquivado'])], self::dejson($m['extra'])), $ms->fetchAll());
     $cs = $this->db->prepare("SELECT * FROM mmr_categoria WHERE carteira_id = ? ORDER BY ordem"); $cs->execute([$wid]);
     $cats = array_map(function($k){ $x = self::dejson($k['extra']); $pn = !empty($x['__parentNull']); unset($x['__parentNull']);
-      $o = self::montar(['id' => $k['id'], 'name' => $k['nome'], 'color' => $k['cor'], 'group' => $k['grupo'], 'parent' => $k['pai_id'], 'archived' => self::b($k['arquivada'])], $x);
+      $o = self::montar(['id' => $k['id'], 'name' => $k['nome'], 'color' => $k['cor'], 'group' => $k['grupo'], 'pote' => $k['pote'] ?? null, 'parent' => $k['pai_id'], 'archived' => self::b($k['arquivada'])], $x);
       if ($pn && !isset($o['parent'])) $o['parent'] = null; return $o; }, $cs->fetchAll());
     $ps = $this->db->prepare("SELECT * FROM mmr_projeto WHERE carteira_id = ? ORDER BY ordem"); $ps->execute([$wid]);
     $projs = array_map(fn($p) => self::montar(['id' => $p['id'], 'name' => $p['nome'], 'color' => $p['cor'], 'archived' => self::b($p['arquivado'])], self::dejson($p['extra'])), $ps->fetchAll());

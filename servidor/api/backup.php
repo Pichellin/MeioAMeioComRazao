@@ -11,7 +11,7 @@ declare(strict_types=1);
 final class Backup {
   /** Tabelas com dados no backup; as outras vão só com a estrutura */
   /** (v2.0.0) Tabelas mmr_; sessões e códigos de e-mail só com a estrutura (são temporários). As visões mmr_vw_ são recriadas pela API. */
-  private const COM_DADOS = ['mmr_usuario', 'mmr_meta', 'mmr_sequencia', 'mmr_perfil_renda', 'mmr_carteira', 'mmr_carteira_membro', 'mmr_categoria', 'mmr_projeto',
+  private const COM_DADOS = ['mmr_usuario', 'mmr_meta', 'mmr_sequencia', 'mmr_perfil_renda', 'mmr_carteira', 'mmr_carteira_membro', 'mmr_categoria', 'mmr_pote', 'mmr_projeto',
     'mmr_conta_banco', 'mmr_movimentacao', 'mmr_entrada', 'mmr_saida', 'mmr_saida_divisao', 'mmr_investimento', 'mmr_transferencia', 'mmr_acerto',
     'mmr_recorrencia', 'mmr_sincronizacao'];
   private const SO_ESTRUTURA = ['mmr_sessao', 'mmr_codigo'];

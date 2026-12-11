@@ -56,13 +56,14 @@ class TelaMinhas extends Tela {
   }
   cardRegra(p, s){
     const g = this.k.porGrupo(p), gp = this.k.percentuais(), base = s.entradas;
-    const blocos = Config.GRUPOS.map(x => {
-      const v = g[x.id], lim = base * (+gp[x.id] || 0) / 100;
-      const tom = x.id === "inv" ? (lim && v >= lim ? "good" : "") : Financas.estadoMeta(v, lim);
-      return `<div class="grp"><div class="row">${Ponto.html(x.color)}<span class="grow"><b>${x.name}</b> <span class="sub">${gp[x.id]}%</span></span><span class="num" style="font-weight:600">${U.money(v)}</span>${lim ? `<span class="sub num">/ ${U.money(lim)}</span>` : ""}</div>
+    const blocos = this.k.potes().map(x => {
+      const v = g[x.id] || 0, lim = base * (+gp[x.id] || 0) / 100;
+      const tom = x.guardar ? (lim && v >= lim ? "good" : "") : Financas.estadoMeta(v, lim);
+      return `<div class="grp"><div class="row">${Ponto.html(x.color)}<span class="grow"><b>${U.esc(x.name)}</b> <span class="sub">${gp[x.id]}%</span></span><span class="num" style="font-weight:600">${U.money(v)}</span>${lim ? `<span class="sub num">/ ${U.money(lim)}</span>` : ""}</div>
         ${Barra.html(lim ? v / lim * 100 : 0, tom, x.color)}</div>`;
     }).join("");
-    return Card.html({titulo: `Minha regra ${gp.nec}/${gp.des}/${gp.inv}`, direita: Pill.html(base ? `base: receitas ${U.money(base)}` : "sem receita lançada", "muted"), corpo: blocos});
+    const ref = this.k.referencia();
+    return Card.html({titulo: ref && ref.modelo() !== "regra" ? `Minha divisão · ${U.esc(ref.tituloDivisao())}` : `Minha regra ${U.esc(Carteira.rotuloRegra(gp))}`, direita: Pill.html(base ? `base: receitas ${U.money(base)}` : "sem receita lançada", "muted"), corpo: blocos});
   }
   cardCategorias(p){
     const l = this.k.porCategoria(p), max = l[0]?.valor || 1;

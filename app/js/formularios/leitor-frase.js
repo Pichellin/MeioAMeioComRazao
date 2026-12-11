@@ -31,8 +31,8 @@ class LeitorFrase {
     const ctx = {
       hoje: `${t} (${U.pd(t).toLocaleDateString("pt-BR", {weekday: "long"})})`, eu,
       pessoas: c.ativos().map(m => ({id: m.id, nome: m.name})),
-      categorias_despesa: c.cats().filter(x => !x.archived && c.grupoDe(x.id) !== "inv").map(caminho),
-      categorias_aporte: c.cats().filter(x => !x.archived && c.grupoDe(x.id) === "inv").map(caminho),
+      categorias_despesa: c.cats().filter(x => !x.archived && !c.ehGuardar(x.id)).map(caminho),
+      categorias_aporte: c.cats().filter(x => !x.archived && c.ehGuardar(x.id)).map(caminho),
       categorias_receita: Config.CATS_RECEITA.map(x => ({id: x.id, nome: x.name})),
       formas_pagamento: Config.PAGAMENTOS.map(p => ({id: p.id, nome: p.name})),
       projetos: c.projetosAtivos().map(p => ({id: p.id, nome: p.name})),
@@ -79,7 +79,7 @@ Exemplo: {"kind":"expense","amount":230,"desc":"Mercado","note":null,"cat":"merc
     if (/\b(guardei|aporte|aportei|investi|apliquei|reserva|poupanca)\b/.test(s) && tipoAtual !== "settle") r.kind = "aporte";
     if (/\b(saquei|saque|sacar|saquar)\b/.test(s) && tipoAtual !== "settle") r.kind = "transfer";   // (v2.2.0) saque: banco → dinheiro
     const tipo = r.kind || tipoAtual;
-    if (tipo !== "income" && tipo !== "transfer"){ const cat = this.melhorCategoria(texto, tipo === "aporte" ? ["inv"] : ["nec", "des"]); if (cat) r.cat = cat; }
+    if (tipo !== "income" && tipo !== "transfer"){ const cat = this.melhorCategoria(texto, tipo === "aporte" ? c.potesGuardar() : c.potesGasto()); if (cat) r.cat = cat; }
     const pj = c.projetosAtivos().find(p => U.norm(texto).includes(U.norm(p.name))); if (pj) r.project = pj.id;
     const ruido = ["pix", "débito", "debito", "crédito", "credito", "cartão", "cartao", "dinheiro", "boleto", "pagou", "paguei", "recebeu", "recebi", "no", "na", "em", "de", "por", "pelo", "pela", "hoje", "ontem", "anteontem", "amanhã", "amanha", "meio a meio", "com razão", "com razao", "proporcional", "vence", "dia", "cada", "parcela", "eu", "x", "vezes", "o", "a", ...ms.map(x => x.name)];
     r.desc = U.cap(String(texto).replace(new RegExp(`(?<![\\p{L}\\d])(${ruido.join("|")})(?![\\p{L}\\d])`, "giu"), " ").replace(/(r\$\s*)?\d[\d.,]*\s*(x|vezes|reais)?/gi, " ").replace(/[:/]+/g, " ").replace(/\s+/g, " ").trim()).slice(0, 40);

@@ -76,6 +76,22 @@ class Config {
 
   static pagamento(id){ return Config.PAGAMENTOS.find(p => p.id === id)?.name || ""; }
   static catReceita(id){ return Config.CATS_RECEITA.find(c => c.id === id) || Config.CATS_RECEITA[3]; }
+  /* (v3.4.0) Divisão do orçamento: modelos e os 6 potes */
+  static MODELOS = [["regra", "50/30/20"], ["potes", "6 potes"], ["meu", "Do meu jeito"]];
+  static MODELO_DICA = {regra: "Três potes: o essencial, o que você quer e o futuro.", potes: "Divide a renda em seis potes com propósito. Cada categoria cai em um pote.",
+    meu: "Comece de um modelo e crie, renomeie ou junte potes como quiser."};
+  static POTES6 = [
+    {id: "fixos", name: "Custos fixos", pct: 30, color: "#2f5fb3", guardar: false},
+    {id: "liberdade", name: "Liberdade financeira", pct: 25, color: "#0f6e6a", guardar: true},
+    {id: "conforto", name: "Conforto", pct: 15, color: "#d9578a", guardar: false},
+    {id: "metas", name: "Metas", pct: 15, color: "#6f45c4", guardar: true},
+    {id: "prazeres", name: "Prazeres", pct: 10, color: "#c84a2c", guardar: false},
+    {id: "conhecimento", name: "Conhecimento", pct: 5, color: "#b07a12", guardar: false}];
+  /** Para qual pote cada categoria padrão (ou grupo do 50/30/20) vai quando a carteira usa outro modelo */
+  static MAPA_POTES = {moradia: "fixos", mercado: "fixos", contas: "fixos", transporte: "fixos", saude: "fixos", pets: "fixos", educacao: "conhecimento",
+    assinaturas: "conforto", compras: "conforto", lazer: "prazeres", restaurantes: "prazeres", outros: "prazeres", reserva: "liberdade", investimentos: "liberdade",
+    nec: "fixos", des: "prazeres", inv: "liberdade"};
+  static CORES_POTE = ["#2f5fb3", "#0f6e6a", "#d9578a", "#6f45c4", "#c84a2c", "#b07a12", "#3d7ea6", "#5d6b7a"];
   static grupo(id){ return Config.GRUPOS.find(g => g.id === id) || Config.GRUPOS[1]; }
   /** Árvore → lista plana {id, name, color?, parent, group?} — é assim que fica guardada na carteira */
   static achatar(nos, pai){

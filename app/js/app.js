@@ -264,11 +264,13 @@ class App {
   aoDigitar(ev){
     const t = ev.target;
     if (this.janela.aberta && this.janela.el.contains(t)) return this.janela.atual?.digitou?.(t);
+    if (t.dataset?.dvpct) return this.telas.planejar.editor.digitou(t);   // (v3.4.0) barra da divisão: números ao vivo
     if (t.id === "search"){ this.S.busca = t.value; const pos = t.selectionStart; this.render(); const s = U.$("#search"); if (s){ s.focus(); try { s.setSelectionRange(pos, pos); } catch(e) {} } }
   }
   aoMudar(ev){
     const t = ev.target;
     if (this.janela.aberta && this.janela.el.contains(t)) return this.janela.atual?.mudou?.(t);
+    if (t.dataset?.dvpct || t.dataset?.dvnome) return this.telas.planejar.editor.mudou(t);   // (v3.4.0) divisão do orçamento (Planejar e Ajustes)
     if (t.id === "filter"){ this.S.filtro = t.value; return this.render(); }
     if (this.S.carteira && U.$("#view").contains(t) && App.ABAS_FORM.includes(this.S.aba)) this.tela.mudou(t);
   }

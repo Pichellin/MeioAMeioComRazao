@@ -15,9 +15,9 @@ class ExportadorExcel {
     if (t === "transfer"){ const k2 = this.app.consol, saque = k2 && Consolidado.ehDinheiro(k2.conta(e.contaDestino));   // (v2.2.0)
       return {...base, "Tipo": saque ? "Saque" : "Transferência", "Item - Produto": e.desc || (saque ? "Saque" : "Transferência"), "Para": k2?.nomeConta(e.contaDestino) || ""}; }
     if (t === "settle") return {...base, "Tipo": "Acerto", "Item - Produto": e.desc || `${c.nomeDe(e.from)} pagou ${c.nomeDe(e.to)}`, "Pago/recebido por": c.nomeDe(e.from), "Para": c.nomeDe(e.to)};
-    if (t === "aporte") return {...base, "Tipo": "Aporte", "Item - Produto": e.desc || k.name, "Categoria": k.rootName, "Subcategoria": sub, "Grupo": Config.grupo("inv").name, "Pago/recebido por": c.nomeDe(e.paidBy)};
+    if (t === "aporte") return {...base, "Tipo": "Aporte", "Item - Produto": e.desc || k.name, "Categoria": k.rootName, "Subcategoria": sub, "Grupo": c.pote(k.group).name, "Pago/recebido por": c.nomeDe(e.paidBy)};
     if (t === "income"){ const r = Config.catReceita(e.cat); return {...base, "Tipo": "Receita", "Item - Produto": e.desc || r.name, "Categoria": r.name, "Pago/recebido por": c.nomeDe(e.receivedBy)}; }
-    const o = {...base, "Tipo": Financas.pendente(e) ? "Despesa (pendente)" : "Despesa", "Item - Produto": e.desc || k.name, "Categoria": k.rootName, "Subcategoria": sub, "Grupo": Config.grupo(k.group).name,
+    const o = {...base, "Tipo": Financas.pendente(e) ? "Despesa (pendente)" : "Despesa", "Item - Produto": e.desc || k.name, "Categoria": k.rootName, "Subcategoria": sub, "Grupo": c.pote(k.group).name,
       "Pago/recebido por": c.nomeDe(e.paidBy), "Divisão": Config.DIVISOES[e.splitMode] || ""};
     c.membros().forEach(m => o[`Parte ${m.name}`] = U.r2((+e.amount || 0) * ((e.shares || {})[m.id] || 0) / 100));
     return o;

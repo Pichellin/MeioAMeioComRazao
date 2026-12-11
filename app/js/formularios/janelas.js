@@ -33,7 +33,7 @@ class JanelaCategoria extends JanelaBase {
     const lista = Financas.efetivos(Financas.noPeriodo(p, [...fin.despesas(), ...fin.aportes()])), meus = fin.naCategoria(lista, this.id);
     const filhas = c.filhas(this.id).map(f => ({f, v: Financas.soma(fin.naCategoria(lista, f.id))})).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
     return Janela.cabecalho(U.esc(k.path))
-      + Card.html({corpo: `<div class="sub">${U.esc(p.label)} · ${Config.grupo(k.group).name}</div><div class="big num">${U.money(Financas.soma(meus))}</div>`})
+      + Card.html({corpo: `<div class="sub">${U.esc(p.label)} · ${U.esc(c.pote(k.group).name)}</div><div class="big num">${U.money(Financas.soma(meus))}</div>`})
       + (filhas.length ? Card.html({titulo: "Subcategorias", corpo: filhas.map(x => `<button class="kv grp-cat" data-act="catsheet" data-id="${U.esc(x.f.id)}"><span>${U.esc(x.f.name)}${c.filhas(x.f.id).length ? " ›" : ""}</span><span class="num">${U.money(x.v)}</span></button>`).join("")}) : "")
       + Card.html({estilo: "padding-top:4px", corpo: meus.length ? ItemLancamento.lista(c, meus.sort((a, b) => b.date.localeCompare(a.date))) : Vazio.html("Nada nesta categoria no período.")});
   }

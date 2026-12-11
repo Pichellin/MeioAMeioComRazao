@@ -25,6 +25,13 @@ class Financas {
   aportes(){ return this.doTipo("aporte"); }
   naCategoria(lista, id){ const ids = this.c.descendentes(id); return lista.filter(e => ids.has(e.cat)); }
   noGrupo(lista, g){ return lista.filter(e => this.c.grupoDe(e.cat) === g); }
+  /** (v3.4.0) Valor de cada pote: despesas pela categoria; aportes no pote de guardar da categoria (ou no primeiro de guardar) */
+  porPote(desp, ap){
+    const c = this.c, v = Object.fromEntries(c.potes().map(x => [x.id, 0])), g1 = c.potesGuardar()[0];
+    for (const e of desp){ const k = c.grupoDe(e.cat); v[k] = (v[k] || 0) + (+e.amount || 0); }
+    for (const e of ap){ let k = c.grupoDe(e.cat); if (!c.pote(k)?.guardar && g1) k = g1; v[k] = (v[k] || 0) + (+e.amount || 0); }
+    return v;
+  }
 
   /* ================= recorrências ================= */
   static ocorrencias(r, de, ate){

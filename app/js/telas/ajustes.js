@@ -12,7 +12,7 @@ class TelaAjustes extends Tela {
     const c = this.c;
     const secoes = [["perfil", "Meu perfil", () => this.secPerfil(c)], ["rendames", "Renda e mês", () => this.rendaMes.html()], ["contas", "Minhas contas", () => this.secContas(c)],
       ["pessoas", c.tipo === "individual" ? "Titular" : "Pessoas e divisão", () => this.secPessoas(c)], ["renda", "Receitas e mês financeiro", () => this.secRenda(c)],
-      ["regra", `Regra ${c.rotuloRegra()}`, () => this.secRegra(c)], ["categorias", "Categorias", () => this.secCategorias(c)],
+      ["regra", c.tituloDivisao(), () => this.secRegra(c)], ["categorias", "Categorias", () => this.secCategorias(c)],
       ["recorrentes", "Recorrentes", () => this.secRecorrentes(c)], ["projetos", "Projetos", () => this.secProjetos(c)],
       ["carteira", "Carteira", () => this.secCarteira(c) + this.secCarteiras()], ["servidor", "Servidor e usuários", () => this.secServidor()],
       ["aparencia", "Exportar e tema", () => this.secAparencia()]];
@@ -192,16 +192,8 @@ class TelaAjustes extends Tela {
     else if (!segue.length && this.app.repo.uid) corpo += `<div class="hint">Para o mês começar no dia da sua renda (ex.: 5º dia útil), defina a renda em <b>Renda e mês</b>.</div>`;
     return Card.html({titulo: "Receitas e mês financeiro", id: "renda", corpo});
   }
-  secRegra(c){
-    const gp = c.percentuais(), soma = Config.GRUPOS.reduce((a, g) => a + (+gp[g.id] || 0), 0), renda = c.renda(), ok = Math.abs(soma - 100) <= .01;
-    let corpo = `<div class="sub">Divide as receitas lançadas no mês (renda real de todas as pessoas da carteira) em três partes. O padrão é 50% para Necessidades, 30% para Desejos e 20% para Reserva e investimento; ajuste se quiser.</div>`;
-    corpo += Config.GRUPOS.map(g => `<div class="cat-row" style="grid-template-columns:auto 1fr 80px 110px">${Ponto.html(g.color)}<b>${g.name}</b>
-      ${Campo.texto({valor: U.fmtInput(gp[g.id]), modo: "decimal", classe: "num", attrs: `data-gpct="${g.id}" aria-label="% de ${g.name}"`, desativado: !this.pode})}
-      <span class="sub num" style="text-align:right">${renda ? U.money(renda * (+gp[g.id] || 0) / 100) : "–"}</span></div>`).join("");
-    if (!renda) corpo += `<div class="hint">Ainda não há receita lançada neste mês: as metas aparecem assim que a primeira entrar.</div>`;
-    if (!ok) corpo += `<div class="err">Os três percentuais precisam somar 100%.</div>`;
-    return Card.html({titulo: `Regra ${Carteira.rotuloRegra(gp)}`, id: "regra", direita: ok ? Pill.html("soma 100%") : Pill.html(`soma ${U.r2(soma)}%`, "bad"), corpo});
-  }
+  /** (v3.4.0) Divisão do orçamento: o mesmo editor do Planejar (modelo, potes, % e quanto já foi usado) */
+  secRegra(c){ return this.app.telas.planejar.editor.html(c, this.S.periodo(0, "mes"), "regra"); }
   /** Árvore de categorias: cada raiz pode abrir (▸) e mostrar as filhas; + Sub cria subcategoria; ✕ remove ou arquiva */
   linhaCat(c, cat, nivel){
     const filhas = c.filhas(cat.id), raiz = nivel === 0, pct = c.modoMeta() === "percent", aberta = this.S.catsAbertas.has(cat.id), ro = this.ro;
@@ -216,7 +208,7 @@ class TelaAjustes extends Tela {
       ${Campo.texto({valor: cat.name, max: 30, attrs: `data-cname="${U.esc(cat.id)}" aria-label="Nome da categoria"`, desativado: !this.pode})}
       ${Campo.texto({valor: U.fmtInput(c.metaCat(cat.id) || ""), placeholder: pct ? "%" : "R$", modo: "decimal", classe: "num", attrs: `data-${pct ? "cpct" : "cbud"}="${U.esc(cat.id)}" aria-label="Meta opcional de ${U.esc(cat.name)}" title="Meta opcional"`, desativado: !this.pode})}
       ${botoes.length ? `<span class="row" style="gap:4px">${botoes.join("")}</span>` : "<span></span>"}
-      ${raiz && this.pode ? Campo.select({opcoes: Config.GRUPOS.map(g => [g.id, g.name]), valor: Carteira.grupoDaRaiz(cat), attrs: `class="inp tree-grp" data-cgroup="${U.esc(cat.id)}" aria-label="Grupo de ${U.esc(cat.name)}"`}) : ""}
+      ${raiz && this.pode ? Campo.select({opcoes: c.potes().map(g => [g.id, g.name]), valor: c.poteDaRaiz(cat), attrs: `class="inp tree-grp" data-cgroup="${U.esc(cat.id)}" aria-label="Pote de ${U.esc(cat.name)}"`}) : ""}
     </div>${aberta ? filhas.map(f => this.linhaCat(c, f, nivel + 1)).join("") : ""}`;
   }
   secCategorias(c){
@@ -224,8 +216,8 @@ class TelaAjustes extends Tela {
     let corpo = `<div class="sub">Organize em até ${Config.MAX_NIVEL_CAT} níveis, por exemplo Transporte › Carro › Combustível. Toque em <b>▸</b> para abrir as subcategorias e em <b>+ Sub</b> para criar uma nova. Uma categoria com lançamentos é arquivada em vez de apagada.</div>`;
     corpo += Campo.rotulo("Metas opcionais por categoria em", Seg.html({acao: "bmode", opcoes: [["percent", "% da renda"], ["valor", "Valor (R$)"]], valor: c.modoMeta(), desativado: !this.pode}));
     if (!pct) corpo += Campo.texto({rotulo: "Limite mensal total (R$)", id: "s-budget", valor: U.fmtInput(c.d.budgetTotal || ""), placeholder: "Sem limite", modo: "decimal", classe: "num", desativado: !this.pode});
-    corpo += Config.GRUPOS.map(g => `<div class="tree-group"><div class="row">${Ponto.html(g.color)}<b>${g.name}</b><span class="sub">${c.percentuais()[g.id]}%${g.id === "inv" ? " · usadas no tipo Aporte" : ""}</span></div>
-      ${c.raizes().filter(r => Carteira.grupoDaRaiz(r) === g.id).map(r => this.linhaCat(c, r, 0)).join("") || `<div class="sub">Nenhuma categoria.</div>`}
+    corpo += c.potes().map(g => `<div class="tree-group"><div class="row">${Ponto.html(g.color)}<b>${U.esc(g.name)}</b><span class="sub">${g.pct}%${g.guardar ? " · usadas no tipo Aporte" : ""}</span></div>
+      ${c.raizes().filter(r => c.poteDaRaiz(r) === g.id).map(r => this.linhaCat(c, r, 0)).join("") || `<div class="sub">Nenhuma categoria.</div>`}
       ${this.pode ? `<div class="row">${Campo.texto({id: `newCat-${g.id}`, placeholder: `Nova categoria em ${g.name}`, max: 30})}${Botao.html({texto: "Adicionar", acao: "addcat", dados: {g: g.id}})}</div>` : ""}</div>`).join("");
     return Card.html({titulo: "Categorias e subcategorias", id: "categorias", corpo});
   }
@@ -289,8 +281,10 @@ class TelaAjustes extends Tela {
         await app.patchMembros(ms => { const m = ms.find(x => x.id === el.dataset.id); if (m) m.archived = true; });
       }),
       addcat: async el => {
-        const g = el.dataset.g || "des", i = U.$("#newCat-" + g), n = i.value.trim(); if (!n) return; i.blur();
-        await app.patchCats(cs => cs.push({id: U.uid(), name: n, color: Config.CORES[cs.filter(x => !x.parent).length % 12], group: g, parent: null}));
+        const c = this.c, g = el.dataset.g || c.potesGasto()[0] || "des", i = U.$("#newCat-" + g), n = i.value.trim(); if (!n) return; i.blur();
+        // (v3.4.0) no 50/30/20 o pote é o grupo; nos outros modelos grava o pote e um grupo equivalente (para quem voltar ao 50/30/20)
+        const extra = c.modelo() === "regra" ? {group: g} : {pote: g, group: c.pote(g).guardar ? "inv" : "des"};
+        await app.patchCats(cs => cs.push({id: U.uid(), name: n, color: Config.CORES[cs.filter(x => !x.parent).length % 12], ...extra, parent: null}));
       },
       addsub: async el => {
         const id = U.uid(); this.S.catsAbertas.add(el.dataset.id);
@@ -391,8 +385,8 @@ class TelaAjustes extends Tela {
     if (d.mweight){ const n = parseFloat(String(v).replace(",", ".")); return app.patchMembros(ms => { const m = ms.find(x => x.id === d.mweight); if (m) m.weight = n > 0 ? n : 1; }); }
     if (d.cname && v.trim()) return app.patchCats(cs => { const x = cs.find(y => y.id === d.cname); if (x) x.name = v.trim(); });
     if (d.ccolor) return app.patchCats(cs => { const x = cs.find(y => y.id === d.ccolor); if (x) x.color = v; });
-    if (d.cgroup) return app.patchCats(cs => { const x = cs.find(y => y.id === d.cgroup); if (x) x.group = v; });
-    if (d.gpct){ const n = U.parseMoney(v); return app.salvarCarteira({groups: {...c.percentuais(), [d.gpct]: n >= 0 ? n : 0}}); }
+    if (d.cgroup) return app.patchCats(cs => { const x = cs.find(y => y.id === d.cgroup); if (x){ if (c.modelo() === "regra") x.group = v; else x.pote = v; } });   // (v3.4.0)
+    if (d.gpct){ const n = U.parseMoney(v); return app.salvarCarteira({groups: {...c.percentuaisRegra(), [d.gpct]: n >= 0 ? n : 0}}); }
     if (d.cpct){ const b = {...(c.d.budgetsPct || {})}, n = num(); if (n) b[d.cpct] = n; else delete b[d.cpct]; return app.salvarCarteira({budgetsPct: b}); }
     if (d.cbud){ const b = {...(c.d.budgets || {})}, n = num(); if (n) b[d.cbud] = n; else delete b[d.cbud]; return app.salvarCarteira({budgets: b}); }
     if (d.pname && v.trim()) return editaLista("projects", d.pname, p => ({...p, name: v.trim()}));

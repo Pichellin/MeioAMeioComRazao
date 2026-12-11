@@ -33,37 +33,40 @@ class CardDividas {
   }
 }
 
-/** Regra 50/30/20: Necessidades e Desejos são limites; Reserva e investimento é alvo a atingir */
+/** Divisão do orçamento (50/30/20 ou potes): potes de gasto são limites; potes de guardar (Reserva, Liberdade, Metas) são alvos a atingir.
+    (v3.4.0) Vale para qualquer modelo: lê os potes da carteira. */
 class CardRegra {
   constructor(c, fin, p){ this.c = c; this.fin = fin; this.p = p; }
+  valores(){
+    const {fin, p} = this, desp = Financas.efetivos(Financas.noPeriodo(p, fin.despesas())), ap = Financas.efetivos(Financas.noPeriodo(p, fin.aportes()));
+    return {desp, ap, val: fin.porPote(desp, ap)};
+  }
   html(){
-    const {c, fin, p} = this, renda = Carteira.temMeta(p) ? c.renda(p) : 0, gp = c.percentuais();   // (v3.0.0) renda real do período
-    const desp = Financas.efetivos(Financas.noPeriodo(p, fin.despesas())), ap = Financas.efetivos(Financas.noPeriodo(p, fin.aportes()));
-    const val = {nec: Financas.soma(fin.noGrupo(desp, "nec")), des: Financas.soma(fin.noGrupo(desp, "des")), inv: Financas.soma(ap)};
-    const base = renda, tot = val.nec + val.des + val.inv;
+    const {c, fin, p} = this, renda = Carteira.temMeta(p) ? c.renda(p) : 0;   // (v3.0.0) renda real do período
+    const {desp, ap, val} = this.valores(), potes = c.potes(), base = renda, tot = Object.values(val).reduce((a, b) => a + b, 0);
     const direita = base ? Pill.html(`base: receitas ${U.money(base)}`, "muted") : Pill.html(Carteira.temMeta(p) ? "sem receita lançada: distribuição" : "só no mês e no ano", "muted");
-    const titulo = `Regra ${gp.nec}/${gp.des}/${gp.inv}`;
+    const titulo = U.esc(c.tituloDivisao());
     if (!base && !tot) return Card.html({titulo, direita, corpo: Vazio.html("Nenhum gasto ou aporte neste período.")});
-    const blocos = Config.GRUPOS.map(g => {
-      const v = val[g.id], pct = +gp[g.id] || 0;
+    const blocos = potes.map(g => {
+      const v = val[g.id] || 0, pct = g.pct;
       let topo, barra, rodape;
       if (base){
         const lim = base * pct / 100;
         let tom, dir;
-        if (g.id === "inv"){ tom = v >= lim && lim ? "good" : ""; dir = v >= lim ? Pill.html("meta atingida") : `<span class="sub num">faltam ${U.money(lim - v)}</span>`; }
+        if (g.guardar){ tom = v >= lim && lim ? "good" : ""; dir = v >= lim ? Pill.html("meta atingida") : `<span class="sub num">faltam ${U.money(lim - v)}</span>`; }
         else { tom = Financas.estadoMeta(v, lim); dir = tom ? Pill.html(tom === "bad" ? "estourou" : "perto", tom) : `<span class="sub num">restam ${U.money(lim - v)}</span>`; }
-        topo = `<div class="row">${Ponto.html(g.color)}<span class="grow"><b>${g.name}</b> <span class="sub">${pct}%</span></span><span class="num" style="font-weight:600">${U.money(v)}</span><span class="sub num">/ ${U.money(lim)}</span></div>`;
+        topo = `<div class="row">${Ponto.html(g.color)}<span class="grow"><b>${U.esc(g.name)}</b> <span class="sub">${pct}%</span></span><span class="num" style="font-weight:600">${U.money(v)}</span><span class="sub num">/ ${U.money(lim)}</span></div>`;
         barra = Barra.html(lim ? v / lim * 100 : 0, tom, g.color);
         rodape = `<div class="kv sub"><span>${Math.round(v / base * 100)}% das receitas</span>${dir}</div>`;
       } else {
         const share = tot ? v / tot * 100 : 0;
-        topo = `<div class="row">${Ponto.html(g.color)}<span class="grow"><b>${g.name}</b></span><span class="num" style="font-weight:600">${U.money(v)}</span></div>`;
+        topo = `<div class="row">${Ponto.html(g.color)}<span class="grow"><b>${U.esc(g.name)}</b></span><span class="num" style="font-weight:600">${U.money(v)}</span></div>`;
         barra = Barra.html(share, "", g.color); rodape = Linha.html(`${Math.round(share)}% do total`, `ideal ${pct}%`, "sub");
       }
-      const lista = g.id === "inv" ? ap : fin.noGrupo(desp, g.id);
-      const raizes = c.raizes().filter(r => Carteira.grupoDaRaiz(r) === g.id)
+      const lista = [...fin.noGrupo(desp, g.id), ...(g.guardar ? ap.filter(e => c.grupoDe(e.cat) === g.id) : [])];
+      const raizes = c.raizesDoGrupo(g.id)
         .map(r => ({r, v: Financas.soma(fin.naCategoria(lista, r.id)), lim: c.limiteCat(r.id, p)})).filter(x => x.v > 0 || x.lim > 0).sort((a, b) => b.v - a.v);
-      const cats = raizes.length ? `<div class="grp-cats">${raizes.map(x => { const st = g.id === "inv" ? "" : Financas.estadoMeta(x.v, x.lim);
+      const cats = raizes.length ? `<div class="grp-cats">${raizes.map(x => { const st = g.guardar ? "" : Financas.estadoMeta(x.v, x.lim);
         return `<button class="kv grp-cat" data-act="catsheet" data-id="${U.esc(x.r.id)}"><span class="row">${Ponto.html(x.r.color || g.color)}${U.esc(x.r.name)}</span><span class="num">${U.money(x.v)}${x.lim ? ` <span class="sub">/ ${U.money(x.lim)}</span>` : ""}${st ? " " + Pill.html(st === "bad" ? "estourou" : "perto", st) : ""}</span></button>`; }).join("")}</div>` : "";
       return `<div class="grp">${topo}${barra}${rodape}${cats}</div>`;
     }).join("");
@@ -71,18 +74,17 @@ class CardRegra {
   }
 }
 
-/** (v2.1.0) Regra 50/30/20 resumida: só as três barras */
+/** (v2.1.0) Divisão resumida: só as barras de cada pote */
 CardRegra.prototype.htmlSimples = function(){
-  const {c, fin, p} = this, gp = c.percentuais(), base = Carteira.temMeta(p) ? c.renda(p) : 0;   // (v3.0.0) receitas reais do período
-  const desp = Financas.efetivos(Financas.noPeriodo(p, fin.despesas())), ap = Financas.efetivos(Financas.noPeriodo(p, fin.aportes()));
-  const val = {nec: Financas.soma(fin.noGrupo(desp, "nec")), des: Financas.soma(fin.noGrupo(desp, "des")), inv: Financas.soma(ap)}, tot = val.nec + val.des + val.inv;
+  const {c, p} = this, base = Carteira.temMeta(p) ? c.renda(p) : 0;   // (v3.0.0) receitas reais do período
+  const {val} = this.valores(), tot = Object.values(val).reduce((a, b) => a + b, 0);
   if (!base && !tot) return "";
-  const linhas = Config.GRUPOS.map(g => {
-    const v = val[g.id], lim = base * (+gp[g.id] || 0) / 100, pct = lim ? v / lim * 100 : (tot ? v / tot * 100 : 0);
-    const tom = g.id === "inv" ? (lim && v >= lim ? "good" : "") : Financas.estadoMeta(v, lim);
-    return `<div class="meta-l"><span>${Ponto.html(g.color)} ${g.short || g.name}</span><span class="num">${U.money(v)}${lim ? ` <span class="sub">/ ${U.money(lim)}</span>` : ""}</span></div>${Barra.html(pct, tom, g.color)}`;
+  const linhas = c.potes().map(g => {
+    const v = val[g.id] || 0, lim = base * g.pct / 100, pct = lim ? v / lim * 100 : (tot ? v / tot * 100 : 0);
+    const tom = g.guardar ? (lim && v >= lim ? "good" : "") : Financas.estadoMeta(v, lim);
+    return `<div class="meta-l"><span>${Ponto.html(g.color)} ${U.esc(g.short || g.name)}</span><span class="num">${U.money(v)}${lim ? ` <span class="sub">/ ${U.money(lim)}</span>` : ""}</span></div>${Barra.html(pct, tom, g.color)}`;
   }).join("");
-  return Card.html({titulo: `Metas ${gp.nec}/${gp.des}/${gp.inv}`, corpo: linhas});
+  return Card.html({titulo: c.modelo() === "regra" ? `Metas ${U.esc(c.rotuloRegra())}` : `Metas · ${U.esc(c.tituloDivisao())}`, corpo: linhas});
 };
 
 /** Por pessoa: pagou, parte e recebeu no período */

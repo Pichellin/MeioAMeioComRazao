@@ -399,3 +399,49 @@ body.classico #fab{left:auto;right:max(16px,calc(50% - 300px + 16px));transform:
 .barra-prevista{height:10px;border-radius:99px;background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--good) 30%,var(--surface)) 0 8px,var(--surface-2) 8px 12px);overflow:hidden;margin:6px 0}
 .barra-prevista i{display:block;height:100%;background:var(--good)}
 .sugestao-data{margin-top:-4px}
+
+/* ===== (v3.4.0) Divisão do orçamento (potes) ===== */
+.divisao .card-head h2{font-family:var(--display)}
+.seg.dv-modelos button{white-space:nowrap}
+.dv-topo{display:flex;align-items:center;gap:14px;margin:6px 0}
+.dv-rosca{position:relative;width:150px;height:150px;flex:0 0 auto}
+.dv-rosca svg{width:150px;height:150px;display:block}
+.dv-centro{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.dv-centro b{font-family:var(--display);font-size:22px}
+.dv-base{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.dv-base-v{font-family:var(--display);font-size:20px}
+.dv-legenda{font-size:11px;line-height:1.35}
+.dv-potes{display:flex;flex-direction:column}
+.dv-pote{display:flex;flex-direction:column;gap:6px;padding:12px 0;border-top:1px solid var(--line)}
+.dv-l1{display:flex;align-items:center;gap:8px}
+.dv-l1 .grow{flex:1;min-width:0}
+.dv-l1 .btn.sm{width:34px;height:34px;padding:0;font-size:17px}
+.dv-pct{min-width:48px;text-align:center;font-size:15px}
+.dv-nomebtn{border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.dv-nome{padding:6px 8px;font-weight:700}
+.dv-slider{width:100%;height:28px;margin:0;accent-color:var(--pc);cursor:pointer}
+.dv-uso{height:5px;background:var(--surface-2);border-radius:99px;overflow:hidden}
+.dv-uso i{display:block;height:100%;border-radius:99px;opacity:.85}
+.dv-cats{padding-top:4px}
+.dv-rodape{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;margin:8px 0}
+.dv-rodape.ok{background:color-mix(in srgb,var(--good) 14%,var(--surface));color:var(--good-ink)}
+.dv-rodape.falta{background:color-mix(in srgb,var(--bad) 12%,var(--surface));color:var(--bad-ink)}
+.dv-rodape .grow{flex:1}
+.gestao-grupos.muitos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+/* Relatórios: plano × real */
+.pr-topo{display:flex;align-items:center;gap:14px;margin-bottom:6px}
+.pr-topo > div:first-child{display:flex;flex-direction:column}
+.pr-destaques{flex:1;display:flex;flex-direction:column;gap:6px}
+.pr-d{border-radius:12px;padding:7px 10px;display:flex;flex-direction:column;font-size:12px}
+.pr-d b{font-size:13px}
+.pr-d.bad{background:color-mix(in srgb,var(--bad) 12%,var(--surface));color:var(--bad-ink)}
+.pr-d.warn{background:color-mix(in srgb,var(--warn) 14%,var(--surface));color:var(--warn-ink)}
+.pr-d.good{background:color-mix(in srgb,var(--good) 14%,var(--surface));color:var(--good-ink)}
+.pr-leg{display:flex;gap:14px;align-items:center;margin:4px 0}
+.pr-leg span{display:flex;align-items:center;gap:6px}
+.pr-leg-plano{display:inline-block;width:2px;height:12px;background:var(--ink)}
+.pr-leg-real{display:inline-block;width:18px;height:8px;border-radius:99px;background:var(--muted)}
+.pr-linha{display:flex;flex-direction:column;gap:5px;padding:10px 0;border-top:1px solid var(--line)}
+.pr-trilho{position:relative;height:10px;background:var(--surface-2);border-radius:99px}
+.pr-trilho i{position:absolute;left:0;top:0;bottom:0;border-radius:99px}
+.pr-plano{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--ink);border-radius:2px}

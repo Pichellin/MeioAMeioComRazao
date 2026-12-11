@@ -231,13 +231,13 @@ class FormLancamento {
   }
   htmlAporte(){
     if (!this.completo) return this.campoItem("Ex.: Reserva do mês, CDB 110%")
-      + `<div class="f"><span>Destino</span>${new SeletorCategoria(this.c, this.cat).html(["inv"])}</div>` + this.campoData()
+      + `<div class="f"><span>Destino</span>${new SeletorCategoria(this.c, this.cat).html(this.c.potesGuardar())}</div>` + this.campoData()
       + (this.c.multi ? this.pessoas("Quem aportou", "fpaid", this.paidBy) : "");
     return this.campoItem("Ex.: Reserva do mês, CDB 110%") + this.campoNota("Ex.: Aplicado no banco X, resgate em 2027")
-      + `<div class="f"><span>Destino (${this.c.percentuais().inv}% Reserva e investimento)</span>${new SeletorCategoria(this.c, this.cat).html(["inv"])}</div>`
+      + `<div class="f"><span>Destino (${U.esc(this.c.potes().filter(x => x.guardar).map(x => `${x.pct}% ${x.name}`).join(" · "))})</span>${new SeletorCategoria(this.c, this.cat).html(this.c.potesGuardar())}</div>`
       + `<div class="grid2">${this.campoData()}${this.campoRepetir()}</div>`
       + (this.c.multi ? this.pessoas("Quem aportou", "fpaid", this.paidBy) : "")
-      + `<div class="hint">Aporte é dinheiro guardado ou investido: conta para a meta de ${this.c.percentuais().inv}%, sai do saldo em conta e não entra como despesa.</div>`;
+      + `<div class="hint">Aporte é dinheiro guardado ou investido: conta para a meta do pote (${U.esc(this.c.potes().filter(x => x.guardar).map(x => x.name).join(" ou "))}), sai do saldo em conta e não entra como despesa.</div>`;
   }
   /** (v3.3.0) Data sugerida: o dia previsto da renda (ainda não lançada) ou hoje */
   sugestaoData(){
@@ -258,10 +258,10 @@ class FormLancamento {
   htmlDespesa(){
     const c = this.c, amt = U.parseMoney(this.amount), podeParcelar = !this.editando && this.freq === "none" && !this.bill;
     if (!this.completo) return this.campoItem("Ex.: Arroz 5 kg, Conta de luz")
-      + `<div class="f"><span>Categoria</span>${new SeletorCategoria(c, this.cat).html(["nec", "des"])}</div>` + this.campoData()
+      + `<div class="f"><span>Categoria</span>${new SeletorCategoria(c, this.cat).html(c.potesGasto())}</div>` + this.campoData()
       + (c.multi ? this.pessoas("Pago por", "fpaid", this.paidBy) + this.htmlDivisao(amt) : "");
     let h = this.campoItem("Ex.: Arroz 5 kg, Conta de luz") + this.campoNota("Ex.: Compra do mês no atacado, dividida com pessoa002")
-      + `<div class="f"><span>Categoria</span>${new SeletorCategoria(c, this.cat).html(["nec", "des"])}</div>`
+      + `<div class="f"><span>Categoria</span>${new SeletorCategoria(c, this.cat).html(c.potesGasto())}</div>`
       + `<div class="grid2">${this.campoData(this.bill && !this.paid ? "Vencimento" : podeParcelar && this.inst > 1 ? "1ª parcela em" : "Data")}${this.campoRepetir(this.inst > 1)}</div>`
       + Campo.rotulo("Forma de pagamento", Chips.html({acao: "fpay", itens: Config.PAGAMENTOS.map(p => ({...p, color: Config.CORES_PAGAMENTO[p.id]})), selecionado: this.pay}));
     if (podeParcelar){
@@ -336,7 +336,7 @@ class FormLancamento {
     if (typeof r.desc === "string" && r.desc.trim()) this.desc = r.desc.trim().slice(0, 60);
     if (typeof r.note === "string" && r.note.trim() && !this.note) this.note = r.note.trim().slice(0, 300);
     if (this.kind === "income"){ if (Config.CATS_RECEITA.some(x => x.id === r.cat)) this.incCat = r.cat; }
-    else if (c.catBruta(r.cat) && (c.grupoDe(r.cat) === "inv") === (this.kind === "aporte")) this.cat = r.cat;
+    else if (c.catBruta(r.cat) && c.ehGuardar(r.cat) === (this.kind === "aporte")) this.cat = r.cat;
     if (/^\d{4}-\d{2}-\d{2}$/.test(r.date || "") && !isNaN(U.pd(r.date))) this.date = r.date;
     if (ok(r.paidBy)) this.paidBy = r.paidBy;
     if (["equal", "ratio"].includes(r.split)) this.splitMode = r.split;
@@ -449,7 +449,7 @@ class FormLancamento {
     const av = {mostrar: (m, tom = "") => app.aviso.mostrar(pessoal ? `${m} ${pessoal.txt}` : m, tom === "bad" || pessoal?.tom === "bad" ? "bad" : tom || pessoal?.tom || "")};
     if (doc.date < p.start || doc.date > p.end || doc.date > U.today()) return av.mostrar(padrao);
     const feitos = Financas.efetivos(Financas.noPeriodo(p, fin.despesas()));
-    const g = c.grupoDe(doc.cat), gl = c.limiteGrupo(g, p), gs = Financas.soma(fin.noGrupo(feitos, g)), gn = Config.grupo(g).name;
+    const g = c.grupoDe(doc.cat), gl = c.limiteGrupo(g, p), gs = Financas.soma(fin.noGrupo(feitos, g)), gn = c.pote(g).name;
     const raiz = c.cat(doc.cat).rootId, lim = c.limiteCat(raiz, p), sp = Financas.soma(fin.naCategoria(feitos, raiz)), rn = c.cat(raiz).name;
     const tl = c.limiteTotal(p), tot = Financas.soma(feitos);
     if (gl && gs >= gl) return av.mostrar(`Atenção: ${gn} passou da meta (${U.money(gs)} de ${U.money(gl)}).`, "bad");
@@ -465,7 +465,7 @@ class FormLancamento {
   acoes(){
     const app = this.app, re = () => app.janela.desenhar();
     return {
-      fkind: el => { const v = el.dataset.v, era = this.kind; if (v !== "transfer" && (this.c.grupoDe(this.cat) === "inv") !== (v === "aporte")) this.cat = this.c.catPadrao(v); this.kind = v; this.error = "";
+      fkind: el => { const v = el.dataset.v, era = this.kind; if (v !== "transfer" && this.c.ehGuardar(this.cat) !== (v === "aporte")) this.cat = this.c.catPadrao(v); this.kind = v; this.error = "";
         if (v === "transfer") this.ajustarContasSaque();
         else if (era === "transfer"){ this.conta = FormLancamento.contaPadrao(app, this.c); this.sincronizarPagamento("pay"); }
         re(); },
@@ -591,7 +591,7 @@ class SeletorCategoria {
     const c = this.c, cadeia = c.cadeia(this.atual).map(x => x.id);
     const chip = (x, on) => `<button class="chip ${on ? "on" : ""}" data-act="fcat" data-v="${U.esc(x.id)}">${x.parent ? "" : Ponto.html(x.color || "#5d6b7a")}${U.esc(x.name)}</button>`;
     let h = grupos.map(g => { const rs = c.raizesDoGrupo(g); if (!rs.length) return "";
-      return `${grupos.length > 1 ? `<div class="pick-grp">${Config.grupo(g).name} · ${c.percentuais()[g]}%</div>` : ""}<div class="chips">${rs.map(x => chip(x, cadeia[0] === x.id)).join("")}</div>`; }).join("");
+      return `${grupos.length > 1 ? `<div class="pick-grp">${U.esc(c.pote(g).name)} · ${c.pote(g).pct}%</div>` : ""}<div class="chips">${rs.map(x => chip(x, cadeia[0] === x.id)).join("")}</div>`; }).join("");
     for (let i = 0; i < cadeia.length; i++){
       const filhas = c.filhas(cadeia[i]).filter(x => !x.archived); if (!filhas.length) break;
       h += `<div class="subpick" style="--lvl:${i + 1}"><span class="sub">${U.esc(c.catBruta(cadeia[i]).name)} ›</span><div class="chips">${filhas.map(x => chip(x, cadeia[i + 1] === x.id)).join("")}</div></div>`;
