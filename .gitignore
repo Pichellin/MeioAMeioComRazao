@@ -5,3 +5,17 @@ android/.gradle/
 android/app/src/main/assets/public/
 servidor/api/privado/emails.log
 servidor/api/privado/backups/
+
+# Não enviar ao GitHub (subir-versoes-github.ps1)
+CONVERSA.txt
+CONVERSA.md
+conversaChat.md
+VERSAO.md
+*.keystore
+*.jks
+emails.log
+node_modules/
+.gradle/
+.idea/
+build/
+backups/
