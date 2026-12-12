@@ -1,13 +1,17 @@
-/* Meio a Meio com Razão — js/telas/divisao.js  (v3.4.0)
-   EditorDivisao: "Divisão do orçamento" da carteira, usada no Planejar (aba Metas) e em Ajustes › Regra.
-   Modelos: 50/30/20 (3 potes), 6 potes (Custos fixos, Liberdade financeira, Conforto, Metas, Prazeres, Conhecimento) e Do meu jeito.
+/* Meio a Meio com Razão — js/telas/divisao.js  (v3.4.0, v3.5.0)
+   EditorDivisao: "Divisão do orçamento" da carteira, usada no Planejar (aba Metas) e em Ajustes › Divisão.
+   (v3.5.0) Modelos: 6 potes (Custos fixos, Liberdade financeira, Conforto, Metas, Prazeres, Conhecimento) e Do meu jeito.
+   O 50/30/20 saiu. Os dois modelos ficam guardados; só um vale ("em uso"). Abrir a aba do outro mostra os potes dele
+   esmaecidos com um aviso e o botão para usá-lo. No Do meu jeito a pessoa importa os 6 potes ou cria do zero.
    Rosquinha com dois anéis (fora: o plano; dentro: o que já foi usado), barra deslizante e − / + em cada pote, "≈ R$ por mês",
    quanto já foi gasto ou guardado, as categorias do pote e o rodapé "Alocado X% / 100%" com Distribuir o que falta e Voltar ao modelo.
    As barras deslizantes atualizam os números enquanto a pessoa arrasta e gravam ao soltar. */
 "use strict";
 
 class EditorDivisao {
-  constructor(app){ this.app = app; this.base = "lancado"; this.aberto = ""; }
+  constructor(app){ this.app = app; this.base = "lancado"; this.aberto = ""; this.vistas = {}; }
+  /** (v3.5.0) Aba de modelo aberta na carteira (por padrão, a que está em uso) */
+  vista(c){ return this.vistas[c.id] || c.modelo(); }
   get pode(){ return this.app.repo.podeGravar; }
 
   /** Renda prevista que ainda não caiu, das pessoas com login da carteira (v3.3.0) */
@@ -22,11 +26,20 @@ class EditorDivisao {
 
   /** @param {Carteira} c @param {object} p período (mês) @param {string} id id do card */
   html(c, p, id = "divisao"){
-    const app = this.app, fin = app.S.fin, potes = c.potes(), m = c.modelo(), base = this.baseDe(c, p), ro = this.pode ? "" : "disabled";
+    const app = this.app, fin = app.S.fin, m = this.vista(c), ativo = c.modelo(), potes = c.potesDo(m), base = this.baseDe(c, p), ro = this.pode ? "" : "disabled";
     const desp = Financas.efetivos(Financas.noPeriodo(p, fin.despesas())), ap = Financas.efetivos(Financas.noPeriodo(p, fin.aportes())), val = fin.porPote(desp, ap);
     const alocado = U.r2(potes.reduce((t, x) => t + x.pct, 0)), falta = U.r2(100 - alocado), ok = Math.abs(falta) < .01;
-    let h = Seg.html({acao: "dvmodelo", opcoes: Config.MODELOS, valor: m, desativado: !this.pode, classe: "dv-modelos"})
+    const ops = Config.MODELOS.map(([v, r]) => [v, `${U.esc(r)}<small class="dv-tag ${v === ativo ? "on" : ""}">${v === ativo ? "● em uso" : "desativado"}</small>`]);
+    let h = Seg.html({acao: "dvmodelo", opcoes: ops, valor: m, classe: "dv-modelos"})
       + `<div class="hint">${U.esc(Config.MODELO_DICA[m])}</div>`;
+    const fora = m !== ativo && potes.length > 0;
+    if (fora) h += `<div class="dv-aviso"><span class="grow">${m === "meu" ? "Os 6 potes estão em uso. Esta divisão fica guardada até você ativá-la." : "Você está usando Do meu jeito. Os 6 potes ficam guardados e não valem enquanto isso."}</span>${this.pode ? Botao.html({texto: m === "meu" ? "Usar do meu jeito" : "Voltar aos 6 potes", acao: "dvativar", tom: "primary", tam: "sm"}) : ""}</div>`;
+    if (!potes.length){
+      h += `<div class="dv-vazio"><b class="dv-vazio-t">Monte os seus potes</b><span class="sub">Comece importando os 6 potes e mude o que quiser, ou crie do zero. Ao importar ou criar, o app passa a usar a sua divisão.</span>
+        ${this.pode ? `${Botao.html({texto: "Importar os 6 potes", acao: "dvimportar", tom: "primary"})}${Botao.html({texto: "+ Criar do zero", acao: "dvnovo"})}` : `<span class="sub">Só quem pode editar a carteira monta os potes.</span>`}</div>`;
+      return Card.html({titulo: "Divisão do orçamento", id, direita: Pill.html(`${U.esc(c.nome)} · ${U.esc(p.label)}`, "muted"), classe: "divisao", corpo: h});
+    }
+    h += `<div class="${fora ? "dv-off" : ""}">`;
     // rosquinha + base
     const prev = EditorDivisao.previsto(c, p);
     h += `<div class="dv-topo">${this.rosquinha(potes, val, base, alocado, ok)}
@@ -36,11 +49,13 @@ class EditorDivisao {
     if (!base) h += `<div class="hint">Ainda não há receita lançada neste mês: os valores em R$ aparecem quando a primeira entrar (ou escolha <b>Previsto</b>).</div>`;
     // potes
     h += `<div class="dv-potes">${potes.map(x => this.linhaPote(c, x, base, val[x.id] || 0, m, ro)).join("")}</div>`;
-    if (m === "meu" && this.pode) h += `<button type="button" class="btn-tracejado" data-act="dvnovo">+ Novo pote</button>`;
+    if (m === "meu" && this.pode){ const todos = Config.POTES6.every(s => potes.some(x => x.id === s.id));
+      h += `<div class="grid2 dv-mais"><button type="button" class="btn-tracejado" data-act="dvnovo">+ Novo pote</button><button type="button" class="btn-tracejado neutro" data-act="dvimportar"${todos ? " disabled" : ""}>${todos ? "6 potes já importados" : "Importar os 6 potes"}</button></div>`; }
     // rodapé
     const maior = [...potes].sort((a, b) => b.pct - a.pct)[0];
     h += `<div class="dv-rodape ${ok ? "ok" : "falta"}"><span class="grow">${ok ? "Tudo distribuído. Cada real da renda tem um pote." : falta > 0 ? `Faltam ${U.r2(falta)}%${base ? ` (${U.money(base * falta / 100)})` : ""} sem pote.` : `Passou ${U.r2(-falta)}%: tire de algum pote.`}</span><b class="num">${alocado}% / 100%</b></div>`;
-    if (this.pode) h += `<div class="grid2">${Botao.html({texto: ok ? "Tudo certo" : `${falta > 0 ? "+" : "−"}${U.r2(Math.abs(falta))}% em ${U.esc(maior.short.split(" ")[0])}`, acao: "dvdistribuir", desativado: ok})}${Botao.html({texto: "Voltar ao modelo", acao: "dvrestaurar"})}</div>`;
+    if (this.pode) h += `<div class="grid2">${Botao.html({texto: ok ? "Tudo certo" : `${falta > 0 ? "+" : "−"}${U.r2(Math.abs(falta))}% em ${U.esc(maior.short.split(" ")[0])}`, acao: "dvdistribuir", desativado: ok})}${Botao.html({texto: m === "meu" ? "Recomeçar do zero" : "Voltar ao padrão", acao: "dvrestaurar"})}</div>`;
+    h += `</div>`;
     return Card.html({titulo: "Divisão do orçamento", id, direita: Pill.html(`${U.esc(c.nome)} · ${U.esc(p.label)}`, "muted"), classe: "divisao", corpo: h});
   }
   rosquinha(potes, val, base, alocado, ok){
@@ -77,37 +92,37 @@ class EditorDivisao {
   }
 
   /* ---------- gravação ---------- */
-  /** Grava a lista de potes do modelo atual (ou os % do 50/30/20) */
-  salvarPotes(c, lista){
-    const m = c.modelo(), limpa = lista.map(x => ({id: x.id, name: x.name, color: x.color, pct: U.r2(Math.max(0, Math.min(100, +x.pct || 0))), guardar: !!x.guardar}));
-    if (m === "regra") return this.app.salvarCarteira({groups: Object.fromEntries(limpa.map(x => [x.id, x.pct]))});
-    return this.app.salvarCarteira({[m === "meu" ? "potesMeu" : "potes6"]: limpa});
-  }
-  mudarPct(c, id, pct){ return this.salvarPotes(c, c.potes().map(x => x.id === id ? {...x, pct} : x)); }
+  static limpar(lista){ return lista.map(x => ({id: x.id, name: x.name, color: x.color, pct: U.r2(Math.max(0, Math.min(100, +x.pct || 0))), guardar: !!x.guardar})); }
+  /** Grava a lista de potes da aba aberta (6 potes ou do meu jeito). extra: outros campos (ex.: {modelo: "meu"}) */
+  salvarPotes(c, lista, extra = {}){ return this.app.salvarCarteira({[this.vista(c) === "meu" ? "potesMeu" : "potes6"]: EditorDivisao.limpar(lista), ...extra}); }
+  mudarPct(c, id, pct){ return this.salvarPotes(c, c.potesDo(this.vista(c)).map(x => x.id === id ? {...x, pct} : x)); }
 
   acoes(){
     const app = this.app, c = () => app.S.carteira;
     return {
-      dvmodelo: el => { const m = el.dataset.v, w = c(); if (m === w.modelo()) return;
-        const patch = {modelo: m};
-        if (m === "potes" && !w.d.potes6?.length) patch.potes6 = Carteira.potesPadrao();
-        if (m === "meu" && !w.d.potesMeu?.length) patch.potesMeu = w.potes().map(x => ({id: x.id, name: x.name, color: x.color, pct: x.pct, guardar: x.guardar}));   // começa do modelo atual
-        this.aberto = ""; app.salvarCarteira(patch).then(ok => ok && app.aviso.mostrar(`Divisão: ${Config.MODELOS.find(x => x[0] === m)[1]}. As categorias foram para o pote mais parecido; ajuste em Contas e categorias.`)); },
+      dvmodelo: el => { this.vistas[c().id] = el.dataset.v; this.aberto = ""; app.render(); },
+      dvativar: () => { const w = c(), m = this.vista(w);
+        app.salvarCarteira({modelo: m}).then(ok => ok && app.aviso.mostrar(m === "meu" ? "Agora vale a sua divisão (Do meu jeito)." : "Voltou para os 6 potes. A sua divisão ficou guardada.")); },
+      dvimportar: () => { const w = c(), l = w.potesDo("meu"), tem = new Set(l.map(x => x.id));
+        this.vistas[w.id] = "meu";
+        this.salvarPotes(w, [...l, ...Carteira.potesPadrao().filter(x => !tem.has(x.id))], {modelo: "meu"}).then(ok => ok && app.aviso.mostrar("6 potes importados. Agora vale a sua divisão: mude o que quiser.")); },
       dvbase: el => { this.base = el.dataset.v; app.render(); },
-      dvmenos: el => { const w = c(), x = w.pote(el.dataset.id); this.mudarPct(w, x.id, x.pct - 1); },
-      dvmais: el => { const w = c(), x = w.pote(el.dataset.id); this.mudarPct(w, x.id, x.pct + 1); },
+      dvmenos: el => { const w = c(), x = w.potesDo(this.vista(w)).find(y => y.id === el.dataset.id); if (x) this.mudarPct(w, x.id, x.pct - 1); },
+      dvmais: el => { const w = c(), x = w.potesDo(this.vista(w)).find(y => y.id === el.dataset.id); if (x) this.mudarPct(w, x.id, x.pct + 1); },
       dvcats: el => { this.aberto = this.aberto === el.dataset.id ? "" : el.dataset.id; app.render(); },
       dvcatsgestao: el => { app.telas.gestao.grupo = el.dataset.id; app.telas.gestao.abrir("categorias"); },
-      dvdistribuir: () => { const w = c(), l = w.potes(), falta = U.r2(100 - l.reduce((t, x) => t + x.pct, 0)); if (!falta) return;
+      dvdistribuir: () => { const w = c(), l = w.potesDo(this.vista(w)), falta = U.r2(100 - l.reduce((t, x) => t + x.pct, 0)); if (!falta) return;
         const maior = [...l].sort((a, b) => b.pct - a.pct)[0]; this.mudarPct(w, maior.id, Math.max(0, maior.pct + falta)); },
-      dvrestaurar: el => app.confirmar(el, "dvrest", () => { const w = c(), m = w.modelo();
-        const p = m === "regra" ? app.salvarCarteira({groups: {nec: 50, des: 30, inv: 20}}) : this.salvarPotes(w, Carteira.potesPadrao());
-        p.then(ok => ok && app.aviso.mostrar("Percentuais do modelo restaurados.")); }),
-      dvnovo: () => { const w = c(), l = w.potes(); l.push({id: "p" + U.uid().slice(0, 8), name: `Pote ${l.length + 1}`, color: Config.CORES_POTE[l.length % Config.CORES_POTE.length], pct: 0, guardar: false}); this.salvarPotes(w, l); },
-      dvdel: el => { const w = c(), l = w.potes(), x = l.find(y => y.id === el.dataset.id); if (!x) return;
+      dvrestaurar: el => app.confirmar(el, "dvrest", () => { const w = c();
+        const p = this.vista(w) === "meu" ? app.salvarCarteira({potesMeu: [], modelo: "potes"}) : this.salvarPotes(w, Carteira.potesPadrao());
+        p.then(ok => ok && app.aviso.mostrar(this.vista(w) === "meu" ? "Sua divisão foi apagada. Voltou a valer os 6 potes." : "Percentuais dos 6 potes restaurados.")); }),
+      dvnovo: () => { const w = c(); this.vistas[w.id] = "meu"; const l = w.potesDo("meu"), usadas = new Set(l.map(x => x.color));
+        l.push({id: "p" + U.uid().slice(0, 8), name: `Pote ${l.length + 1}`, color: Config.CORES_POTE.find(k => !usadas.has(k)) || Config.CORES_POTE[l.length % Config.CORES_POTE.length], pct: 0, guardar: false});
+        this.salvarPotes(w, l, l.length === 1 || w.modelo() !== "meu" ? {modelo: "meu"} : {}); },
+      dvdel: el => { const w = c(), l = w.potesDo(this.vista(w)), x = l.find(y => y.id === el.dataset.id); if (!x) return;
         if (!x.guardar && l.filter(y => !y.guardar).length <= 1) return app.aviso.mostrar("Precisa sobrar pelo menos um pote de gasto.", "warn");
         app.confirmar(el, "dvdel" + x.id, () => this.salvarPotes(w, l.filter(y => y.id !== x.id)).then(ok => ok && app.aviso.mostrar(`Pote ${x.name} removido. As categorias dele foram para o pote mais parecido.`))); },
-      dvguardar: el => { const w = c(), l = w.potes(), x = l.find(y => y.id === el.dataset.id); if (!x) return;
+      dvguardar: el => { const w = c(), l = w.potesDo(this.vista(w)), x = l.find(y => y.id === el.dataset.id); if (!x) return;
         if (!x.guardar && l.filter(y => !y.guardar).length <= 1) return app.aviso.mostrar("Precisa sobrar pelo menos um pote de gasto.", "warn");
         this.salvarPotes(w, l.map(y => y.id === x.id ? {...y, guardar: !y.guardar} : y)); },
     };
@@ -126,7 +141,7 @@ class EditorDivisao {
   mudou(t){
     const w = this.app.S.carteira; if (!w) return false;
     if (t.dataset.dvpct) return this.mudarPct(w, t.dataset.dvpct, +t.value);
-    if (t.dataset.dvnome){ const n = t.value.trim(); if (!n) return true; return this.salvarPotes(w, w.potes().map(x => x.id === t.dataset.dvnome ? {...x, name: n} : x)); }
+    if (t.dataset.dvnome){ const n = t.value.trim(); if (!n) return true; return this.salvarPotes(w, w.potesDo(this.vista(w)).map(x => x.id === t.dataset.dvnome ? {...x, name: n} : x)); }
     return false;
   }
 }

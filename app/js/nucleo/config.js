@@ -1,5 +1,5 @@
 /* Meio a Meio com Razão — js/nucleo/config.js
-   Classe Config: constantes do app (cores, rótulos, categorias padrão e a árvore sugerida da regra 50/30/20). */
+   Classe Config: constantes do app (cores, rótulos, categorias padrão, a árvore sugerida e os 6 potes). */
 "use strict";
 
 class Config {
@@ -17,6 +17,7 @@ class Config {
   /** (v2.0.0) Tipos de conta bancária */
   static TIPOS_CONTA = [["corrente", "Conta corrente"], ["poupanca", "Poupança"], ["dinheiro", "Dinheiro em espécie (bolso/bolsa)"], ["cartao", "Cartão de crédito"], ["investimento", "Investimento"], ["digital", "Conta digital / Pix"]];
   static tipoConta(id){ return (Config.TIPOS_CONTA.find(t => t[0] === id) || ["", "Conta"])[1]; }
+  /** Grupos do antigo 50/30/20 (até a v3.4.0). Só servem para achar o pote de categorias antigas (MAPA_POTES). */
   static GRUPOS = [
   {id: "nec", name: "Necessidades", short: "Necessidades", def: 50, color: "#1f63d6"},
   {id: "des", name: "Desejos", short: "Desejos", def: 30, color: "#d0633f"},
@@ -77,9 +78,10 @@ class Config {
   static pagamento(id){ return Config.PAGAMENTOS.find(p => p.id === id)?.name || ""; }
   static catReceita(id){ return Config.CATS_RECEITA.find(c => c.id === id) || Config.CATS_RECEITA[3]; }
   /* (v3.4.0) Divisão do orçamento: modelos e os 6 potes */
-  static MODELOS = [["regra", "50/30/20"], ["potes", "6 potes"], ["meu", "Do meu jeito"]];
-  static MODELO_DICA = {regra: "Três potes: o essencial, o que você quer e o futuro.", potes: "Divide a renda em seis potes com propósito. Cada categoria cai em um pote.",
-    meu: "Comece de um modelo e crie, renomeie ou junte potes como quiser."};
+  /* (v3.5.0) o 50/30/20 saiu: ficam os 6 potes (padrão) e o Do meu jeito */
+  static MODELOS = [["potes", "6 potes"], ["meu", "Do meu jeito"]];
+  static MODELO_DICA = {potes: "Divide a renda em seis potes com propósito. Cada categoria cai em um pote.",
+    meu: "Crie, renomeie e exclua potes. Pode importar os 6 potes e continuar a partir deles."};
   static POTES6 = [
     {id: "fixos", name: "Custos fixos", pct: 30, color: "#2f5fb3", guardar: false},
     {id: "liberdade", name: "Liberdade financeira", pct: 25, color: "#0f6e6a", guardar: true},
@@ -87,7 +89,7 @@ class Config {
     {id: "metas", name: "Metas", pct: 15, color: "#6f45c4", guardar: true},
     {id: "prazeres", name: "Prazeres", pct: 10, color: "#c84a2c", guardar: false},
     {id: "conhecimento", name: "Conhecimento", pct: 5, color: "#b07a12", guardar: false}];
-  /** Para qual pote cada categoria padrão (ou grupo do 50/30/20) vai quando a carteira usa outro modelo */
+  /** Para qual pote cada categoria padrão (ou grupo antigo nec/des/inv) vai */
   static MAPA_POTES = {moradia: "fixos", mercado: "fixos", contas: "fixos", transporte: "fixos", saude: "fixos", pets: "fixos", educacao: "conhecimento",
     assinaturas: "conforto", compras: "conforto", lazer: "prazeres", restaurantes: "prazeres", outros: "prazeres", reserva: "liberdade", investimentos: "liberdade",
     nec: "fixos", des: "prazeres", inv: "liberdade"};

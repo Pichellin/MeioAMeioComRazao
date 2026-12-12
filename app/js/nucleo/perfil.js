@@ -110,13 +110,13 @@ class Consolidado {
     }
     return [...mapa.values()].sort((a, b) => b.valor - a.valor);
   }
-  /** (v3.1.1) % da regra na visão "Eu": os da minha carteira individual; sem individual, os da carteira atual; senão 50/30/20 */
-  percentuais(){ return this.referencia()?.percentuais() || {nec: 50, des: 30, inv: 20}; }
+  /** (v3.1.1) % dos potes na visão "Eu": os da minha carteira individual; sem individual, os da carteira atual; senão os 6 potes */
+  percentuais(){ return Object.fromEntries(this.potes().map(x => [x.id, x.pct])); }
   /** (v3.4.0) Carteira que dá a divisão da visão "Eu" (a individual; sem ela, a atual) */
   referencia(){ return this.minhas().find(x => x.w.tipo === "individual")?.w || this.S.carteira || null; }
   /** (v3.4.0) Potes da visão "Eu" (os da carteira de referência) */
-  potes(){ return this.referencia()?.potes() || Config.GRUPOS.map(x => ({...x, pct: x.def, guardar: x.id === "inv"})); }
-  /** Regra pessoal: Necessidades e Desejos (minha parte das despesas) e Reserva (meus aportes) */
+  potes(){ return this.referencia()?.potes() || Carteira.potesPadrao().map(Carteira.normPote); }
+  /** Divisão pessoal: minha parte das despesas em cada pote de gasto e meus aportes nos potes de guardar */
   porGrupo(p){
     // (v3.4.0) cada lançamento vai para o pote da carteira de referência que corresponde à categoria (mesmo vindo de outra carteira)
     const ref = this.referencia(), potes = this.potes(), g = Object.fromEntries(potes.map(x => [x.id, 0]));

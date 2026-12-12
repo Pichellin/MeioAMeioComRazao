@@ -1,5 +1,5 @@
 /* Meio a Meio com Razão — js/telas/ajustes.js
-   TelaAjustes: carteira, pessoas e razão, renda e mês financeiro, regra 50/30/20, categorias em árvore,
+   TelaAjustes: carteira, pessoas e razão, renda e mês financeiro, divisão em potes, categorias em árvore,
    projetos, recorrentes, exportação, tema e carteiras. Os campos gravam ao sair deles (evento change). */
 "use strict";
 
@@ -94,7 +94,7 @@ class TelaAjustes extends Tela {
     const pcts = [50, 60, 70, 75, 80, 85, 90, 95, 100].map(n => [n, `${n}% da renda`]);
     // (v3.0.0) sem renda digitada: só preferências. A renda é o que foi lançado como Receita.
     const pp = pf.periodo(0), rr = k.resumo(pp);
-    let corpo = `<div class="sub">O app trabalha só com <b>valores reais</b>: a sua renda é o que você lança como <b>Receita</b> (salário, extras…), em qualquer carteira. Ela é a base das metas ${c.rotuloRegra()}, do alerta e da divisão "com Razão %".</div>
+    let corpo = `<div class="sub">O app trabalha só com <b>valores reais</b>: a sua renda é o que você lança como <b>Receita</b> (salário, extras…), em qualquer carteira. Ela é a base das metas dos potes (${U.esc(c.tituloDivisao())}), do alerta e da divisão "com Razão %".</div>
       ${Linha.html(`Receitas lançadas em ${U.esc(pp.mes || pp.label)}`, `<b class="num">${U.money(rr.entradas)}</b>`)}
       ${!rr.entradas && this.pode ? `<div class="row">${Botao.html({texto: "Lançar receita", acao: "primeirareceita", tam: "sm"})}</div>` : ""}
       <div class="grid2">${Campo.select({rotulo: "Avisar quando os gastos passarem de", id: "pf-alerta", opcoes: pcts.map(([n]) => [n, `${n}% das entradas`]), valor: pf.alertaPct})}
@@ -180,7 +180,7 @@ class TelaAjustes extends Tela {
   /** (v3.0.0) Mês financeiro e receitas REAIS de cada pessoa (nada é digitado aqui: vem dos lançamentos) */
   secRenda(c){
     const ms = c.ativos(), p = c.periodo(0, "mes"), pa = c.periodo(-1, "mes");
-    let corpo = `<div class="sub">A renda é o que foi <b>lançado como Receita</b>. Para uma pessoa com login, contam as receitas dela em todas as carteiras. As metas ${c.rotuloRegra()} usam as receitas do próprio mês; a divisão "com Razão %" usa as do mês anterior fechado.</div>`;
+    let corpo = `<div class="sub">A renda é o que foi <b>lançado como Receita</b>. Para uma pessoa com login, contam as receitas dela em todas as carteiras. As metas dos potes usam as receitas do próprio mês; a divisão "com Razão %" usa as do mês anterior fechado.</div>`;
     corpo += `<div class="kv sub"><span></span><span class="num">${U.esc(pa.short)} · ${U.esc(p.short)}</span></div>`
       + ms.map(m => Linha.html(U.esc(m.name) + (m.uid ? "" : ` <span class="sub">${this.app.repo.emServidor ? "(sem login: só desta carteira)" : ""}</span>`), `<span class="num">${U.money(c.rendaMembroNo(m, pa))} · <b>${U.money(c.rendaMembroNo(m, p))}</b></span>`)).join("");
     if (ms.length > 1) corpo += Linha.html("Total da carteira", `<span class="num">${U.money(c.renda(pa))} · <b>${U.money(c.renda(p))}</b></span>`, "sub");
@@ -282,8 +282,8 @@ class TelaAjustes extends Tela {
       }),
       addcat: async el => {
         const c = this.c, g = el.dataset.g || c.potesGasto()[0] || "des", i = U.$("#newCat-" + g), n = i.value.trim(); if (!n) return; i.blur();
-        // (v3.4.0) no 50/30/20 o pote é o grupo; nos outros modelos grava o pote e um grupo equivalente (para quem voltar ao 50/30/20)
-        const extra = c.modelo() === "regra" ? {group: g} : {pote: g, group: c.pote(g).guardar ? "inv" : "des"};
+        // (v3.4.0, v3.5.0) grava o pote (e o grupo antigo equivalente, só para compatibilidade)
+        const extra = {pote: g, group: c.pote(g).guardar ? "inv" : "des"};
         await app.patchCats(cs => cs.push({id: U.uid(), name: n, color: Config.CORES[cs.filter(x => !x.parent).length % 12], ...extra, parent: null}));
       },
       addsub: async el => {
@@ -385,8 +385,7 @@ class TelaAjustes extends Tela {
     if (d.mweight){ const n = parseFloat(String(v).replace(",", ".")); return app.patchMembros(ms => { const m = ms.find(x => x.id === d.mweight); if (m) m.weight = n > 0 ? n : 1; }); }
     if (d.cname && v.trim()) return app.patchCats(cs => { const x = cs.find(y => y.id === d.cname); if (x) x.name = v.trim(); });
     if (d.ccolor) return app.patchCats(cs => { const x = cs.find(y => y.id === d.ccolor); if (x) x.color = v; });
-    if (d.cgroup) return app.patchCats(cs => { const x = cs.find(y => y.id === d.cgroup); if (x){ if (c.modelo() === "regra") x.group = v; else x.pote = v; } });   // (v3.4.0)
-    if (d.gpct){ const n = U.parseMoney(v); return app.salvarCarteira({groups: {...c.percentuaisRegra(), [d.gpct]: n >= 0 ? n : 0}}); }
+    if (d.cgroup) return app.patchCats(cs => { const x = cs.find(y => y.id === d.cgroup); if (x) x.pote = v; });   // (v3.4.0, v3.5.0)
     if (d.cpct){ const b = {...(c.d.budgetsPct || {})}, n = num(); if (n) b[d.cpct] = n; else delete b[d.cpct]; return app.salvarCarteira({budgetsPct: b}); }
     if (d.cbud){ const b = {...(c.d.budgets || {})}, n = num(); if (n) b[d.cbud] = n; else delete b[d.cbud]; return app.salvarCarteira({budgets: b}); }
     if (d.pname && v.trim()) return editaLista("projects", d.pname, p => ({...p, name: v.trim()}));

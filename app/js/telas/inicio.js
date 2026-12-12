@@ -57,7 +57,7 @@ class TelaInicio extends Tela {
     h += new CardProjetos(c, fin, p, palavra).html();
     return h;
   }
-  /** (v2.1.0) Início no modo simples: saldo do mês, calendário e metas 50/30/20 */
+  /** (v2.1.0) Início no modo simples: saldo do mês, calendário e metas dos potes */
   htmlSimples(p){
     const {c, fin} = this, app = this.app, k = app.consol;
     const desp = Financas.efetivos(Financas.noPeriodo(p, fin.despesas())), rec = Financas.efetivos(Financas.noPeriodo(p, fin.receitas()));

@@ -1,6 +1,6 @@
 /* Meio a Meio com Razão — js/nucleo/carteira.js
    Classe Carteira: envolve o documento da carteira (como vem do banco) e responde perguntas sobre ela:
-   pessoas e razão de divisão, categorias em árvore, grupos 50/30/20, renda real (receitas lançadas), metas, projetos e períodos.
+   pessoas e razão de divisão, categorias em árvore, divisão em potes, renda real (receitas lançadas), metas, projetos e períodos.
    Nunca grava sozinha: quem grava é o App, via Repositorio. */
 "use strict";
 
@@ -82,7 +82,7 @@ class Carteira {
   }
 
   /* ================= categorias em árvore =================
-     Lista plana com parent (null = raiz). A raiz guarda cor e grupo 50/30/20; as filhas herdam. */
+     Lista plana com parent (null = raiz). A raiz guarda cor e pote; as filhas herdam. */
   cats(){ return (this.d.categories && this.d.categories.length) ? this.d.categories : Config.CATS_ANTIGAS; }
   catBruta(id){ return this.cats().find(c => c.id === id); }
   cadeia(id){ const out = []; let c = this.catBruta(id), n = 0; while (c && n++ < 10){ out.unshift(c); c = c.parent ? this.catBruta(c.parent) : null; } return out; }
@@ -109,46 +109,43 @@ class Carteira {
   projetosAtivos(){ return this.projetos().filter(p => !p.archived); }
   projeto(id){ return this.projetos().find(p => p.id === id); }
 
-  /* ================= renda, regra 50/30/20 e metas ================= */
+  /* ================= renda, divisão em potes e metas ================= */
   /** (v3.0.0) Renda REAL da carteira no período: receitas lançadas de todas as pessoas (individual, casal ou grupo) */
   renda(p = this.periodo(0, "mes")){ return this.ativos().reduce((s, m) => s + this.rendaMembroNo(m, p), 0); }
   /* ---------- (v3.4.0) divisão do orçamento em potes ---------- */
-  /** regra (50/30/20, padrão), potes (6 potes) ou meu (do meu jeito) */
-  modelo(){ return ["potes", "meu"].includes(this.d.modelo) ? this.d.modelo : "regra"; }
-  /** % do 50/30/20 (guardados em groups, como até a v3.3.0) */
+  /** (v3.5.0) potes (6 potes, padrão) ou meu (do meu jeito, só se tiver potes). O 50/30/20 saiu: carteiras que estavam nele usam os 6 potes. */
+  modelo(){ return this.d.modelo === "meu" && this.d.potesMeu?.length ? "meu" : "potes"; }
+  /** Potes guardados de um modelo, mesmo que não seja o que está em uso */
+  potesDo(m){ const l = m === "meu" ? (this.d.potesMeu || []) : (this.d.potes6?.length ? this.d.potes6 : Carteira.potesPadrao()); return l.map(Carteira.normPote); }
+  static normPote(x){ return {id: String(x.id), name: x.name || "Pote", short: x.short || x.name || "Pote", color: x.color || "#5d6b7a", pct: +x.pct || 0, guardar: !!x.guardar}; }
+  /** % do antigo 50/30/20 (guardados em groups até a v3.4.0; mantidos só para compatibilidade) */
   percentuaisRegra(){ return {nec: 50, des: 30, inv: 20, ...(this.d.groups || {})}; }
   static potesPadrao(){ return Config.POTES6.map(x => ({...x})); }
-  /** Potes do modelo atual: [{id, name, short, color, pct, guardar}] (guardar = aportes, como a Reserva do 50/30/20) */
-  potes(){
-    const m = this.modelo(), norm = x => ({id: String(x.id), name: x.name || "Pote", short: x.short || x.name || "Pote", color: x.color || "#5d6b7a", pct: +x.pct || 0, guardar: !!x.guardar});
-    if (m === "regra"){ const g = this.percentuaisRegra(); return Config.GRUPOS.map(x => norm({...x, pct: g[x.id], guardar: x.id === "inv"})); }
-    const l = m === "meu" ? (this.d.potesMeu?.length ? this.d.potesMeu : this.d.potes6?.length ? this.d.potes6 : Carteira.potesPadrao()) : (this.d.potes6?.length ? this.d.potes6 : Carteira.potesPadrao());
-    return l.map(norm);
-  }
+  /** Potes do modelo atual: [{id, name, short, color, pct, guardar}] (guardar = recebe os aportes) */
+  potes(){ return this.potesDo(this.modelo()); }
   pote(id){ const l = this.potes(); return l.find(x => x.id === id) || l.find(x => !x.guardar) || l[0]; }
   potesGasto(){ return this.potes().filter(x => !x.guardar).map(x => x.id); }
   potesGuardar(){ return this.potes().filter(x => x.guardar).map(x => x.id); }
   /** % de cada pote: {id: pct} */
   percentuais(){ return Object.fromEntries(this.potes().map(x => [x.id, x.pct])); }
-  /** Pote de uma categoria-raiz. No 50/30/20 é o grupo de sempre; nos outros modelos, o pote escolhido ou o mais parecido. */
+  /** Pote de uma categoria-raiz: o escolhido ou o mais parecido (o grupo do antigo 50/30/20 ajuda a achar) */
   poteDaRaiz(r){
     const grp = r?.group || Config.GRUPO_PADRAO[r?.id] || "des";
-    if (this.modelo() === "regra") return ["nec", "des", "inv"].includes(grp) ? grp : "des";
     const l = this.potes(), ids = new Set(l.map(x => x.id));
     for (const k of [r?.pote, Config.MAPA_POTES[r?.id], grp, Config.MAPA_POTES[grp]]) if (k && ids.has(k)) return k;
     return ((grp === "inv" ? l.find(x => x.guardar) : null) || l.find(x => !x.guardar) || l[0]).id;
   }
-  /** (v3.1.1) "50/30/20" com os % escolhidos (ex.: "60/25/15"); nos potes, os % em ordem (ex.: "30/25/15/15/10/5") */
+  /** (v3.1.1) os % dos potes em ordem (ex.: "30/25/15/15/10/5") */
   static rotuloRegra(g){ const f = v => String(U.r2(+v || 0)).replace(".", ","); return Object.values(g).map(f).join("/"); }
   rotuloRegra(){ return Carteira.rotuloRegra(this.percentuais()); }
-  /** Título da divisão: "Regra 50/30/20", "6 potes" ou "Divisão em N potes" */
-  tituloDivisao(){ const m = this.modelo(), n = this.potes().length; return m === "regra" ? `Regra ${this.rotuloRegra()}` : m === "potes" ? `${n} potes` : `Divisão em ${n} potes`; }
+  /** Título da divisão: "6 potes" ou "Do meu jeito · N potes" */
+  tituloDivisao(){ return this.modelo() === "meu" ? `Do meu jeito · ${this.potes().length} potes` : "6 potes"; }
   /** Metas valem só no mês e no ano; em % usam a renda real DO PRÓPRIO período (no ano, as receitas do ano) */
   static temMeta(p){ return !p || p.unit === "mes" || p.unit === "ano"; }
   limiteGrupo(g, p = this.periodo(0, "mes")){ return Carteira.temMeta(p) ? this.renda(p) * (+this.percentuais()[g] || 0) / 100 : 0; }
   /** "percent" = metas em % da renda; "valor" = limites em R$ (carteiras antigas) */
   modoMeta(){ return this.d.budgetMode || ((+this.d.budgetTotal || Object.keys(this.d.budgets || {}).length) ? "valor" : "percent"); }
-  /** Limite total de gastos: % definido, senão Necessidades + Desejos */
+  /** Limite total de gastos: % definido, senão a soma dos potes de gasto */
   limiteTotal(p = this.periodo(0, "mes")){
     if (!Carteira.temMeta(p)) return 0;
     if (this.modoMeta() === "valor") return (+this.d.budgetTotal || 0) * Carteira.fatorMeta(p);
@@ -205,6 +202,6 @@ class Carteira {
   static nova({nome, tipo, nomes, eu}){
     return {name: nome, type: tipo, monthStart: 1, defaultSplit: "equal", budgetMode: "percent", budgetTotal: 0, budgets: {}, budgetTotalPct: 0, budgetsPct: {},
       members: nomes.map((n, i) => ({id: U.uid(), name: n, color: Config.CORES[i % Config.CORES.length], weight: 1, ...(i === 0 && eu ? {uid: eu} : {})})),
-      categories: Config.achatar(Config.ARVORE), catVersion: 6, groups: {nec: 50, des: 30, inv: 20}, createdAt: Date.now()};
+      categories: Config.achatar(Config.ARVORE), catVersion: 6, modelo: "potes", createdAt: Date.now()};
   }
 }

@@ -1,5 +1,5 @@
 /* Meio a Meio com Razão — js/telas/planejar.js  (v3.1.0)
-   TelaPlanejar: o que vem pela frente, numa página só — Metas (regra 50/30/20 com a renda real), Contas a pagar
+   TelaPlanejar: o que vem pela frente, numa página só — Metas (divisão em potes com a renda real), Contas a pagar
    (com "Paguei") e Recorrentes. Reaproveita os cards que já existiam no Início e em Ajustes; não grava nada sozinha. */
 "use strict";
 
@@ -24,7 +24,7 @@ class TelaPlanejar extends Tela {
     // Metas
     h += this.linhaMes(p);   // (v3.2.0) dia em que o mês começa, à vista
     h += this.cardReceitas(p);   // (v3.3.0) lançado × previsto
-    // (v3.4.0) divisão do orçamento editável (modelo, potes, % e uso) no lugar do card fixo da regra
+    // (v3.4.0) divisão do orçamento editável (modelo, potes, % e uso) no lugar do card fixo do antigo 50/30/20
     h += p.unit === "mes" ? this.editor.html(c, p) : (this.app.simples ? new CardRegra(c, fin, p).htmlSimples() : new CardRegra(c, fin, p).html());
     h += this.cardLimite(p);
     return h;
@@ -49,7 +49,7 @@ class TelaPlanejar extends Tela {
       Linha.html("Lançado", `<b>${U.money(lanc)}</b>`)
       + prev.map(x => Linha.html(`<span class="c-good">Previsto · ${U.esc(x.renda.nome)}${c.multi ? ` de ${U.esc(x.quem)}` : ""} (${U.shortDate(x.data)})</span>`, `<b class="c-good">${U.money(x.valor)}</b>`)).join("")
       + `<div class="barra-prevista"><i style="width:${total ? lanc / total * 100 : 0}%"></i></div>
-      <div class="hint">As metas ${c.rotuloRegra()} passam a contar a renda quando ela for lançada. Até lá, a previsão mostra quanto vai entrar: ${U.money(total)} no mês.</div>`});
+      <div class="hint">As metas dos potes passam a contar a renda quando ela for lançada. Até lá, a previsão mostra quanto vai entrar: ${U.money(total)} no mês.</div>`});
   }
   /** Limite mensal total da carteira (Ajustes › Categorias) com a barra de quanto já foi */
   cardLimite(p){

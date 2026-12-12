@@ -1,6 +1,6 @@
 /* Meio a Meio com Razão — js/telas/minhas.js  (V15)
    TelaMinhas ("Minhas finanças"): as finanças da pessoa com todas as carteiras juntas — receitas lançadas (v3.0.0), a parte dela em cada
-   carteira, regra 50/30/20 pessoal, categorias e a evolução dos últimos meses. Só leitura: os lançamentos continuam
+   carteira, divisão em potes pessoal, categorias e a evolução dos últimos meses. Só leitura: os lançamentos continuam
    sendo feitos dentro de cada carteira. */
 "use strict";
 
@@ -63,7 +63,7 @@ class TelaMinhas extends Tela {
         ${Barra.html(lim ? v / lim * 100 : 0, tom, x.color)}</div>`;
     }).join("");
     const ref = this.k.referencia();
-    return Card.html({titulo: ref && ref.modelo() !== "regra" ? `Minha divisão · ${U.esc(ref.tituloDivisao())}` : `Minha regra ${U.esc(Carteira.rotuloRegra(gp))}`, direita: Pill.html(base ? `base: receitas ${U.money(base)}` : "sem receita lançada", "muted"), corpo: blocos});
+    return Card.html({titulo: `Minha divisão · ${U.esc(ref ? ref.tituloDivisao() : "6 potes")}`, direita: Pill.html(base ? `base: receitas ${U.money(base)}` : "sem receita lançada", "muted"), corpo: blocos});
   }
   cardCategorias(p){
     const l = this.k.porCategoria(p), max = l[0]?.valor || 1;

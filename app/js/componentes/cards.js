@@ -33,7 +33,7 @@ class CardDividas {
   }
 }
 
-/** Divisão do orçamento (50/30/20 ou potes): potes de gasto são limites; potes de guardar (Reserva, Liberdade, Metas) são alvos a atingir.
+/** Divisão do orçamento (6 potes ou do meu jeito): potes de gasto são limites; potes de guardar (Reserva, Liberdade, Metas) são alvos a atingir.
     (v3.4.0) Vale para qualquer modelo: lê os potes da carteira. */
 class CardRegra {
   constructor(c, fin, p){ this.c = c; this.fin = fin; this.p = p; }
@@ -84,7 +84,7 @@ CardRegra.prototype.htmlSimples = function(){
     const tom = g.guardar ? (lim && v >= lim ? "good" : "") : Financas.estadoMeta(v, lim);
     return `<div class="meta-l"><span>${Ponto.html(g.color)} ${U.esc(g.short || g.name)}</span><span class="num">${U.money(v)}${lim ? ` <span class="sub">/ ${U.money(lim)}</span>` : ""}</span></div>${Barra.html(pct, tom, g.color)}`;
   }).join("");
-  return Card.html({titulo: c.modelo() === "regra" ? `Metas ${U.esc(c.rotuloRegra())}` : `Metas · ${U.esc(c.tituloDivisao())}`, corpo: linhas});
+  return Card.html({titulo: `Metas · ${U.esc(c.tituloDivisao())}`, corpo: linhas});
 };
 
 /** Por pessoa: pagou, parte e recebeu no período */

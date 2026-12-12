@@ -403,6 +403,19 @@ body.classico #fab{left:auto;right:max(16px,calc(50% - 300px + 16px));transform:
 /* ===== (v3.4.0) Divisão do orçamento (potes) ===== */
 .divisao .card-head h2{font-family:var(--display)}
 .seg.dv-modelos button{white-space:nowrap}
+/* (v3.5.0) 6 potes × Do meu jeito: qual está em uso, aviso do desativado e potes vazios */
+.seg.dv-modelos button{display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1.2}
+.dv-tag{font-size:10px;font-weight:700;letter-spacing:.02em;color:var(--muted)}
+.dv-tag.on{color:var(--accent)}
+.dv-aviso{display:flex;align-items:center;gap:10px;padding:10px 12px;margin:8px 0;border-radius:14px;background:var(--surface-2);border:1px dashed var(--line);font-size:12px;line-height:1.4}
+.dv-aviso .grow{flex:1}
+.dv-aviso .btn{flex:0 0 auto}
+.dv-off{opacity:.55}
+.dv-vazio{display:flex;flex-direction:column;align-items:center;gap:10px;padding:22px 12px;margin:8px 0;border:2px dashed var(--line);border-radius:18px;text-align:center}
+.dv-vazio-t{font-family:var(--display);font-size:17px}
+.dv-mais{margin-top:6px}
+.btn-tracejado.neutro{color:var(--muted);border-color:var(--line)}
+.btn-tracejado:disabled{opacity:.6;cursor:default}
 .dv-topo{display:flex;align-items:center;gap:14px;margin:6px 0}
 .dv-rosca{position:relative;width:150px;height:150px;flex:0 0 auto}
 .dv-rosca svg{width:150px;height:150px;display:block}

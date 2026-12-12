@@ -56,7 +56,7 @@ final class Financeiro {
         carteira_id VARCHAR(64) NOT NULL, id VARCHAR(64) NOT NULL, ordem SMALLINT NOT NULL DEFAULT 0, pai_id VARCHAR(64) NULL, nome VARCHAR(80) NULL,
         cor VARCHAR(16) NULL, grupo VARCHAR(8) NULL, arquivada TINYINT NULL, extra JSON NULL, PRIMARY KEY (carteira_id, id),
         CONSTRAINT fk_mmr_categoria_carteira FOREIGN KEY (carteira_id) REFERENCES mmr_carteira(id) ON DELETE CASCADE) $e",
-      // (v3.4.0) potes da divisão do orçamento de cada carteira: "potes" (6 potes) e "meu" (do meu jeito). O 50/30/20 continua em config.groups.
+      // (v3.4.0) potes da divisão do orçamento de cada carteira: "potes" (6 potes) e "meu" (do meu jeito). (v3.5.0) Sem 50/30/20; os % antigos ficam em config.groups só como histórico.
       "CREATE TABLE IF NOT EXISTS mmr_pote (
         carteira_id VARCHAR(64) NOT NULL, modelo VARCHAR(8) NOT NULL, id VARCHAR(32) NOT NULL, ordem SMALLINT NOT NULL DEFAULT 0, nome VARCHAR(60) NULL,
         cor VARCHAR(16) NULL, pct DECIMAL(6,2) NOT NULL DEFAULT 0, guardar TINYINT NOT NULL DEFAULT 0, extra JSON NULL, PRIMARY KEY (carteira_id, modelo, id),
@@ -106,8 +106,10 @@ final class Financeiro {
     ];
     foreach ($sql as $q) $this->db->exec($q);
     $this->colunaSeFaltar('mmr_conta_banco', 'compe', "VARCHAR(8) NULL AFTER banco");
-    $this->colunaSeFaltar('mmr_carteira', 'modelo_divisao', "VARCHAR(8) NULL AFTER divisao_padrao");   // (v3.4.0) regra | potes | meu
+    $this->colunaSeFaltar('mmr_carteira', 'modelo_divisao', "VARCHAR(8) NULL AFTER divisao_padrao");   // (v3.4.0) potes | meu (v3.5.0: "regra" foi aposentado)
     $this->colunaSeFaltar('mmr_categoria', 'pote', "VARCHAR(32) NULL AFTER grupo");                    // (v3.4.0) pote da categoria nos 6 potes / do meu jeito   // (v3.2.0) código do banco no Banco Central (ex.: 260 = Nubank)
+    // (v3.5.0) o 50/30/20 saiu: carteiras sem modelo ou no 50/30/20 passam para os 6 potes (categorias e % antigos ficam guardados)
+    $this->db->exec("UPDATE mmr_carteira SET modelo_divisao = 'potes' WHERE modelo_divisao IS NULL OR modelo_divisao = '' OR modelo_divisao = 'regra'");
     $this->db->exec("INSERT IGNORE INTO mmr_sequencia (id, valor) VALUES (1, 0)");
     $this->criarVisoes();
   }

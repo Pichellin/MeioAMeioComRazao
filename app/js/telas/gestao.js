@@ -1,12 +1,12 @@
 /* Meio a Meio com Razão — js/telas/gestao.js  (v3.2.0)
    TelaGestao: página "Contas e categorias" (#gestao), aberta pelos Ajustes e pelo "Ver contas" do Início/Eu.
    Aba Contas bancárias: total, contas pessoais, conjuntas e arquivadas; toque numa conta para editar; + Nova conta.
-   Aba Categorias: um grupo da regra por vez (Necessidades, Desejos, Reserva) com as subcategorias em árvore.
+   Aba Categorias: um pote por vez (6 potes ou do meu jeito) com as subcategorias em árvore.
    Os campos gravam ao sair deles (mesmo jeito dos Ajustes); as linhas de categoria e as ações vêm de TelaAjustes. */
 "use strict";
 
 class TelaGestao extends Tela {
-  constructor(app){ super(app); this.aba = "contas"; this.grupo = "nec"; this.aberta = null; }
+  constructor(app){ super(app); this.aba = "contas"; this.grupo = ""; this.aberta = null; }
   get ajustes(){ return this.app.telas.ajustes; }
   /** Abre a página já na aba pedida (contas ou categorias) */
   abrir(aba = "contas"){ this.aba = aba; this.aberta = null; if (location.hash === "#gestao"){ this.S.aba = "gestao"; this.app.render(); } else location.hash = "gestao"; window.scrollTo({top: 0}); }
