@@ -458,3 +458,15 @@ body.classico #fab{left:auto;right:max(16px,calc(50% - 300px + 16px));transform:
 .pr-trilho{position:relative;height:10px;background:var(--surface-2);border-radius:99px}
 .pr-trilho i{position:absolute;left:0;top:0;bottom:0;border-radius:99px}
 .pr-plano{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--ink);border-radius:2px}
+/* (v3.5.1) Transferir: Sai de / Entra em com saldo de hoje e como fica, ⇅ e fatura do cartão */
+.tf-modos .chip{font-weight:600}
+.tf-card{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:18px;background:var(--surface);overflow:hidden}
+.tf-lin{display:flex;align-items:center;gap:10px;padding:12px;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;width:100%}
+.tf-lin.falta b{color:var(--bad)}
+.tf-lin .grow{flex:1;min-width:0;display:flex;flex-direction:column}
+.tf-lin .grow .sub{font-size:11px}
+.tf-sd{display:flex;flex-direction:column;align-items:flex-end;font-size:12px;line-height:1.35;white-space:nowrap}
+.tf-meio{position:relative;height:0;border-top:1px solid var(--line);margin:0 12px}
+.tf-inv{position:absolute;left:50%;top:0;transform:translate(-50%,-50%);width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--accent);font-size:17px;cursor:pointer;z-index:1}
+.tf-fatura{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--surface-2);font-size:12px;line-height:1.45}
+.tf-fatura .grow{flex:1}

@@ -140,7 +140,7 @@ class TelaInicio extends Tela {
   acoes(){
     return {
       primeirareceita: () => this.app.novoLancamento("income", {incCat: "salario"}),
-      saque: () => this.app.novoLancamento("transfer"),
+      saque: () => this.app.novoLancamento("transfer", {modo: "saque"}),
       mig220ok: () => { U.lsSet("mam-mig220", "1"); this.app.render(); },
       vercontas: () => { this.S.filtro = "bill"; location.hash = "lancamentos"; },
       daysheet: el => this.app.janela.abrir(new JanelaDia(this.app, el.dataset.day)),

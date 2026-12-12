@@ -17,9 +17,13 @@ class ItemLancamento {
   /** (v2.2.0) Saque (banco → dinheiro em espécie) ou transferência entre contas: só muda onde o dinheiro está */
   transferencia(){
     const e = this.e, k = window.app?.consol, nome = id => (k && k.nomeConta(id)) || "conta";
-    const saque = k && Consolidado.ehDinheiro(k.conta(e.contaDestino));
-    return this.linha({icone: `<span class="avatar" style="background:var(--muted)">⇆</span>`, titulo: U.esc(e.desc || (saque ? "Saque" : "Transferência")),
-      sub: `${saque ? "Saque" : "Transferência"} · ${U.esc(nome(e.conta))} → ${U.esc(nome(e.contaDestino))}${this.previsto()}`, valor: `<span class="sub">${U.money(e.amount)}</span>`});
+    // (v3.5.1) o tipo vem do modo gravado (ou das contas, nas transferências antigas)
+    const o = k?.conta(e.conta), d = k?.conta(e.contaDestino);
+    const modo = e.modo || (!e.contaDestino && e.para ? "alguem" : d?.tipo === "cartao" ? "fatura" : Consolidado.ehDinheiro(d) ? "saque" : Consolidado.ehDinheiro(o) ? "deposito" : "entre");
+    const rot = {entre: "Transferência", saque: "Saque", deposito: "Depósito", fatura: "Pagamento de fatura", alguem: "Transferência"}[modo] || "Transferência";
+    const para = modo === "alguem" ? (window.app?.S.carteira?.nomeDe(e.para) || "outra pessoa") : nome(e.contaDestino);
+    return this.linha({icone: `<span class="avatar" style="background:var(--muted)">⇆</span>`, titulo: U.esc(e.desc || rot),
+      sub: `${rot} · ${U.esc(nome(e.conta))} → ${U.esc(para)}${this.previsto()}`, valor: `<span class="sub">${U.money(e.amount)}</span>`});
   }
   linha({icone, titulo, sub, extra = "", valor}){
     return `<button class="item${Financas.pendente(this.e) ? " pending" : ""}" ${this.atributos()}>${icone}

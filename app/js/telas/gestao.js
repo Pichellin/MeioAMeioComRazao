@@ -48,7 +48,8 @@ class TelaGestao extends Tela {
       ${din ? "" : Campo.rotulo("Tipo", `<div class="chips">${Config.TIPOS_CONTA.filter(t => t[0] !== "dinheiro").map(([t, n]) => `<button type="button" class="chip ${ct.tipo === t ? "on" : ""}" data-act="gctipo" data-id="${id}" data-v="${t}">${U.esc(n)}</button>`).join("")}</div>`)}
       <div class="grid2">${din ? "<span></span>" : Campo.texto({rotulo: "Banco", valor: ct.banco || "", max: 40, attrs: `data-ctbanco="${id}"`})}${Campo.texto({rotulo: "Saldo inicial", valor: U.fmtInput(ct.saldoInicial || 0), modo: "decimal", classe: "num", attrs: `data-ctini="${id}"`})}</div>
       <div class="sub">${dono} · ${x?.mov || 0} lançamento${x?.mov === 1 ? "" : "s"} usam esta conta</div>
-      <div class="row" style="gap:8px;flex-wrap:wrap">${ct.arquivada || padrao || din ? "" : Botao.html({texto: "Tornar padrão", acao: "ctpadrao", tam: "sm", dados: {id: ct.id}, titulo: "Vem escolhida nos lançamentos novos"})}
+      <div class="row" style="gap:8px;flex-wrap:wrap">${ct.arquivada ? "" : Botao.html({texto: ct.tipo === "cartao" ? "⇆ Pagar fatura" : "⇆ Transferir", acao: "cttransf", tam: "sm", tom: "primary", dados: {id: ct.id}, titulo: "Abre o lançamento de transferência com esta conta"})}
+        ${ct.arquivada || padrao || din ? "" : Botao.html({texto: "Tornar padrão", acao: "ctpadrao", tam: "sm", dados: {id: ct.id}, titulo: "Vem escolhida nos lançamentos novos"})}
         ${din ? "" : Botao.html({texto: ct.arquivada ? "Reativar" : "Arquivar", acao: "ctarq", tam: "sm", dados: {id: ct.id}})}
         ${Botao.html({texto: "Fechar", acao: "gconta", tam: "sm", tom: "primary", dados: {id: ct.id}})}</div></div>`;
     return h;
@@ -77,6 +78,11 @@ class TelaGestao extends Tela {
     return {
       gaba: el => { this.aba = el.dataset.v; this.aberta = null; app.render(); },
       gcatg: el => { this.grupo = el.dataset.v; app.render(); },
+      // (v3.5.1) Transferir a partir da conta: cartão abre "Pagar fatura"; dinheiro abre "Depósito"; banco sai dela
+      cttransf: el => { const ct = app.consol.conta(el.dataset.id); if (!ct) return;
+        if (!app.S.carteira) return app.aviso.mostrar("Abra uma carteira para lançar a transferência.", "warn");
+        const x = ct.tipo === "cartao" ? {modo: "fatura", contaDestino: ct.id, conta: ""} : Consolidado.ehDinheiro(ct) ? {modo: "deposito"} : {modo: "entre", conta: ct.id, contaDestino: ""};
+        app.novoLancamento("transfer", x); },
       gconta: el => { this.aberta = this.aberta === el.dataset.id ? null : el.dataset.id; app.render(); },
       gctipo: async el => { const id = el.dataset.id, t = el.dataset.v;
         if (await app.repo.upd(`contas/${id}`, {tipo: t})){ this.S.contas = (this.S.contas || []).map(x => x.id === id ? {...x, tipo: t} : x); app.render(); } },

@@ -2,6 +2,8 @@
    FormLancamento: janela de Novo/Editar lançamento (Despesa, Receita, Aporte, Acerto), com Preencher por frase,
    categoria em árvore, parcelas, conta a pagar, projeto, quem pagou e divisão. Cor da janela muda com o tipo.
    (v2.2.0) Saque/transferência entre contas e conta obrigatória (exceto cartão de crédito e lançamento de outra pessoa).
+   (v3.5.1) Transferir: Entre minhas contas, Saque, Depósito, Pagar fatura do cartão e Para alguém (acerto ou só um Pix),
+   com "Sai de" / "Entra em", saldo de hoje e como fica, e ⇅ para inverter.
    (v3.2.0) A conta é escolhida numa lista dentro da própria janela, com "+ Cadastrar conta que está faltando" (nada do que
    foi digitado se perde); divisão por valor exato e "deve tudo"; "Já está pago?" no modo simples. */
 "use strict";
@@ -14,8 +16,8 @@ class FormLancamento {
       splitMode: c.multi ? (c.d.defaultSplit === "ratio" ? "ratio" : "equal") : "solo", custom: {}, freq: "none",
       pay: app.simples ? "" : (U.lsGet("mam-pay") || ""), project: "", inst: 1, instMode: "total", bill: false, paid: false, newProj: null,
       phrase: "", phraseStatus: "", phraseBusy: false, from: me, to: c.ativos().find(m => m.id !== me)?.id, error: "", conta: FormLancamento.contaPadrao(app, c), mais: false,
-      contaDestino: app.consol.contaDinheiro()?.id || "", valores: {}, devedor: "", escolhendo: null, criador: null}, extra);
-    if (this.kind === "transfer") this.ajustarContasSaque();
+      contaDestino: app.consol.contaDinheiro()?.id || "", valores: {}, devedor: "", escolhendo: null, criador: null, modo: "", acertoAlguem: true}, extra);
+    if (this.kind === "transfer"){ if (!this.modo) this.modo = this.id ? this.modoDasContas() : "entre"; if (!this.id) this.aplicarModo(); }
   }
   /** (v2.1.0) No modo simples só os campos essenciais aparecem; o resto fica em "Mais opções" */
   get completo(){ return !this.app.simples || this.mais; }
@@ -37,7 +39,7 @@ class FormLancamento {
     return new FormLancamento(app, t, {id: e.id, amount: U.fmtInput(e.amount), desc: e.desc || "", note: e.note || "",
       cat: (t === "expense" || t === "aporte") ? e.cat : c.catPadrao("expense"), incCat: t === "income" ? e.cat : "salario", date: e.date,
       paidBy: t === "income" ? e.receivedBy : e.paidBy, from: e.from, to: e.to, pay: e.pay || "", project: e.project || "", bill: !!e.bill, paid: !!e.paid, due: e.due,
-      installment: e.installment, splitMode: e.splitMode === "solo" ? "equal" : (e.splitMode || "equal"), custom, valores, devedor, createdAt: e.createdAt, recurringId: e.recurringId, conta: e.conta || "", contaDestino: e.contaDestino || "",
+      installment: e.installment, splitMode: e.splitMode === "solo" ? "equal" : (e.splitMode || "equal"), custom, valores, devedor, createdAt: e.createdAt, recurringId: e.recurringId, conta: e.conta || "", contaDestino: e.contaDestino || "", modo: t === "transfer" ? (e.modo || "") : "", ...(t === "transfer" && e.para ? {to: e.para, acertoAlguem: false} : {}),
       // abre "Mais opções" sozinho quando o lançamento usa algum campo avançado
       mais: !!(e.note || e.installment || e.bill || e.project || e.pay || (c.multi && e.splitMode && !["valor", "todo"].includes(e.splitMode) && e.splitMode !== (c.d.defaultSplit === "ratio" ? "ratio" : "equal")))});
   }
@@ -52,15 +54,41 @@ class FormLancamento {
   get credito(){ return this.kind === "expense" && this.pay === "credito"; }
   /** Conta obrigatória: sempre que o dinheiro é meu, menos no cartão de crédito (terá tela própria) */
   get contaObrigatoria(){ return this.temContas && this.kind !== "transfer" && this.ehMeu && !this.credito; }
-  /** Saque: destino padrão é o Dinheiro em mãos; a origem não pode ser a mesma conta */
-  ajustarContasSaque(){
-    const din = this.k.contaDinheiro(), naoDin = id => id && !Consolidado.ehDinheiro(this.k.conta(id)) && this.k.conta(id)?.tipo !== "cartao";
-    if (!this.contaDestino && din) this.contaDestino = din.id;
-    if (!this.conta || this.conta === this.contaDestino || !naoDin(this.conta)){
-      const pad = FormLancamento.contaPadrao(this.app, this.c);
-      this.conta = naoDin(pad) && pad !== this.contaDestino ? pad : (this.k.contasDisponiveis(this.c).find(x => naoDin(x.id) && x.id !== this.contaDestino)?.id || "");
+  /* ---------- (v3.5.1) Transferir ---------- */
+  static MODOS_TRANSF = [["entre", "Entre minhas contas"], ["saque", "Saque"], ["deposito", "Depósito"], ["fatura", "Pagar fatura"], ["alguem", "Para alguém"]];
+  /** "Para alguém" só aparece em carteira com mais de uma pessoa (no individual, um Pix para alguém é uma despesa) */
+  get modosTransf(){ return FormLancamento.MODOS_TRANSF.filter(([v]) => v !== "alguem" || this.c.ativos().some(m => m.id !== this.c.meuId())); }
+  /** Modo de uma transferência antiga (sem "modo" gravado), pelas contas */
+  modoDasContas(){
+    const o = this.k.conta(this.conta), d = this.k.conta(this.contaDestino);
+    return !this.contaDestino ? "alguem" : d?.tipo === "cartao" ? "fatura" : Consolidado.ehDinheiro(d) ? "saque" : Consolidado.ehDinheiro(o) ? "deposito" : "entre";
+  }
+  /** Fatura em aberto do cartão escolhido (saldo negativo do cartão) */
+  faturaAberta(){ const ct = this.k.conta(this.contaDestino); if (ct?.tipo !== "cartao") return 0; const sd = this.k.saldoConta(ct.id); return sd != null && sd < 0 ? U.r2(-sd) : 0; }
+  /** Cada modo já escolhe de onde sai e para onde vai (mantém o que já serve) */
+  aplicarModo(m = this.modo){
+    this.modo = m || "entre"; const k = this.k, todas = k.contasDisponiveis(this.c), din = k.contaDinheiro()?.id || "", me = this.c.meuId();
+    const banco = id => { const x = id && k.conta(id); return !!x && x.tipo !== "cartao" && !Consolidado.ehDinheiro(x); };
+    const naoCartao = id => { const x = id && k.conta(id); return !!x && x.tipo !== "cartao"; };
+    const pad = FormLancamento.contaPadrao(this.app, this.c);
+    const primeiroBanco = exceto => (banco(pad) && pad !== exceto ? pad : todas.find(x => banco(x.id) && x.id !== exceto)?.id) || "";
+    if (this.modo === "saque"){ if (din) this.contaDestino = din; if (!banco(this.conta)) this.conta = primeiroBanco(); }
+    else if (this.modo === "deposito"){ if (din) this.conta = din; if (!banco(this.contaDestino)) this.contaDestino = primeiroBanco(); }
+    else if (this.modo === "fatura"){
+      if (!naoCartao(this.conta)) this.conta = primeiroBanco();
+      if (k.conta(this.contaDestino)?.tipo !== "cartao") this.contaDestino = todas.find(x => x.tipo === "cartao")?.id || "";
+      if (!U.parseMoney(this.amount) && this.faturaAberta()) this.amount = U.fmtInput(this.faturaAberta());
+    } else if (this.modo === "alguem"){
+      if (!naoCartao(this.conta)) this.conta = primeiroBanco(); this.contaDestino = ""; this.from = me;
+      if (!this.to || this.to === me) this.to = this.c.ativos().find(x => x.id !== me)?.id;
+    } else {
+      if (!naoCartao(this.conta)) this.conta = primeiroBanco();
+      // entre contas: o destino padrão é outra conta de banco (o Dinheiro em mãos fica para o Saque)
+      if (!banco(this.contaDestino) || this.contaDestino === this.conta) this.contaDestino = primeiroBanco(this.conta) || todas.find(x => x.tipo !== "cartao" && x.id !== this.conta)?.id || "";
     }
   }
+  /** (v2.2.0) mantido para quem ainda chama pelo nome antigo */
+  ajustarContasSaque(){ this.aplicarModo(this.modo || "saque"); }
   /** Gasto em dinheiro sai do Dinheiro em mãos; escolher o Dinheiro em mãos marca a forma "Dinheiro" */
   sincronizarPagamento(origem){
     if (this.kind !== "expense") return;
@@ -98,13 +126,13 @@ class FormLancamento {
     let h = Janela.cabecalho(ed ? "Editar lançamento" : "Novo lançamento");
     if (!ed){
       const tipos = [["expense", "Despesa"], ["income", "Receita"], ["aporte", "Aporte"]];
-      if (this.temContas || k === "transfer") tipos.push(["transfer", "Saque"]);   // (v2.2.0)
+      if (this.app.repo.emServidor || k === "transfer") tipos.push(["transfer", "Transferir"]);   // (v2.2.0, v3.5.1)
       if (c.multi) tipos.push(["settle", "Acerto"]);
       h += Seg.html({acao: "fkind", opcoes: tipos, valor: k}) + (this.completo ? this.htmlFrase() : "");
     }
     if (this.installment) h += `<div style="align-self:flex-start">${Pill.html(`Parcela ${this.installment.n} de ${this.installment.of}`, "muted")}</div>`;
     h += `<input class="inp amount num" id="f-amount" inputmode="decimal" placeholder="R$ 0,00" value="${U.esc(this.amount)}" ${ed ? "" : "autofocus"} aria-label="Valor">`;
-    h += k === "transfer" ? this.htmlSaque() : k === "settle" ? this.htmlAcerto() : k === "aporte" ? this.htmlAporte() : k === "income" ? this.htmlReceita() : this.htmlDespesa();
+    h += k === "transfer" ? this.htmlTransferir() : k === "settle" ? this.htmlAcerto() : k === "aporte" ? this.htmlAporte() : k === "income" ? this.htmlReceita() : this.htmlDespesa();
     if (k !== "transfer") h += this.htmlConta();
     if (k === "expense" && !this.completo && !ed && this.inst <= 1) h += this.htmlJaPago();   // (v3.2.0)
     if (this.app.simples && k !== "settle" && k !== "transfer") h += `<button class="link-linha" data-act="fmais" style="align-self:flex-start">${this.mais ? "Menos opções ▴" : "Mais opções ▾ <span class=\"sub\">(observação, repetir, parcelas, forma de pagamento, divisão…)</span>"}</button>`;
@@ -117,8 +145,9 @@ class FormLancamento {
   opcoesConta(alvo){
     const todas = this.k.contasDisponiveis(this.c);
     if (this.kind !== "transfer") return todas;
-    const outra = alvo === "conta" ? this.contaDestino : this.conta;
-    return todas.filter(x => x.tipo !== "cartao" && x.id !== outra);
+    const outra = alvo === "conta" ? this.contaDestino : this.conta, l = todas.filter(x => x.id !== outra);
+    if (alvo === "contaDestino" && this.modo === "fatura") return l.filter(x => x.tipo === "cartao");   // (v3.5.1) só cartões
+    return l.filter(x => x.tipo !== "cartao");
   }
   /** Texto da escolha "sem conta" (cartão, dinheiro de outra pessoa) ou null quando ela não vale */
   get textoSemConta(){
@@ -161,7 +190,7 @@ class FormLancamento {
   /** Lista de contas (sub-tela da janela). O lançamento continua guardado em memória. */
   htmlEscolhaConta(){
     const alvo = this.escolhendo, lista = this.opcoesConta(alvo), atual = this[alvo];
-    const titulo = this.kind === "transfer" ? (alvo === "conta" ? "Saiu da conta" : "Foi para") : this.kind === "income" ? "Entrou na conta" : "Saiu da conta";
+    const titulo = this.kind === "transfer" ? (alvo === "conta" ? "Sai de" : this.modo === "fatura" ? "Paga a fatura de" : "Entra em") : this.kind === "income" ? "Entrou na conta" : "Saiu da conta";
     const sd = new Map(this.k.saldosContas().map(x => [x.conta.id, x.saldo]));
     const item = (id, av, nome, sub, dir) => `<button type="button" class="cc-item${id === (atual || "") ? " on" : ""}" role="radio" aria-checked="${id === (atual || "")}" data-act="fcontaesc" data-v="${U.esc(id)}">${av}
       <span class="grow"><b class="ellipsis">${nome}</b>${sub ? `<span class="sub">${sub}</span>` : ""}</span>${dir}</button>`;
@@ -190,7 +219,8 @@ class FormLancamento {
   /** Escolheu uma conta (na lista ou recém-criada) para "conta" ou "contaDestino" */
   escolherConta(alvo, id){
     this[alvo] = id;
-    if (this.kind === "transfer"){ if (alvo === "conta" && this.conta === this.contaDestino) this.contaDestino = ""; if (alvo === "contaDestino" && this.conta === this.contaDestino) this.conta = ""; }
+    if (this.kind === "transfer"){ if (alvo === "conta" && this.conta === this.contaDestino) this.contaDestino = ""; if (alvo === "contaDestino" && this.conta === this.contaDestino) this.conta = "";
+      if (this.modo === "fatura" && alvo === "contaDestino" && !U.parseMoney(this.amount) && this.faturaAberta()) this.amount = U.fmtInput(this.faturaAberta()); }
     else this.sincronizarPagamento("conta");
     this.escolhendo = null; this.criador = null; this.error = "";
   }
@@ -199,20 +229,46 @@ class FormLancamento {
     return Campo.rotulo("Já está pago?", Seg.html({acao: "fjapago", opcoes: [["sim", "Sim, já paguei"], ["nao", "Não, vou pagar"]], valor: this.bill ? "nao" : "sim", id: "f-japago"}))
       + (this.bill ? `<div class="hint">Fica em <b>Contas a pagar</b> com vencimento na data acima. Quando pagar, toque em "Paguei".</div>` : "");
   }
-  /** (v2.2.0) Saque (banco → Dinheiro em mãos) ou transferência entre contas: não é gasto nem receita */
-  htmlSaque(){
-    const k = this.k, destino = k.conta(this.contaDestino), saque = Consolidado.ehDinheiro(destino);
-    if (!k.contasDisponiveis(this.c).filter(x => x.tipo !== "cartao").length)
-      return `<div class="hint">Cadastre suas contas para lançar saques e transferências.</div>` + Botao.html({texto: "+ Cadastrar conta", acao: "fcontanova", dados: {alvo: "conta"}, classe: "self-start"});
-    return this.campoItem(saque ? "Ex.: Saque no caixa eletrônico" : "Ex.: Pix para a poupança")
-      + this.campoConta("Saiu da conta", "conta", true) + this.campoConta("Foi para", "contaDestino", true)
-      + this.campoData()
-      + `<div class="hint">${saque ? `Saque não é gasto: o dinheiro sai do banco e fica no seu <b>${U.esc(destino.nome || "Dinheiro em mãos")}</b>. Os gastos pagos em dinheiro baixam esse saldo.` : "Transferência entre contas não é gasto nem receita: só muda onde o dinheiro está."}</div>`;
+  /** (v3.5.1) Transferir: não é gasto nem receita, só muda onde o dinheiro está (ou paga a fatura / vai para alguém) */
+  htmlTransferir(){
+    const k = this.k, c = this.c, me = c.meuId(), m = this.modo || "entre";
+    if (!k.contasDisponiveis(c).filter(x => x.tipo !== "cartao").length)
+      return `<div class="hint">Cadastre suas contas para lançar transferências, saques e o pagamento da fatura.</div>` + Botao.html({texto: "+ Cadastrar conta", acao: "fcontanova", dados: {alvo: "conta"}, classe: "self-start"});
+    let h = `<div class="chips tf-modos" role="radiogroup" aria-label="Tipo de transferência">${this.modosTransf.map(([v, n]) => `<button type="button" class="chip ${m === v ? "on" : ""}" role="radio" aria-checked="${m === v}" data-act="ftmodo" data-v="${v}">${n}</button>`).join("")}</div>`;
+    const amt = U.parseMoney(this.amount) || 0, alguem = m === "alguem";
+    h += `<div class="tf-card">${this.linhaTf("conta", "Sai de", -amt)}`
+      + (alguem ? "" : `<div class="tf-meio"><button type="button" class="tf-inv" data-act="ftinv" aria-label="Inverter origem e destino" title="Inverter">⇅</button></div>${this.linhaTf("contaDestino", m === "fatura" ? "Paga a fatura de" : "Entra em", amt)}`) + `</div>`;
+    if (m === "fatura"){
+      const cartoes = k.contasDisponiveis(c).filter(x => x.tipo === "cartao"), f = this.faturaAberta(), ct = k.conta(this.contaDestino);
+      if (!cartoes.length) h += `<div class="hint">Cadastre o seu cartão de crédito como conta (tipo Cartão de crédito) para pagar a fatura.</div>` + Botao.html({texto: "+ Cadastrar cartão", acao: "fcontanova", dados: {alvo: "contaDestino"}, classe: "self-start"});
+      else h += `<div class="tf-fatura"><span class="grow">${f ? `Fatura em aberto no ${U.esc(ct?.nome || "cartão")}: <b>${U.money(f)}</b>` : `Nenhum gasto lançado neste cartão está em aberto. Digite o valor da fatura.`}<br>Os gastos no crédito já contaram quando foram lançados: pagar a fatura <b>não conta de novo</b> como despesa.</span>${f ? Botao.html({texto: "Valor total", acao: "ftfatura", tam: "sm"}) : ""}</div>`;
+    }
+    if (alguem){
+      h += Campo.rotulo("Vai para", Iniciais.escolha({acao: "fto", itens: c.ativos().filter(x => x.id !== me), selecionado: this.to}));
+      h += Campo.rotulo(`Conta como acerto na carteira ${U.esc(c.nome)}?`, Seg.html({acao: "ftacerto", opcoes: [["sim", "Sim · abate na carteira"], ["nao", "Não · só um Pix"]], valor: this.acertoAlguem ? "sim" : "nao", id: "f-acerto"}));
+    }
+    const ex = {entre: "Ex.: Pix para a poupança", saque: "Ex.: Saque no caixa eletrônico", deposito: "Ex.: Depósito no banco", fatura: "Ex.: Fatura de dezembro", alguem: `Ex.: Pix para ${c.nomeDe(this.to) || "a outra pessoa"}`}[m];
+    h += `<div class="grid2">${this.campoItem(ex)}${this.campoData()}</div>`;
+    const quem = c.nomeDe(this.to) || "a outra pessoa";
+    const dica = {entre: "Transferência entre as suas contas não é gasto nem receita: só muda onde o dinheiro está.",
+      saque: "Saque não é gasto: o dinheiro sai do banco e fica no seu Dinheiro em mãos. Os gastos pagos em dinheiro baixam esse saldo.",
+      deposito: "Depósito não é receita: o dinheiro em espécie volta para a conta do banco.",
+      fatura: "Sai do saldo da conta e baixa a dívida do cartão. Os gastos do cartão já contam nos potes desde que foram lançados.",
+      alguem: this.acertoAlguem ? `Sai do seu saldo e abate o que você deve a ${U.esc(quem)} nesta carteira (vira um Acerto).` : `Sai do seu saldo como transferência para ${U.esc(quem)}. Não mexe nos acertos da carteira.`}[m];
+    return h + `<div class="hint">${dica}</div>`;
+  }
+  /** Linha "Sai de" / "Entra em" com o saldo de hoje e como fica depois */
+  linhaTf(alvo, rot, delta){
+    const id = this[alvo], ct = id ? this.k.conta(id) : null, sd = ct ? this.k.saldoConta(ct.id) : null;
+    const nome = ct ? U.esc(ct.nome || Config.tipoConta(ct.tipo)) : id ? U.esc(this.k.nomeConta(id) || "conta arquivada") : "Escolha a conta";
+    return `<button type="button" class="tf-lin${!id ? " falta" : ""}" id="${alvo === "conta" ? "f-conta" : "f-destino"}" data-act="fcontaabrir" data-alvo="${alvo}">${FormLancamento.avatarConta(ct)}
+      <span class="grow"><span class="sub">${rot}</span><b class="ellipsis">${nome}</b></span>
+      ${sd !== null ? `<span class="tf-sd num"><span class="sub">hoje ${U.money(sd)}</span>${delta ? `<b class="${delta < 0 ? "c-bad" : "c-good"}">fica ${U.money(U.r2(sd + delta))}</b>` : ""}</span>` : ""}<span aria-hidden="true">›</span></button>`;
   }
   htmlFrase(){
     const k = this.kind, multi = this.c.multi;
-    const ex = k === "income" ? "Ex.: salário 5.000 pessoa001 dia 5" : k === "aporte" ? "Ex.: guardei 500 na reserva de emergência" : k === "settle" ? "Ex.: acerto 150 pessoa002 pagou pessoa001" : multi ? "Ex.: mercado 230 pix pessoa002 pagou 60:40" : "Ex.: tv 2.500 em 10x no crédito";
-    const oque = {income: "a receita", settle: "o acerto", aporte: "o aporte"}[k] || "a despesa";
+    const ex = k === "transfer" ? "Ex.: transferi 300 do Itaú pro Nubank · paguei a fatura" : k === "income" ? "Ex.: salário 5.000 pessoa001 dia 5" : k === "aporte" ? "Ex.: guardei 500 na reserva de emergência" : k === "settle" ? "Ex.: acerto 150 pessoa002 pagou pessoa001" : multi ? "Ex.: mercado 230 pix pessoa002 pagou 60:40" : "Ex.: tv 2.500 em 10x no crédito";
+    const oque = {income: "a receita", settle: "o acerto", aporte: "o aporte", transfer: "a transferência"}[k] || "a despesa";
     return `<div class="phrase"><label class="f" for="f-phrase">Descreva ${oque} do seu jeito e toque em Preencher</label>
       <div class="row">${Campo.texto({id: "f-phrase", valor: this.phrase, placeholder: ex, max: 200})}
       ${Botao.html({texto: this.phraseBusy ? "Lendo…" : LeitorFrase.pronta ? "Preencher com IA" : "Preencher", acao: "phrase", desativado: this.phraseBusy})}</div>
@@ -330,7 +386,12 @@ class FormLancamento {
   aplicar(r){
     const c = this.c, ok = id => c.ativos().some(m => m.id === id);
     if (!r || typeof r !== "object") return;
-    if (r.kind === "transfer" && this.temContas){ this.kind = "transfer"; this.ajustarContasSaque(); }   // (v2.2.0) "saquei 200"
+    if (r.kind === "transfer" && this.temContas){   // (v2.2.0) "saquei 200"; (v3.5.1) "transferi 300 do itaú pro nubank", "paguei a fatura"
+      this.kind = "transfer"; this.aplicarModo(FormLancamento.MODOS_TRANSF.some(([v]) => v === r.modo) ? r.modo : "entre");
+      const txt = " " + U.norm(this.phrase || "") + " ", achadas = this.k.contasDisponiveis(c).map(x => ({x, i: [x.nome, x.banco].filter(Boolean).map(n => txt.indexOf(" " + U.norm(n))).filter(i => i >= 0).sort((a, b) => a - b)[0] ?? -1})).filter(o => o.i >= 0).sort((a, b) => a.i - b.i).map(o => o.x);
+      if (this.modo === "entre" && achadas.length >= 2){ this.conta = achadas[0].id; this.contaDestino = achadas[1].id; }
+      else if (this.modo === "fatura"){ const ct = achadas.find(x => x.tipo === "cartao"), sai = achadas.find(x => x.tipo !== "cartao"); if (ct) this.contaDestino = ct.id; if (sai) this.conta = sai.id; }
+    }
     else if (["expense", "income", "settle", "aporte"].includes(r.kind) && (r.kind !== "settle" || c.multi)){ if (r.kind !== this.kind) this.cat = c.catPadrao(r.kind); this.kind = r.kind; }
     if (+r.amount > 0) this.amount = U.fmtInput(+r.amount);
     if (typeof r.desc === "string" && r.desc.trim()) this.desc = r.desc.trim().slice(0, 60);
@@ -365,10 +426,21 @@ class FormLancamento {
     if (!(amt > 0)) return this.falha("Informe um valor maior que zero."), null;
     if (!this.date) return this.falha("Escolha a data."), null;
     let doc;
-    if (this.kind === "transfer"){   // (v2.2.0)
-      if (!this.conta || !this.contaDestino) return this.falha("Escolha de qual conta o dinheiro saiu e para onde foi."), null;
+    if (this.kind === "transfer"){   // (v2.2.0, v3.5.1)
+      const m = this.modo || "entre", me = c.meuId();
+      if (m === "alguem"){
+        if (!this.conta) return this.falha("Escolha de qual conta o dinheiro saiu."), null;
+        if (!this.to || this.to === me) return this.falha("Escolha para quem foi o dinheiro."), null;
+        doc = this.acertoAlguem
+          ? {kind: "settle", from: me, to: this.to, amount: amt, date: this.date, desc: this.desc.trim(), conta: this.conta, modo: "alguem", createdAt: this.createdAt || agora}
+          : {kind: "transfer", desc: this.desc.trim(), amount: amt, date: this.date, conta: this.conta, para: this.to, modo: "alguem", paidBy: me, createdAt: this.createdAt || agora};
+        if (this.note.trim()) doc.note = this.note.trim();
+        return doc;
+      }
+      if (!this.conta || !this.contaDestino) return this.falha(m === "fatura" ? "Escolha a conta que paga e o cartão da fatura." : "Escolha de qual conta o dinheiro saiu e para onde foi."), null;
       if (this.conta === this.contaDestino) return this.falha("A conta de origem e a de destino precisam ser diferentes."), null;
-      doc = {kind: "transfer", desc: this.desc.trim(), amount: amt, date: this.date, conta: this.conta, contaDestino: this.contaDestino, paidBy: c.meuId(), createdAt: this.createdAt || agora};
+      if (m === "fatura" && this.k.conta(this.contaDestino)?.tipo !== "cartao") return this.falha("Escolha o cartão de crédito da fatura."), null;
+      doc = {kind: "transfer", desc: this.desc.trim(), amount: amt, date: this.date, conta: this.conta, contaDestino: this.contaDestino, modo: m, paidBy: me, createdAt: this.createdAt || agora};
       if (this.note.trim()) doc.note = this.note.trim();
       return doc;
     }
@@ -425,8 +497,12 @@ class FormLancamento {
     // (v2.2.0) dinheiro em espécie negativo: avisa e deixa salvar (provavelmente faltou lançar um saque)
     const neg = this.avisoDinheiroNegativo(doc);
     const av = (m, tom = "") => app.aviso.mostrar(neg ? `${m} ${neg}` : m, neg ? "bad" : tom);
-    if (doc.kind === "transfer"){ const d = this.k.conta(doc.contaDestino); return av(Consolidado.ehDinheiro(d) ? `Saque registrado: ${U.money(doc.amount)} foi para ${d.nome || "Dinheiro em mãos"} (saldo ${U.money(this.k.saldoConta(d.id) ?? 0)}).` : "Transferência registrada."); }
-    if (doc.kind === "settle") return av("Acerto registrado.");
+    if (doc.kind === "transfer"){ const d = this.k.conta(doc.contaDestino), o = this.k.conta(doc.conta), nm = x => x?.nome || Config.tipoConta(x?.tipo);   // (v3.5.1)
+      if (doc.modo === "alguem") return av(`Transferência de ${U.money(doc.amount)} para ${c.nomeDe(doc.para)} registrada (sem mexer nos acertos).`);
+      if (doc.modo === "fatura") return av(`Fatura paga: ${U.money(doc.amount)} saiu de ${nm(o)} para o ${nm(d)}.`);
+      return av(Consolidado.ehDinheiro(d) ? `Saque registrado: ${U.money(doc.amount)} foi para ${d.nome || "Dinheiro em mãos"} (saldo ${U.money(this.k.saldoConta(d.id) ?? 0)}).`
+        : `${Consolidado.ehDinheiro(o) ? "Depósito" : "Transferência"} registrad${Consolidado.ehDinheiro(o) ? "o" : "a"}: ${U.money(doc.amount)} de ${nm(o)} para ${nm(d)}.`); }
+    if (doc.kind === "settle") return av(doc.modo === "alguem" ? `Acerto registrado: ${U.money(doc.amount)} para ${c.nomeDe(doc.to)}, pago com ${this.k.nomeConta(doc.conta) || "a conta"}.` : "Acerto registrado.");
     let pessoal = !recorrente && nParc === 1 && !this.id ? app.consol.avisoLancamento(doc, c) : null;   // (V15) quanto saiu do saldo pessoal
     if (neg) pessoal = {txt: (pessoal ? pessoal.txt + " " : "") + neg, tom: "bad"};
     if (doc.kind === "aporte") return app.aviso.mostrar((recorrente ? `Aporte recorrente criado (${freq}).` : "Aporte registrado.") + (pessoal ? " " + pessoal.txt : ""), pessoal?.tom === "bad" ? "bad" : pessoal?.tom || "");
@@ -466,10 +542,15 @@ class FormLancamento {
     const app = this.app, re = () => app.janela.desenhar();
     return {
       fkind: el => { const v = el.dataset.v, era = this.kind; if (v !== "transfer" && this.c.ehGuardar(this.cat) !== (v === "aporte")) this.cat = this.c.catPadrao(v); this.kind = v; this.error = "";
-        if (v === "transfer") this.ajustarContasSaque();
+        if (v === "transfer"){ if (!this.modo) this.modo = "entre"; this.aplicarModo(); }
         else if (era === "transfer"){ this.conta = FormLancamento.contaPadrao(app, this.c); this.sincronizarPagamento("pay"); }
         re(); },
       fcat: el => { this.cat = el.dataset.v; re(); },
+      // (v3.5.1) Transferir
+      ftmodo: el => { this.aplicarModo(el.dataset.v); this.error = ""; re(); },
+      ftinv: () => { [this.conta, this.contaDestino] = [this.contaDestino, this.conta]; this.modo = this.modoDasContas(); this.error = ""; re(); },
+      ftfatura: () => { const f = this.faturaAberta(); if (f) this.amount = U.fmtInput(f); re(); },
+      ftacerto: el => { this.acertoAlguem = el.dataset.v === "sim"; re(); },
       fincat: el => { this.incCat = el.dataset.v; re(); },
       // (v2.2.0) dinheiro de outra pessoa não sai da minha conta pessoal (só de uma conjunta)
       fpaid: el => { this.paidBy = el.dataset.v; if (this.splitMode === "todo") { this.devedor = ""; this.prepararDivisao(); } if (!this.ehMeu && this.conta && !this.k.conta(this.conta)?.carteira) this.conta = ""; else if (this.ehMeu && !this.conta){ this.conta = FormLancamento.contaPadrao(app, this.c); this.sincronizarPagamento("pay"); } re(); },

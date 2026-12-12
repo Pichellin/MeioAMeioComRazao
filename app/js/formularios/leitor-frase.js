@@ -77,7 +77,11 @@ Exemplo: {"kind":"expense","amount":230,"desc":"Mercado","note":null,"cat":"merc
       s = s.replace(new RegExp(`\\b${n}\\b`, "g"), " "); }
     if (!r.paidBy && /\b(eu paguei|paguei|eu recebi|recebi)\b/.test(s)) r.paidBy = c.meuId();
     if (/\b(guardei|aporte|aportei|investi|apliquei|reserva|poupanca)\b/.test(s) && tipoAtual !== "settle") r.kind = "aporte";
-    if (/\b(saquei|saque|sacar|saquar)\b/.test(s) && tipoAtual !== "settle") r.kind = "transfer";   // (v2.2.0) saque: banco → dinheiro
+    if (/\b(saquei|saque|sacar|saquar)\b/.test(s) && tipoAtual !== "settle"){ r.kind = "transfer"; r.modo = "saque"; }   // (v2.2.0) saque: banco → dinheiro
+    // (v3.5.1) transferir, depositar e pagar a fatura do cartão
+    else if (/\bfatura\b/.test(s) && tipoAtual !== "settle"){ r.kind = "transfer"; r.modo = "fatura"; }
+    else if (/\b(depositei|deposito|depositar)\b/.test(s) && tipoAtual !== "settle"){ r.kind = "transfer"; r.modo = "deposito"; }
+    else if (/\b(transferi|transferencia|transferir|transfiro)\b/.test(s) && tipoAtual !== "settle"){ r.kind = "transfer"; r.modo = "entre"; }
     const tipo = r.kind || tipoAtual;
     if (tipo !== "income" && tipo !== "transfer"){ const cat = this.melhorCategoria(texto, tipo === "aporte" ? c.potesGuardar() : c.potesGasto()); if (cat) r.cat = cat; }
     const pj = c.projetosAtivos().find(p => U.norm(texto).includes(U.norm(p.name))); if (pj) r.project = pj.id;

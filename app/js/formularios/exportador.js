@@ -12,8 +12,10 @@ class ExportadorExcel {
     const base = {"Data": e.date, "Tipo": "", "Item - Produto": "", "Descritivo": e.note || "", "Categoria": "", "Subcategoria": "", "Grupo": "", "Valor": +e.amount, "Pago/recebido por": "", "Para": "",
       "Forma de pagamento": Config.pagamento(e.pay), "Projeto": c.projeto(e.project)?.name || "", "Parcela": e.installment ? `${e.installment.n}/${e.installment.of}` : "",
       "Conta": e.bill ? (e.paid ? "Paga" : "Pendente") : "", "Vencimento": e.bill ? (e.due || e.date) : "", "Conta bancária": this.app.consol?.nomeConta(e.conta) || "", "Divisão": ""};
-    if (t === "transfer"){ const k2 = this.app.consol, saque = k2 && Consolidado.ehDinheiro(k2.conta(e.contaDestino));   // (v2.2.0)
-      return {...base, "Tipo": saque ? "Saque" : "Transferência", "Item - Produto": e.desc || (saque ? "Saque" : "Transferência"), "Para": k2?.nomeConta(e.contaDestino) || ""}; }
+    if (t === "transfer"){ const k2 = this.app.consol, d = k2?.conta(e.contaDestino), o = k2?.conta(e.conta);   // (v2.2.0, v3.5.1)
+      const modo = e.modo || (!e.contaDestino && e.para ? "alguem" : d?.tipo === "cartao" ? "fatura" : Consolidado.ehDinheiro(d) ? "saque" : Consolidado.ehDinheiro(o) ? "deposito" : "entre");
+      const tipo = {entre: "Transferência", saque: "Saque", deposito: "Depósito", fatura: "Pagamento de fatura", alguem: "Transferência para pessoa"}[modo];
+      return {...base, "Tipo": tipo, "Item - Produto": e.desc || tipo, "Para": modo === "alguem" ? c.nomeDe(e.para) : (k2?.nomeConta(e.contaDestino) || "")}; }
     if (t === "settle") return {...base, "Tipo": "Acerto", "Item - Produto": e.desc || `${c.nomeDe(e.from)} pagou ${c.nomeDe(e.to)}`, "Pago/recebido por": c.nomeDe(e.from), "Para": c.nomeDe(e.to)};
     if (t === "aporte") return {...base, "Tipo": "Aporte", "Item - Produto": e.desc || k.name, "Categoria": k.rootName, "Subcategoria": sub, "Grupo": c.pote(k.group).name, "Pago/recebido por": c.nomeDe(e.paidBy)};
     if (t === "income"){ const r = Config.catReceita(e.cat); return {...base, "Tipo": "Receita", "Item - Produto": e.desc || r.name, "Categoria": r.name, "Pago/recebido por": c.nomeDe(e.receivedBy)}; }
